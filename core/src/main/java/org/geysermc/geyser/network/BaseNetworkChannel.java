@@ -25,11 +25,13 @@
 
 package org.geysermc.geyser.network;
 
+import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.NetworkChannel;
 
 public abstract class BaseNetworkChannel implements NetworkChannel {
     private final Class<?> messageType;
+    private Key key;
 
     public BaseNetworkChannel(Class<?> messageType) {
         this.messageType = messageType;
@@ -43,5 +45,18 @@ public abstract class BaseNetworkChannel implements NetworkChannel {
     @NonNull
     public Class<?> messageType() {
         return messageType;
+    }
+
+    /**
+     * @return the identifier as the key of plugin messages
+     */
+    @NonNull
+    public Key key() {
+        Key key = this.key;
+        if (key == null) {
+            // Racing threads compute the same key
+            this.key = key = Key.key(this.identifier().toString());
+        }
+        return key;
     }
 }

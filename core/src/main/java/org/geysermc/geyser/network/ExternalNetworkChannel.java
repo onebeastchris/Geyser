@@ -37,11 +37,13 @@ import java.util.Objects;
  */
 public class ExternalNetworkChannel extends BaseNetworkChannel {
     private final Identifier identifier;
+    private final int hash;
 
     public ExternalNetworkChannel(@NonNull Identifier identifier, @NonNull Class<?> messageType) {
         super(messageType);
 
         this.identifier = identifier;
+        this.hash = 31 * identifier.hashCode() + messageType.hashCode();
     }
 
     /**
@@ -70,14 +72,11 @@ public class ExternalNetworkChannel extends BaseNetworkChannel {
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.identifier(), this.messageType());
+        return this.hash;
     }
 
     @Override
     public String toString() {
-        return "ExternalNetworkChannel{" +
-                "identifier='" + this.identifier + '\'' +
-                ", messageType=" + this.messageType() +
-                '}';
+        return this.identifier + " (" + this.messageType().getSimpleName() + ")";
     }
 }

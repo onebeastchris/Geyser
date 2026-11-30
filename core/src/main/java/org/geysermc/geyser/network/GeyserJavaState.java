@@ -34,6 +34,9 @@ public record GeyserJavaState(GeyserSession session) implements JavaState {
 
     @Override
     public @NonNull ProtocolState inbound() {
+        if (this.session.getDownstream() == null) {
+            return ProtocolState.HANDSHAKE; // Not connected yet
+        }
         org.geysermc.mcprotocollib.protocol.data.ProtocolState implState = this.session.getDownstream().getSession().getPacketProtocol().getInboundState();
         return switch (implState) {
             case HANDSHAKE -> ProtocolState.HANDSHAKE;
@@ -46,6 +49,9 @@ public record GeyserJavaState(GeyserSession session) implements JavaState {
 
     @Override
     public @NonNull ProtocolState outbound() {
+        if (this.session.getDownstream() == null) {
+            return ProtocolState.HANDSHAKE; // Not connected yet
+        }
         org.geysermc.mcprotocollib.protocol.data.ProtocolState implState = this.session.getDownstream().getSession().getPacketProtocol().getOutboundState();
         return switch (implState) {
             case HANDSHAKE -> ProtocolState.HANDSHAKE;

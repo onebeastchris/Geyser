@@ -83,11 +83,14 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
         super(geyser, session);
     }
 
-    private PacketSignal translateAndDefault(BedrockPacket packet) {
-        if (!this.session.getNetwork().handleBedrockPacket(packet, MessageDirection.SERVERBOUND)) {
-            return PacketSignal.HANDLED;
-        }
+    @Override
+    public PacketSignal handlePacket(BedrockPacket packet) {
+        // Before the packet type's handler, so the networking API also sees packets handled here, like form responses
+        BedrockPacket handled = this.session.getNetwork().handleBedrockPacket(packet, MessageDirection.SERVERBOUND);
+        return handled == null ? PacketSignal.HANDLED : super.handlePacket(handled);
+    }
 
+    private PacketSignal translateAndDefault(BedrockPacket packet) {
         Registries.BEDROCK_PACKET_TRANSLATORS.translate(packet.getClass(), packet, session, false);
         return PacketSignal.HANDLED; // PacketSignal.UNHANDLED will log a WARN publicly
     }

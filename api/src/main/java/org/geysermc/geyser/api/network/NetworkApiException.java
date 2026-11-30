@@ -67,7 +67,7 @@ public class NetworkApiException extends RuntimeException {
     }
 
     private static String formatMessage(@Nullable String source, String message) {
-        if (source == null || source.isBlank()) {
+        if (source == null || source.trim().isEmpty()) {
             return "[Geyser Network API] " + message;
         }
         return "[Geyser Network API] " + message + " (responsible party: '" + source + "')";

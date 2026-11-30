@@ -26,8 +26,12 @@
 package org.geysermc.geyser.network.bedrock;
 
 import io.netty.buffer.ByteBuf;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.ints.IntSets;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.BossEventSerializer_v1001;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.InventoryContentSerializer_v1001;
@@ -90,6 +94,9 @@ import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.session.UpstreamSession;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields.
  */
@@ -125,6 +132,71 @@ public class CodecProcessor {
         public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, BedrockPacket packet) {
         }
     };
+
+    /*
+     * Packets and packet IDs that extensions registered a channel for through the networking API. Their disabled
+     * serializers use the original one instead. Never shrinks, as codecs are shared between sessions.
+     */
+    private static final Set<Class<?>> SENDABLE_PACKETS = ConcurrentHashMap.newKeySet();
+    private static final Set<Class<?>> RECEIVABLE_PACKETS = ConcurrentHashMap.newKeySet();
+    private static final IntSet RECEIVABLE_PACKET_IDS = IntSets.synchronize(new IntOpenHashSet());
+
+    /**
+     * Lets Geyser send this packet to clients and, if {@code receive}, accept it from them.
+     */
+    public static void enablePacket(Class<?> packetClass, boolean receive) {
+        SENDABLE_PACKETS.add(packetClass);
+        if (receive) {
+            RECEIVABLE_PACKETS.add(packetClass);
+        }
+    }
+
+    /**
+     * Lets Geyser accept the packet with this ID from clients, whichever packet it is in their version.
+     */
+    public static void enableReceivingPacketId(int packetId) {
+        RECEIVABLE_PACKET_IDS.add(packetId);
+    }
+
+    /**
+     * @return whether Geyser refuses to send this packet, as no extension enabled it
+     */
+    public static boolean isSendingDisabled(BedrockPacketDefinition<?> definition) {
+        return definition.getSerializer() instanceof DisabledSerializer<?> disabled && !SENDABLE_PACKETS.contains(disabled.packetClass());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends BedrockPacket> BedrockPacketSerializer<T> illegal(BedrockCodec codec, Class<T> packetClass) {
+        return disabled(codec, packetClass, ILLEGAL_SERIALIZER);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends BedrockPacket> BedrockPacketSerializer<T> ignored(BedrockCodec codec, Class<T> packetClass) {
+        return disabled(codec, packetClass, IGNORED_SERIALIZER);
+    }
+
+    private static <T extends BedrockPacket> BedrockPacketSerializer<T> disabled(BedrockCodec codec, Class<T> packetClass, BedrockPacketSerializer<T> disabled) {
+        BedrockPacketDefinition<T> original = codec.getPacketDefinition(packetClass);
+        return new DisabledSerializer<>(packetClass, original.getId(), disabled, original.getSerializer());
+    }
+
+    /**
+     * A serializer Geyser disabled, which switches to the original once an extension enables the packet.
+     */
+    record DisabledSerializer<T extends BedrockPacket>(Class<T> packetClass, int packetId, BedrockPacketSerializer<T> disabled,
+                                                       BedrockPacketSerializer<T> original) implements BedrockPacketSerializer<T> {
+
+        @Override
+        public void serialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
+            (SENDABLE_PACKETS.contains(this.packetClass) ? this.original : this.disabled).serialize(buffer, helper, packet);
+        }
+
+        @Override
+        public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
+            boolean enabled = RECEIVABLE_PACKETS.contains(this.packetClass) || RECEIVABLE_PACKET_IDS.contains(this.packetId);
+            (enabled ? this.original : this.disabled).deserialize(buffer, helper, packet);
+        }
+    }
     /**
      * Serializer that throws an exception when trying to deserialize InventoryContentPacket since server-auth inventory is used.
      */
@@ -259,37 +331,37 @@ public class CodecProcessor {
     static BedrockCodec processCodec(BedrockCodec codec) {
         BedrockCodec.Builder codecBuilder = codec.toBuilder()
             // Illegal unused serverbound EDU packets
-            .updateSerializer(PhotoTransferPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(LabTablePacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(CodeBuilderSourcePacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(CreatePhotoPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(NpcRequestPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(PhotoInfoRequestPacket.class, ILLEGAL_SERIALIZER)
+            .updateSerializer(PhotoTransferPacket.class, illegal(codec, PhotoTransferPacket.class))
+            .updateSerializer(LabTablePacket.class, illegal(codec, LabTablePacket.class))
+            .updateSerializer(CodeBuilderSourcePacket.class, illegal(codec, CodeBuilderSourcePacket.class))
+            .updateSerializer(CreatePhotoPacket.class, illegal(codec, CreatePhotoPacket.class))
+            .updateSerializer(NpcRequestPacket.class, illegal(codec, NpcRequestPacket.class))
+            .updateSerializer(PhotoInfoRequestPacket.class, illegal(codec, PhotoInfoRequestPacket.class))
             // Illegal unused serverbound packets that are deprecated
-            .updateSerializer(ClientCheatAbilityPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(CraftingEventPacket.class, ILLEGAL_SERIALIZER)
+            .updateSerializer(ClientCheatAbilityPacket.class, illegal(codec, ClientCheatAbilityPacket.class))
+            .updateSerializer(CraftingEventPacket.class, illegal(codec, CraftingEventPacket.class))
             // Illegal unusued serverbound packets that relate to unused features
-            .updateSerializer(ClientCacheBlobStatusPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(SubClientLoginPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(SubChunkRequestPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(GameTestRequestPacket.class, ILLEGAL_SERIALIZER)
+            .updateSerializer(ClientCacheBlobStatusPacket.class, illegal(codec, ClientCacheBlobStatusPacket.class))
+            .updateSerializer(SubClientLoginPacket.class, illegal(codec, SubClientLoginPacket.class))
+            .updateSerializer(SubChunkRequestPacket.class, illegal(codec, SubChunkRequestPacket.class))
+            .updateSerializer(GameTestRequestPacket.class, illegal(codec, GameTestRequestPacket.class))
             // Illegal bidirectional packets
-            .updateSerializer(DebugInfoPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(EditorNetworkPacket.class, ILLEGAL_SERIALIZER)
-            .updateSerializer(ScriptMessagePacket.class, ILLEGAL_SERIALIZER)
+            .updateSerializer(DebugInfoPacket.class, illegal(codec, DebugInfoPacket.class))
+            .updateSerializer(EditorNetworkPacket.class, illegal(codec, EditorNetworkPacket.class))
+            .updateSerializer(ScriptMessagePacket.class, illegal(codec, ScriptMessagePacket.class))
 
             // Ignored serverbound packets
-            .updateSerializer(ClientToServerHandshakePacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(EntityFallPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(MapCreateLockedCopyPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(MapInfoRequestPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(SettingsCommandPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(AnvilDamagePacket.class, IGNORED_SERIALIZER)
+            .updateSerializer(ClientToServerHandshakePacket.class, ignored(codec, ClientToServerHandshakePacket.class))
+            .updateSerializer(EntityFallPacket.class, ignored(codec, EntityFallPacket.class))
+            .updateSerializer(MapCreateLockedCopyPacket.class, ignored(codec, MapCreateLockedCopyPacket.class))
+            .updateSerializer(MapInfoRequestPacket.class, ignored(codec, MapInfoRequestPacket.class))
+            .updateSerializer(SettingsCommandPacket.class, ignored(codec, SettingsCommandPacket.class))
+            .updateSerializer(AnvilDamagePacket.class, ignored(codec, AnvilDamagePacket.class))
             // Ignored bidirectional packets
-            .updateSerializer(ClientCacheStatusPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(SimpleEventPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(MultiplayerSettingsPacket.class, IGNORED_SERIALIZER)
-            .updateSerializer(EmoteListPacket.class, IGNORED_SERIALIZER)
+            .updateSerializer(ClientCacheStatusPacket.class, ignored(codec, ClientCacheStatusPacket.class))
+            .updateSerializer(SimpleEventPacket.class, ignored(codec, SimpleEventPacket.class))
+            .updateSerializer(MultiplayerSettingsPacket.class, ignored(codec, MultiplayerSettingsPacket.class))
+            .updateSerializer(EmoteListPacket.class, ignored(codec, EmoteListPacket.class))
             // Ignored only when serverbound
             .updateSerializer(PlayerHotbarPacket.class, PLAYER_HOTBAR_SERIALIZER)
             .updateSerializer(SetEntityDataPacket.class, SET_ENTITY_DATA_SERIALIZER)
@@ -312,14 +384,14 @@ public class CodecProcessor {
         }
 
         if (!legacyReceiptPackets && !Boolean.getBoolean("Geyser.PartneredServerPackets")) {
-            codecBuilder.updateSerializer(RefreshEntitlementsPacket.class, IGNORED_SERIALIZER);
-            codecBuilder.updateSerializer(PurchaseReceiptPacket.class, IGNORED_SERIALIZER);
-            codecBuilder.updateSerializer(PartyChangedPacket.class, IGNORED_SERIALIZER);
+            codecBuilder.updateSerializer(RefreshEntitlementsPacket.class, ignored(codec, RefreshEntitlementsPacket.class));
+            codecBuilder.updateSerializer(PurchaseReceiptPacket.class, ignored(codec, PurchaseReceiptPacket.class));
+            codecBuilder.updateSerializer(PartyChangedPacket.class, ignored(codec, PartyChangedPacket.class));
 
             // Added in 26.60
             if (GameProtocol.is26_60orHigher(codec.getProtocolVersion())) {
-                codecBuilder.updateSerializer(ClientboundMatchmakingStatePacket.class, IGNORED_SERIALIZER);
-                codecBuilder.updateSerializer(ServerboundMatchmakingCancelPacket.class, IGNORED_SERIALIZER);
+                codecBuilder.updateSerializer(ClientboundMatchmakingStatePacket.class, ignored(codec, ClientboundMatchmakingStatePacket.class));
+                codecBuilder.updateSerializer(ServerboundMatchmakingCancelPacket.class, ignored(codec, ServerboundMatchmakingCancelPacket.class));
             }
         }
 

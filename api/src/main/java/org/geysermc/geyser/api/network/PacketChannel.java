@@ -42,6 +42,14 @@ import org.geysermc.geyser.api.network.message.Message;
  * on raw buffers via {@link Message.Packet}
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
+ * <p>
+ * Packet classes come from the protocol libraries Geyser uses, so extensions must use
+ * Geyser's copies rather than shading their own; classes from another copy never match.
+ * A Bedrock packet's ID and format are looked up in the client's protocol version, so a
+ * packet class works across all Bedrock versions that have it. Registering a Bedrock packet
+ * class also enables it if Geyser otherwise rejects or ignores it, such as
+ * {@code NpcRequestPacket} or {@code ScriptMessagePacket}. Geyser's protocol libraries are
+ * not part of this API, so their packet classes can change between Geyser versions.
  *
  * @since 2.9.2
  */

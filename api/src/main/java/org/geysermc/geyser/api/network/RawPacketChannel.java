@@ -38,6 +38,24 @@ import org.geysermc.geyser.api.network.message.Message;
  * implementation (i.e., a custom {@link Message.Packet}), in which case Geyser
  * cannot infer the packet ID from the class itself, and it must be supplied
  * explicitly.
+ * <p>
+ * Bedrock raw channels work for any packet ID, including IDs the client's protocol
+ * version doesn't define: such packets are sent and received as raw bytes. The
+ * message's wire format is the extension's responsibility. Bedrock messages are
+ * encoded little-endian by default, Java messages big-endian.
+ * <p>
+ * Java packet IDs change between Minecraft versions and differ per protocol state,
+ * so raw Java channels must set a {@link ProtocolState} and break when the server's
+ * version changes. Prefer {@link PacketChannel#java} where possible.
+ * <p>
+ * For packets the client's protocol does define, Geyser encodes the packet object it decoded or
+ * built, so the bytes are those of Geyser's packet object rather than the original ones.
+ * Registering a serverbound handler also makes Geyser accept that packet ID if it otherwise
+ * rejects or ignores it.
+ * <p>
+ * A raw channel decodes and, when a handler returns
+ * {@link org.geysermc.geyser.api.network.message.MessageHandler.State#MODIFIED MODIFIED},
+ * re-encodes every matching packet, so avoid it for frequent packets.
  *
  * @since 2.9.2
  */

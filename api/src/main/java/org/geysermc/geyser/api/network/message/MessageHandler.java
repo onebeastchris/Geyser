@@ -66,16 +66,18 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
      */
     enum State {
         /**
-         * The message was handled and should not be processed further.
+         * The message was handled: later handlers don't see it, and the packet is
+         * cancelled, so neither Geyser nor the other side receives it.
          */
         HANDLED,
         /**
-         * The message was not handled and should be passed through for further processing.
+         * The message was not handled and is passed on unchanged.
          */
         UNHANDLED,
         /**
-         * Indicates that the message has been modified but should still be
-         * passed through to the next handler or processing step.
+         * The message was modified and is passed on. For packet objects the change
+         * is already in place; for messages of a raw packet channel the message is
+         * encoded again and replaces the original packet.
          */
         MODIFIED
     }

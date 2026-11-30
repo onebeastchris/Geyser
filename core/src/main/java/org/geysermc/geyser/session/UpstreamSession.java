@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.session;
 
+import io.netty.util.ReferenceCountUtil;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -48,22 +49,40 @@ public class UpstreamSession {
     private Queue<BedrockPacket> postStartGamePackets = new ArrayDeque<>();
 
     public void sendPacket(@NonNull BedrockPacket packet) {
-        if (!this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND)) {
-            return;
-        }
-
-        if (!isClosed()) {
-            session.sendPacket(packet);
-        }
+        sendPacket(packet, false);
     }
 
     public void sendPacketImmediately(@NonNull BedrockPacket packet) {
-        if (!this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND)) {
+        sendPacket(packet, true);
+    }
+
+    private void sendPacket(BedrockPacket packet, boolean immediate) {
+        if (isClosed()) {
             return;
         }
 
-        if (!isClosed()) {
+        BedrockPacket handled = this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND);
+        if (handled != packet) {
+            // Cloudburst releases the packets it sends, so release those that won't be sent
+            ReferenceCountUtil.release(packet);
+        }
+        if (handled != null) {
+            sendPacketUnhooked(handled, immediate);
+        }
+    }
+
+    /**
+     * Sends a packet without running the handlers of the networking API.
+     */
+    public void sendPacketUnhooked(@NonNull BedrockPacket packet, boolean immediate) {
+        if (isClosed()) {
+            return;
+        }
+
+        if (immediate) {
             session.sendPacketImmediately(packet);
+        } else {
+            session.sendPacket(packet);
         }
     }
 

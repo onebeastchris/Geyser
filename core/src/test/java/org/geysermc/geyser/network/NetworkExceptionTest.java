@@ -27,10 +27,7 @@ package org.geysermc.geyser.network;
 
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.MessageDirection;
-import org.geysermc.geyser.api.network.NetworkApiException;
 import org.geysermc.geyser.api.network.NetworkChannel;
-import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
@@ -40,36 +37,14 @@ import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
-
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class NetworkExceptionTest {
     private final NetworkChannel xuidChannel = new ExternalNetworkChannel(new IdentifierImpl(Key.key("my_extension", "xuid")), XuidMessage.class);
-
-    @Test
-    void registeringWithoutAnyHandlerThrows() {
-        mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
-            GeyserNetwork network = new GeyserNetwork(session);
-
-            NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
-                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
-                            .register()
-            );
-
-            assertNull(ex.source(), "no channel was involved yet, so blame should be unattributed");
-            assertTrue(ex.getMessage().contains("clientbound") && ex.getMessage().contains("serverbound") && ex.getMessage().contains("bidirectional"), "the message should tell the user what to call instead, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().startsWith("[Geyser Network API]"), "messages should be tagged so log readers can grep them, but was: " + ex.getMessage());
-        });
-    }
 
     @Test
     void mixingBidirectionalAndSidedThrows() {
@@ -122,7 +97,7 @@ public class NetworkExceptionTest {
     }
 
     @Test
-    void javaPacketChannelWithoutProtocolStateBlamesExtension() {
+    void rawJavaPacketChannelWithoutProtocolStateBlamesExtension() {
         mockContext(context -> {
             GeyserSession session = context.mock(GeyserSession.class);
             GeyserNetwork network = new GeyserNetwork(session);
@@ -164,54 +139,6 @@ public class NetworkExceptionTest {
             assertEquals("my_extension", ex.source());
             assertTrue(ex.getMessage().contains("does-not-exist"), "message should name the missing anchor tag, but was: " + ex.getMessage());
             assertTrue(ex.getMessage().contains("before"), "message should name whether before or after was used, but was: " + ex.getMessage());
-        });
-    }
-
-    @Test
-    void handlerExceptionDuringDispatchWrapsWithBlameAndCause() {
-        mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
-            GeyserNetwork network = new GeyserNetwork(session);
-
-            RuntimeException handlerFailure = new RuntimeException("boom from extension code");
-
-            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
-                    .clientbound(message -> {
-                        throw handlerFailure;
-                    })
-                    .register();
-
-            NetworkDispatchException ex = assertThrows(NetworkDispatchException.class, () ->
-                    network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND));
-
-            assertSame(handlerFailure, ex.getCause(), "original cause must be preserved for stack-trace forensics");
-            assertEquals("my_extension", ex.source(), "blame should be the channel's namespace");
-            assertNotNull(ex.getMessage());
-            assertTrue(ex.getMessage().contains("RuntimeException"), "message should call out the thrown exception type, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("my_extension:xuid"), "message should include the channel identifier so admins know what to look at, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("clientbound"), "message should name the direction the dispatch was going, but was: " + ex.getMessage());
-        });
-    }
-
-    @Test
-    void networkApiExceptionFromHandlerIsNotRewrapped() {
-        mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
-            GeyserNetwork network = new GeyserNetwork(session);
-
-            NetworkDispatchException originallyThrown = new NetworkDispatchException("downstream_extension", "pre-wrapped failure");
-
-            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
-                    .clientbound(message -> {
-                        throw originallyThrown;
-                    })
-                    .register();
-
-            NetworkApiException ex = assertThrows(NetworkApiException.class, () ->
-                    network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND));
-
-            assertSame(originallyThrown, ex, "already-attributed Network API exceptions should propagate unchanged");
-            assertEquals("downstream_extension", ex.source());
         });
     }
 

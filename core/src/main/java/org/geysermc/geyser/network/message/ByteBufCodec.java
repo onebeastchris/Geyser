@@ -99,6 +99,7 @@ public class ByteBufCodec implements MessageCodec<ByteBufMessageBuffer> {
     @Override
     public @NonNull String readString(@NonNull ByteBufMessageBuffer buffer) {
         int size = VarInts.readUnsignedInt(buffer.buffer());
+        checkReadable(buffer, size);
         byte[] bytes = new byte[size];
         buffer.buffer().readBytes(bytes);
 
@@ -112,6 +113,7 @@ public class ByteBufCodec implements MessageCodec<ByteBufMessageBuffer> {
         if (size > maxBytes) {
             throw new IllegalArgumentException("The received encoded string buffer length is longer than maximum allowed (" + size + " > " + maxBytes + ")");
         }
+        checkReadable(buffer, size);
 
         byte[] bytes = new byte[size];
         buffer.buffer().readBytes(bytes);
@@ -194,6 +196,13 @@ public class ByteBufCodec implements MessageCodec<ByteBufMessageBuffer> {
     public void writeUuid(@NonNull ByteBufMessageBuffer buffer, @NonNull UUID uuid) {
         buffer.buffer().writeLong(uuid.getMostSignificantBits());
         buffer.buffer().writeLong(uuid.getLeastSignificantBits());
+    }
+
+    static void checkReadable(ByteBufMessageBuffer buffer, int size) {
+        // The length comes from the other side, so check it before allocating
+        if (size < 0 || size > buffer.buffer().readableBytes()) {
+            throw new IndexOutOfBoundsException("String length " + Integer.toUnsignedString(size) + " exceeds the " + buffer.buffer().readableBytes() + " readable bytes");
+        }
     }
 
     @Override

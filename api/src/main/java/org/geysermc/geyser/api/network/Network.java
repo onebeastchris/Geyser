@@ -55,11 +55,25 @@ public interface Network {
 
     /**
      * Sends a message to this connection on the specified channel.
+     * <p>
+     * Where the message goes depends on the channel and direction:
+     * <ul>
+     *     <li>Plugin message channels only send {@link MessageDirection#SERVERBOUND SERVERBOUND}, to the Java server.</li>
+     *     <li>Bedrock packets sent {@link MessageDirection#CLIENTBOUND CLIENTBOUND} go to the Bedrock client;
+     *     sent {@link MessageDirection#SERVERBOUND SERVERBOUND}, Geyser handles them as if the client had sent them.</li>
+     *     <li>Java packets sent {@link MessageDirection#SERVERBOUND SERVERBOUND} go to the Java server;
+     *     sent {@link MessageDirection#CLIENTBOUND CLIENTBOUND}, Geyser handles them as if the server had sent them.</li>
+     * </ul>
+     * Sent messages skip the handlers of this connection, so a handler can replace a packet by
+     * sending a new one and returning {@link org.geysermc.geyser.api.network.message.MessageHandler.State#HANDLED}.
+     * This method can be called from any thread.
      *
      * @param channel the channel to send the message on
      * @param message the message to send
      * @param direction the direction of the message (clientbound or serverbound)
      * @param flags the message flags to use when sending the message
+     * @throws NetworkDispatchException if the message cannot be sent, such as a packet that doesn't
+     *         exist in this client's protocol version, or a Java message before the Java connection exists
      */
     <T extends MessageBuffer> void send(NetworkChannel channel, Message<T> message, MessageDirection direction, MessageFlag... flags);
 }

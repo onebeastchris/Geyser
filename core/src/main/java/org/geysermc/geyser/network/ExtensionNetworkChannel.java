@@ -37,6 +37,7 @@ import java.util.Objects;
 public class ExtensionNetworkChannel extends BaseNetworkChannel {
     private final Extension extension;
     private final String channel;
+    private Identifier identifier;
 
     public ExtensionNetworkChannel(@NonNull Extension extension, @NonNull String channel, @NonNull Class<?> messageType) {
         super(messageType);
@@ -51,7 +52,12 @@ public class ExtensionNetworkChannel extends BaseNetworkChannel {
     @Override
     @NonNull
     public Identifier identifier() {
-        return Identifier.of(this.extension.description().id(), this.channel);
+        // Resolved on first use, as the extension description may not be loaded when the channel is created
+        Identifier identifier = this.identifier;
+        if (identifier == null) {
+            this.identifier = identifier = Identifier.of(this.extension.description().id(), this.channel);
+        }
+        return identifier;
     }
 
     /**
@@ -71,15 +77,11 @@ public class ExtensionNetworkChannel extends BaseNetworkChannel {
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.identifier(), this.messageType());
+        return 31 * (31 * this.extension.hashCode() + this.channel.hashCode()) + this.messageType().hashCode();
     }
 
     @Override
     public String toString() {
-        return "ExtensionNetworkChannel{" +
-                "extension=" + this.extension.description().id() +
-                ", channel='" + this.channel + '\'' +
-                ", messageType=" + this.messageType() +
-                '}';
+        return this.identifier() + " (" + this.messageType().getSimpleName() + ")";
     }
 }

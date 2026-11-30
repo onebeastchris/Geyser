@@ -30,6 +30,7 @@ import org.geysermc.floodgate.util.BedrockData;
 import org.geysermc.geyser.Constants;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.network.AuthType;
+import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.util.PlatformType;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
@@ -119,6 +120,14 @@ public class GeyserSessionAdapter extends SessionAdapter {
             }
 
             event.setPacket(intentionPacket.withHostname(address + addressSuffix));
+        }
+
+        // Here rather than where Geyser sends packets, so handlers also see what MCProtocolLib sends itself
+        Packet packet = this.session.getNetwork().handleJavaPacket(event.getPacket(), MessageDirection.SERVERBOUND);
+        if (packet == null) {
+            event.setCancelled(true);
+        } else if (packet != event.getPacket()) {
+            event.setPacket(packet);
         }
     }
 

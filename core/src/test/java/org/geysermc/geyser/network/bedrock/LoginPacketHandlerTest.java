@@ -42,6 +42,7 @@ import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.BlockMappings;
 import org.geysermc.geyser.registry.type.ItemMappings;
+import org.geysermc.geyser.network.GeyserNetwork;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.SessionManager;
 import org.geysermc.geyser.util.LoginEncryptionUtils;
@@ -175,6 +176,8 @@ class LoginPacketHandlerTest {
 
         Connection(boolean encrypted) {
             when(session.xuid()).thenReturn("1");
+            // Nothing registered, so packets pass through as without the networking API
+            when(session.getNetwork()).thenReturn(new GeyserNetwork(session));
             when(session.isClosed()).thenAnswer(call -> closed.get());
             doAnswer(call -> {
                 closed.set(true);

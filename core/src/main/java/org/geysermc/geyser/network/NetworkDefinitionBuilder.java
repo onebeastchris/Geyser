@@ -36,6 +36,7 @@ import org.geysermc.geyser.api.network.message.MessagePriority;
 
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>> implements SessionDefineNetworkChannelsEvent.Builder.Initial<M> {
     private ProtocolState protocolState;
@@ -47,10 +48,13 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     private String beforeTag;
     private String afterTag;
 
-    private final Consumer<RegistrationImpl<M>> registrationCallback;
+    private final Function<RegistrationImpl<M>, Runnable> registrationCallback;
     private boolean registered;
 
-    public NetworkDefinitionBuilder(@NonNull Consumer<RegistrationImpl<M>> registrationCallback) {
+    /**
+     * @param registrationCallback registers the definition and returns the action that unregisters it
+     */
+    public NetworkDefinitionBuilder(@NonNull Function<RegistrationImpl<M>, Runnable> registrationCallback) {
         this.registrationCallback = registrationCallback;
     }
 
@@ -120,11 +124,6 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             throw new NetworkRegistrationException(null,
                     "Cannot mix bidirectional() with clientbound()/serverbound() on the same registration. Pick one style: either a single bidirectional handler, or one or more sided handlers.");
         }
-        if (this.handler == null && this.clientbound == null && this.serverbound == null) {
-            throw new NetworkRegistrationException(null,
-                    "No handler was attached before register() was called. Add at least one of clientbound(...), serverbound(...), or bidirectional(...) so messages have somewhere to go.");
-        }
-
         RegistrationImpl<M> registration = new RegistrationImpl<>(
                 this.protocolState,
                 this.handler,
@@ -135,9 +134,9 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
                 this.afterTag
         );
 
+        Runnable unregister = this.registrationCallback.apply(registration);
         this.registered = true;
-        this.registrationCallback.accept(registration);
-        return registration;
+        return new Handle<>(unregister);
     }
 
     private static final class PipelineImpl implements SessionDefineNetworkChannelsEvent.Builder.Pipeline {
@@ -178,7 +177,23 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             String tag,
             String beforeTag,
             String afterTag
-    ) implements SessionDefineNetworkChannelsEvent.Registration<M> {
+    ) {
+    }
+
+    private static final class Handle<M extends Message<? extends MessageBuffer>> implements SessionDefineNetworkChannelsEvent.Registration<M> {
+        private Runnable unregister;
+
+        private Handle(Runnable unregister) {
+            this.unregister = unregister;
+        }
+
+        @Override
+        public synchronized void unregister() {
+            if (this.unregister != null) {
+                this.unregister.run();
+                this.unregister = null;
+            }
+        }
     }
 
     public record SidedHandlerEntry<T extends Message<? extends MessageBuffer>>(

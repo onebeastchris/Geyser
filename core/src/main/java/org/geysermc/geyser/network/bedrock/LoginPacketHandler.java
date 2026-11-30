@@ -47,6 +47,7 @@ import org.geysermc.geyser.Constants;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionInitializeEvent;
+import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
@@ -93,7 +94,9 @@ public class LoginPacketHandler extends LoggingPacketHandler {
             session.disconnect("Invalid packet received!");
             return PacketSignal.HANDLED;
         }
-        return super.handlePacket(packet);
+
+        BedrockPacket handled = session.getNetwork().handleBedrockPacket(packet, MessageDirection.SERVERBOUND);
+        return handled == null ? PacketSignal.HANDLED : super.handlePacket(handled);
     }
 
     private boolean setCorrectCodec(int protocolVersion) {

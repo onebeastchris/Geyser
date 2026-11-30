@@ -142,7 +142,7 @@ public final class DataType<T> {
      * @param <T> the type of the value contained in the Optional
      */
     public static <T> DataType<Optional<T>> optional(DataType<T> type) {
-        return new DataType<>(new Reader<>() {
+        return new DataType<>(new Reader<Optional<T>>() {
 
             @Override
             public <B extends MessageBuffer, C extends MessageCodec<B>> Optional<T> read(C codec, B buffer) {
@@ -152,7 +152,7 @@ public final class DataType<T> {
                     return Optional.empty();
                 }
             }
-        }, new Writer<>() {
+        }, new Writer<Optional<T>>() {
 
             @Override
             public <B extends MessageBuffer, C extends MessageCodec<B>> void write(C codec, B buffer, Optional<T> value) {
@@ -170,19 +170,23 @@ public final class DataType<T> {
      * @param <T> the type of the elements in the list
      */
     public static <T> DataType<List<T>> list(DataType<T> type) {
-        return new DataType<>(new Reader<>() {
+        return new DataType<>(new Reader<List<T>>() {
 
             @Override
             public <B extends MessageBuffer, C extends MessageCodec<B>> List<T> read(C codec, B buffer) {
                 int size = codec.readUnsignedVarInt(buffer);
-                List<T> list = new ArrayList<>(size);
+                if (size < 0) {
+                    throw new IllegalArgumentException("List size " + Integer.toUnsignedString(size) + " is too large");
+                }
+                // The size comes from the other side, so don't trust it for the allocation
+                List<T> list = new ArrayList<>(Math.min(size, buffer.length()));
                 for (int i = 0; i < size; i++) {
                     list.add(type.read(codec, buffer));
                 }
 
                 return list;
             }
-        }, new Writer<>() {
+        }, new Writer<List<T>>() {
 
             @Override
             public <B extends MessageBuffer, C extends MessageCodec<B>> void write(C codec, B buffer, List<T> value) {

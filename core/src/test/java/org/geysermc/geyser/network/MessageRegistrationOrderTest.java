@@ -35,10 +35,11 @@ import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.api.network.message.MessagePriority;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.network.message.ByteBufCodec;
+import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
-import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
@@ -51,7 +52,7 @@ public class MessageRegistrationOrderTest {
     @Test
     void testRegistrationOrder() {
         mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserSession session = NetworkTestSessions.failOnError(context);
             GeyserNetwork network = new GeyserNetwork(session);
 
             AtomicInteger state = new AtomicInteger(0);
@@ -77,14 +78,15 @@ public class MessageRegistrationOrderTest {
                     })
                     .register();
 
-            network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
+            network.handlePluginMessage("geyser_test:xuid", encode(new XuidMessage("test-xuid")));
+            assertEquals(3, state.get(), "every clientbound handler should have run");
         });
     }
 
     @Test
     void testPipelineTags() {
         mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserSession session = NetworkTestSessions.failOnError(context);
             GeyserNetwork network = new GeyserNetwork(session);
 
             AtomicInteger state = new AtomicInteger(0);
@@ -137,14 +139,15 @@ public class MessageRegistrationOrderTest {
                     })
                     .register();
 
-            network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
+            network.handlePluginMessage("geyser_test:xuid", encode(new XuidMessage("test-xuid")));
+            assertEquals(5, state.get(), "every clientbound handler should have run");
         });
     }
 
     @Test
     void testMixedHandlers() {
         mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserSession session = NetworkTestSessions.failOnError(context);
             GeyserNetwork network = new GeyserNetwork(session);
 
             AtomicInteger state = new AtomicInteger(0);
@@ -190,8 +193,15 @@ public class MessageRegistrationOrderTest {
                     })
                     .register();
 
-            network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
+            network.handlePluginMessage("geyser_test:xuid", encode(new XuidMessage("test-xuid")));
+            assertEquals(3, state.get(), "every clientbound handler should have run");
         });
+    }
+
+    private static byte[] encode(XuidMessage message) {
+        ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE.createBuffer();
+        message.encode(buffer);
+        return buffer.serialize();
     }
 
     public record XuidMessage(String xuid) implements Message.Simple {

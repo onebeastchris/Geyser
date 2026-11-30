@@ -58,6 +58,12 @@ import java.util.function.Consumer;
  * connection stage. However, for debug tools that will never be used in a production environment,
  * registering at earlier stages can be useful to capture more information about the connection and
  * the client's behavior during earlier stages of the connection.
+ * <p>
+ * Handlers run on the thread that handles their packet: serverbound Bedrock packets on the Bedrock
+ * network thread, clientbound Bedrock packets on whichever thread sends them, Java packets on the Java
+ * network thread, and plugin messages on the session's event loop. Hand work that touches session state
+ * to the session's event loop. A handler that throws is logged and skipped; the remaining handlers and
+ * Geyser's own handling still run.
  *
  * @since 2.9.2
  */
@@ -118,6 +124,9 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
 
         /**
          * Finalizes the registration.
+         * <p>
+         * A registration without handlers is valid: it lets {@link org.geysermc.geyser.api.network.Network#send}
+         * use this definition's codec, and announces plugin message channels to the Java server.
          *
          * @return the completed registration
          */
@@ -233,7 +242,17 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         }
     }
 
+    /**
+     * A registered definition.
+     *
+     * @param <M> the message type
+     */
     public interface Registration<M extends Message<? extends MessageBuffer>> {
+
+        /**
+         * Removes this definition and its handlers from the connection. Calling it again does nothing.
+         */
+        void unregister();
     }
 
     /**

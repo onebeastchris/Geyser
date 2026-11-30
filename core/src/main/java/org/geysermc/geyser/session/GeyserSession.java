@@ -221,7 +221,6 @@ import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
 import org.geysermc.mcprotocollib.protocol.ClientListener;
 import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
-import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 import org.geysermc.mcprotocollib.protocol.data.game.ServerLink;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
@@ -1237,16 +1236,15 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
-                        return;
+                    packet = network.handleJavaPacket(packet, MessageDirection.CLIENTBOUND);
+                    if (packet != null) {
+                        super.channelRead0(ctx, packet);
                     }
-
-                    super.channelRead0(ctx, packet);
                 }
             };
             downstream.setFlag(MinecraftConstants.CLIENT_HOST, this.remoteServer.address());
             downstream.setFlag(MinecraftConstants.CLIENT_PORT, this.remoteServer.port());
-            this.downstream = new DownstreamSession(this, downstream);
+            this.downstream = new DownstreamSession(downstream);
         } else {
             downstream = new ClientNetworkSession(
                     new InetSocketAddress(this.remoteServer.address(), this.remoteServer.port()),
@@ -1256,15 +1254,14 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
-                        return;
+                    packet = network.handleJavaPacket(packet, MessageDirection.CLIENTBOUND);
+                    if (packet != null) {
+                        super.channelRead0(ctx, packet);
                     }
-
-                    super.channelRead0(ctx, packet);
                 }
             };
 
-            this.downstream = new DownstreamSession(this, downstream);
+            this.downstream = new DownstreamSession(downstream);
 
             boolean resolveSrv = false;
             try {
