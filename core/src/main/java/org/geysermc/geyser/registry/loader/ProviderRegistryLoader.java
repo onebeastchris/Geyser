@@ -25,8 +25,12 @@
 
 package org.geysermc.geyser.registry.loader;
 
+import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.CameraPosition;
+import org.geysermc.geyser.api.bedrock.camera.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.CameraSet;
+import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.NonVanillaCustomBlockData;
 import org.geysermc.geyser.api.block.custom.component.CustomBlockComponents;
@@ -85,8 +89,11 @@ import org.geysermc.geyser.extension.command.GeyserExtensionCommand;
 import org.geysermc.geyser.impl.GeyserDimensionPredicate;
 import org.geysermc.geyser.impl.HoldersImpl;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.impl.camera.GeyserCameraAnimation;
 import org.geysermc.geyser.impl.camera.GeyserCameraFade;
 import org.geysermc.geyser.impl.camera.GeyserCameraPosition;
+import org.geysermc.geyser.impl.camera.GeyserCameraPreset;
+import org.geysermc.geyser.impl.camera.GeyserCameraSet;
 import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.item.GeyserCustomItemData;
 import org.geysermc.geyser.item.GeyserCustomItemOptions;
@@ -212,6 +219,9 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
         // cameras
         providers.put(CameraFade.Builder.class, args -> new GeyserCameraFade.Builder());
         providers.put(CameraPosition.Builder.class, args -> new GeyserCameraPosition.Builder());
+        providers.put(CameraPreset.Builder.class, args -> new GeyserCameraPreset.Builder((Identifier) args[0]));
+        providers.put(CameraSet.Builder.class, args -> new GeyserCameraSet.Builder((Identifier) args[0]));
+        providers.put(CameraAnimation.Builder.class, args -> new GeyserCameraAnimation.Builder((CameraSplineType) args[0], (float) args[1]));
 
         // entities
         providers.put(GeyserEntityDefinition.class, args -> BedrockEntityDefinition.getVanilla((Identifier) args[0]));
