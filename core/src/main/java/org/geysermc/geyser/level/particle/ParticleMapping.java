@@ -59,6 +59,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.particle.positionsour
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -297,9 +298,32 @@ public sealed interface ParticleMapping {
         SpawnParticleEffectPacket packet = new SpawnParticleEffectPacket();
         packet.setIdentifier(particle);
         packet.setDimensionId(dimensionId(session));
-        packet.setPosition(position);
+        Vector3f emitterOffset = EmitterOffsets.OFFSETS.get(particle);
+        packet.setPosition(emitterOffset == null ? position : position.sub(emitterOffset));
         packet.setMolangVariablesJson(json);
         return packet;
+    }
+
+    /**
+     * Some Bedrock particles have their emitter shape offset from the spawn position, because Bedrock spawns them
+     * relative to a block's corner (e.g. falling leaves particles, which are emitted from the bottom of a leaf block).
+     * Java spawns these particles exactly at the given position, so we subtract the offset to line them up.
+     */
+    final class EmitterOffsets {
+        // See the emitter_shape_box offset in e.g. resource_pack/particles/biome_tinted_leaves_particle.json in the vanilla resource pack
+        private static final Vector3f LEAVES_OFFSET = Vector3f.from(0.5f, -0.075f, 0.5f);
+
+        static final Map<String, Vector3f> OFFSETS = Map.of(
+            "minecraft:biome_tinted_leaves_particle", LEAVES_OFFSET,
+            "minecraft:cherry_leaves_particle", LEAVES_OFFSET,
+            "minecraft:pale_oak_leaves_particle", LEAVES_OFFSET,
+            "minecraft:orange_poplar_leaves_particle", LEAVES_OFFSET,
+            "minecraft:red_poplar_leaves_particle", LEAVES_OFFSET,
+            "minecraft:yellow_poplar_leaves_particle", LEAVES_OFFSET
+        );
+
+        private EmitterOffsets() {
+        }
     }
 
     private static String geyserParticle(org.geysermc.mcprotocollib.protocol.data.game.level.particle.ParticleType type) {
