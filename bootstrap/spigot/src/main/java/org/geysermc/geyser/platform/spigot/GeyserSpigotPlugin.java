@@ -54,6 +54,7 @@ import org.geysermc.geyser.command.CommandSourceConverter;
 import org.geysermc.geyser.command.GeyserCommandSource;
 import org.geysermc.geyser.configuration.GeyserPluginConfig;
 import org.geysermc.geyser.dump.BootstrapDumpInfo;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.level.WorldManager;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.ping.GeyserLegacyPingPassthrough;
@@ -263,7 +264,7 @@ public class GeyserSpigotPlugin extends JavaPlugin implements GeyserBootstrap {
         this.geyserInjector = new GeyserSpigotInjector(isViaVersion);
         this.geyserInjector.initializeLocalChannel(this);
 
-        if (Boolean.parseBoolean(System.getProperty("Geyser.UseDirectAdapters", "true"))) {
+        if (GeyserFlags.SPIGOT_DIRECT_ADAPTERS.value()) {
             try {
                 boolean isPaper = false;
                 try {

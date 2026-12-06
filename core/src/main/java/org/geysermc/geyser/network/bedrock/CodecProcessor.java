@@ -87,7 +87,7 @@ import org.cloudburstmc.protocol.bedrock.packet.SimpleEventPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SubChunkRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SubClientLoginPacket;
 import org.cloudburstmc.protocol.common.util.VarInts;
-import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.session.UpstreamSession;
 
 /**
@@ -305,13 +305,7 @@ public class CodecProcessor {
             // Skips over some unused fields
             .updateSerializer(MobEquipmentPacket.class, MOB_EQUIPMENT_SERIALIZER);
 
-        boolean legacyReceiptPackets = Boolean.getBoolean("Geyser.ReceiptPackets");
-        if (legacyReceiptPackets) {
-            GeyserImpl.getInstance().getLogger().warning("You're using `-DGeyser.ReceiptPackets=true`," +
-                " this is now deprecated. Please switch to using `-DGeyser.PartneredServerPackets=true`.");
-        }
-
-        if (!legacyReceiptPackets && !Boolean.getBoolean("Geyser.PartneredServerPackets")) {
+        if (!GeyserFlags.PARTNERED_SERVER_PACKETS.value()) {
             codecBuilder.updateSerializer(RefreshEntitlementsPacket.class, IGNORED_SERIALIZER);
             codecBuilder.updateSerializer(PurchaseReceiptPacket.class, IGNORED_SERIALIZER);
             codecBuilder.updateSerializer(PartyChangedPacket.class, IGNORED_SERIALIZER);

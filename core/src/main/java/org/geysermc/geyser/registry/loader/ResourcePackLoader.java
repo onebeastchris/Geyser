@@ -36,6 +36,7 @@ import org.geysermc.geyser.api.pack.ResourcePack;
 import org.geysermc.geyser.api.pack.ResourcePackManifest;
 import org.geysermc.geyser.api.pack.UrlPackCodec;
 import org.geysermc.geyser.event.type.GeyserDefineResourcePacksEventImpl;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.pack.GeyserResourcePack;
 import org.geysermc.geyser.pack.GeyserResourcePackManifest;
 import org.geysermc.geyser.pack.ResourcePackHolder;
@@ -84,7 +85,7 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
 
     static final PathMatcher PACK_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.{zip,mcpack}");
 
-    private static final boolean SHOW_RESOURCE_PACK_LENGTH_WARNING = Boolean.parseBoolean(System.getProperty("Geyser.ShowResourcePackLengthWarning", "true"));
+    private static final boolean SHOW_RESOURCE_PACK_LENGTH_WARNING = GeyserFlags.RESOURCE_PACK_LENGTH_WARNING.value();
 
     /**
      * Loop through the packs directory and locate valid resource pack files

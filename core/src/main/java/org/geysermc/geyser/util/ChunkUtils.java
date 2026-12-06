@@ -36,6 +36,7 @@ import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkChunkPublisherUpdatePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.block.Blocks;
@@ -52,7 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @UtilityClass
 public class ChunkUtils {
 
-    private static final boolean SHOW_CHUNK_HEIGHT_WARNING_LOGS = Boolean.parseBoolean(System.getProperty("Geyser.ShowChunkHeightWarningLogs", "true"));
+    private static final boolean SHOW_CHUNK_HEIGHT_WARNING_LOGS = GeyserFlags.CHUNK_HEIGHT_WARNINGS.value();
 
     public static final byte[] EMPTY_BIOME_DATA;
     public static final BlockStorage[] EMPTY_BLOCK_STORAGE;

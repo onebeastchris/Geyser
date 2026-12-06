@@ -53,6 +53,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.block.custom.CustomBlockData;
 import org.geysermc.geyser.api.block.custom.CustomBlockState;
 import org.geysermc.geyser.api.block.custom.nonvanilla.JavaBlockState;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.Block;
@@ -107,7 +108,7 @@ public final class BlockRegistryPopulator {
         }
     }
 
-    private static final boolean ALLOW_MALFORMED_PALETTES = Boolean.getBoolean("Geyser.Debug.AllowMalformedPalettes");
+    private static final boolean ALLOW_MALFORMED_PALETTES = GeyserFlags.ALLOW_MALFORMED_PALETTES.value();
     private static final Set<String> ERRORED_IDS = new HashSet<>();
 
     /**

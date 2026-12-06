@@ -33,6 +33,7 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.LevelEvent;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventGenericPacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.ChatColor;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -50,7 +51,7 @@ public class JavaSystemChatTranslator extends PacketTranslator<ClientboundSystem
             if (component.key().equals("chat.disabled.missingProfileKey")) {
                 // We likely got this message as a response to a player trying to chat
                 // As there SHOULD be no false flags for this, print every time it shows up in chat.
-                if (Boolean.parseBoolean(System.getProperty("Geyser.PrintSecureChatInformation", "true"))) {
+                if (GeyserFlags.SECURE_CHAT_INFORMATION.value()) {
                     session.sendMessage(GeyserLocale.getPlayerLocaleString("geyser.chat.secure_info_1", session.locale()));
                     session.sendMessage(GeyserLocale.getPlayerLocaleString("geyser.chat.secure_info_2", session.locale(), "https://geysermc.link/secure-chat"));
                 }

@@ -30,6 +30,7 @@ import org.cloudburstmc.protocol.bedrock.packet.PlayerListPacket;
 import org.geysermc.api.util.BedrockPlatform;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.session.GeyserSession;
 
 import java.awt.*;
@@ -37,7 +38,7 @@ import java.util.List;
 import java.util.UUID;
 
 public class PlayerListUtils {
-    private static final boolean HIDE_PLAYER_LIST_PS = Boolean.getBoolean("Geyser.NoPlayerListPS");
+    private static final boolean HIDE_PLAYER_LIST_PS = GeyserFlags.NO_PLAYER_LIST_PS.value();
 
     static final int MAX_PLAYER_LIST_PACKET_ENTRIES = 1000;
 

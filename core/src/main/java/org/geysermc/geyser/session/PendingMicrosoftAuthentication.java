@@ -44,6 +44,7 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.GeyserLogger;
+import org.geysermc.geyser.flag.GeyserFlags;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -62,13 +63,13 @@ import java.util.function.Consumer;
 public class PendingMicrosoftAuthentication {
     /**
      * Flows wait for the player to enter their code for up to the timeout, so they get threads of their own
-     * instead of the common pool, and can be interrupted when replaced. {@code Geyser.MicrosoftLoginThreads} sets
+     * instead of the common pool, and can be interrupted when replaced. {@link GeyserFlags#MICROSOFT_LOGIN_THREADS} sets
      * how many run at once; further flows wait for a free thread.
      */
     private static final ExecutorService FLOW_EXECUTOR;
 
     static {
-        int threads = Math.max(1, Integer.getInteger("Geyser.MicrosoftLoginThreads", 16));
+        int threads = GeyserFlags.MICROSOFT_LOGIN_THREADS.value();
         ThreadPoolExecutor executor = new ThreadPoolExecutor(threads, threads, 60, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
             new DefaultThreadFactory("Geyser Microsoft Login", true));
         executor.allowCoreThreadTimeOut(true);

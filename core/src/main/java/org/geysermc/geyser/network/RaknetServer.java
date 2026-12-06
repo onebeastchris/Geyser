@@ -48,6 +48,7 @@ import org.cloudburstmc.netty.handler.codec.raknet.server.RakServerOfflineHandle
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.connection.ConnectionRequestEvent;
 import org.geysermc.geyser.configuration.GeyserConfig;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.network.bedrock.raknet.Bootstraps;
 import org.geysermc.geyser.network.bedrock.raknet.RakConnectionRequestHandler;
 import org.geysermc.geyser.network.bedrock.raknet.RakPingHandler;
@@ -105,7 +106,7 @@ public final class RaknetServer {
             geyser.getLogger().warning("None of the proxies in \"haproxy-protocol-whitelisted-ips\" could be read, "
                 + "so every RakNet connection is refused until the list is fixed.");
         }
-        this.listenCount = Bootstraps.isReusePortAvailable() ?  Integer.getInteger("Geyser.ListenCount", 1) : 1;
+        this.listenCount = Bootstraps.isReusePortAvailable() ?  GeyserFlags.LISTEN_COUNT.value() : 1;
         GeyserImpl.getInstance().getLogger().debug("Listen thread count: " + listenCount);
         this.group = TRANSPORT.eventLoopGroupFactory().apply(listenCount, new DefaultThreadFactory("GeyserServer", true));
         this.childGroup = TRANSPORT.eventLoopGroupFactory().apply(threadCount, new DefaultThreadFactory("GeyserServerChild", true));
@@ -184,22 +185,21 @@ public final class RaknetServer {
 
         this.geyser.getLogger().debug("Setting MTU to " + this.geyser.config().advanced().bedrock().mtu());
 
-        int rakPacketLimit = positivePropOrDefault("Geyser.RakPacketLimit", DEFAULT_PACKET_LIMIT);
+        int rakPacketLimit = GeyserFlags.RAKNET_PACKET_LIMIT.orElse(DEFAULT_PACKET_LIMIT);
         this.geyser.getLogger().debug("Setting RakNet packet limit to " + rakPacketLimit);
 
-        int rakGlobalPacketLimit = positivePropOrDefault("Geyser.RakGlobalPacketLimit", DEFAULT_GLOBAL_PACKET_LIMIT);
+        int rakGlobalPacketLimit = GeyserFlags.RAKNET_GLOBAL_PACKET_LIMIT.orElse(DEFAULT_GLOBAL_PACKET_LIMIT);
         this.geyser.getLogger().debug("Setting RakNet global packet limit to " + rakGlobalPacketLimit);
 
-        boolean rakSendCookie = Boolean.parseBoolean(System.getProperty("Geyser.RakSendCookie", "true"));
+        boolean rakSendCookie = GeyserFlags.RAKNET_SEND_COOKIE.value();
         this.geyser.getLogger().debug("Setting RakNet send cookie to " + rakSendCookie);
 
-        int maxConnectionsPerAddress =  positivePropOrDefault("Geyser.MaxConnectionsPerAddress", 10);
+        int maxConnectionsPerAddress = GeyserFlags.MAX_CONNECTIONS_PER_ADDRESS.value();
         this.geyser.getLogger().debug("Setting max connections per address to " + maxConnectionsPerAddress);
 
-        boolean rakRateLimitingDisabled = Boolean.parseBoolean(System.getProperty(
-            "Geyser.RakRateLimitingDisabled",
-            Boolean.toString(this.geyser.config().advanced().bedrock().useWaterdogpeForwarding())
-        ));
+        boolean rakRateLimitingDisabled = GeyserFlags.RAKNET_RATE_LIMITING_DISABLED.orElse(
+            this.geyser.config().advanced().bedrock().useWaterdogpeForwarding()
+        );
         this.geyser.getLogger().debug("Disabling RakNet rate limiting " + rakRateLimitingDisabled);
 
         RakServerInitializer serverInitializer = new RakServerInitializer(this.geyser, rakSendCookie);
@@ -247,27 +247,6 @@ public final class RaknetServer {
             return supplier.get();
         } catch (Throwable throwable) {
             return throwable;
-        }
-    }
-
-    private static int positivePropOrDefault(String property, int defaultValue) {
-        String value = System.getProperty(property);
-        try {
-            int parsed = value != null ? Integer.parseInt(value) : defaultValue;
-
-            if (parsed < 1) {
-                GeyserImpl.getInstance().getLogger().warning(
-                    "Non-postive integer value for " + property + ": " + value + ". Using default value: " + defaultValue
-                );
-                return defaultValue;
-            }
-
-            return parsed;
-        } catch (NumberFormatException e) {
-            GeyserImpl.getInstance().getLogger().warning(
-                "Invalid integer value for " + property + ": " + value + ". Using default value: " + defaultValue
-            );
-            return defaultValue;
         }
     }
 }

@@ -32,6 +32,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.command.defaults.ConnectionTestCommand;
 import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.event.type.GeyserBedrockPingEventImpl;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.ping.GeyserPingInfo;
 import org.geysermc.geyser.ping.IGeyserPingPassthrough;
@@ -45,7 +46,7 @@ import java.nio.charset.StandardCharsets;
  * Handles Bedrock pings (either via raknet, or providing to the signaling server for nethernet).
  */
 public final class BedrockPingHandler {
-    private static final boolean PRINT_DEBUG_PINGS = Boolean.parseBoolean(System.getProperty("Geyser.PrintPingsInDebugMode", "true"));
+    private static final boolean PRINT_DEBUG_PINGS = GeyserFlags.DEBUG_PINGS.value();
 
     /*
     The following constants are all used to ensure the ping does not reach a length where it is unparsable by the Bedrock client

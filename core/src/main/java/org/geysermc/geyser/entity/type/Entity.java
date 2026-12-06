@@ -61,6 +61,7 @@ import org.geysermc.geyser.entity.type.player.PlayerEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.EntityDataBehaviorRegistry;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.physics.BoundingBox;
@@ -91,7 +92,7 @@ import java.util.function.Consumer;
 @Getter
 @Setter
 public class Entity implements GeyserEntity {
-    private static final boolean PRINT_ENTITY_SPAWN_DEBUG = Boolean.parseBoolean(System.getProperty("Geyser.PrintEntitySpawnDebug", "false"));
+    private static final boolean PRINT_ENTITY_SPAWN_DEBUG = GeyserFlags.DEBUG_ENTITY_SPAWNS.value();
 
     protected final GeyserSession session;
     @Accessors(fluent = true)

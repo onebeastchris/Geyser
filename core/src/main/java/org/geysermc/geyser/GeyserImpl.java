@@ -79,6 +79,7 @@ import org.geysermc.geyser.erosion.UnixSocketClientListener;
 import org.geysermc.geyser.event.GeyserEventBus;
 import org.geysermc.geyser.event.type.SessionDisconnectEventImpl;
 import org.geysermc.geyser.extension.GeyserExtensionManager;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.impl.MinecraftVersionImpl;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.WorldManager;
@@ -236,6 +237,7 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
         long startupTime = System.currentTimeMillis();
 
         GeyserLogger logger = bootstrap.getGeyserLogger();
+        GeyserFlags.flushWarnings(logger);
 
         logger.info("******************************************");
         logger.info("");
@@ -315,7 +317,7 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
         Registries.RESOURCE_PACKS.load();
         Registries.WAYPOINT_STYLE_MAPPINGS.load();
 
-        if (!Boolean.getBoolean("Geyser.HideProxyProtocolWarnings")) {
+        if (!GeyserFlags.HIDE_PROXY_PROTOCOL_WARNINGS.value()) {
             // Warnings to users who enable options that they might not need.
             if (!config.advanced().bedrock().haproxyProtocolWhitelistedIps().isEmpty()) {
                 logger.warning("Geyser is configured to expect HAProxy protocol for incoming Bedrock connections.");
@@ -645,11 +647,9 @@ public class GeyserImpl implements GeyserApi, EventRegistrar {
     }
 
     private void startRaknet(GeyserConfig config, GeyserLogger logger) {
-        int bedrockThreadCount = Integer.getInteger("Geyser.BedrockNetworkThreads", -1);
-        if (bedrockThreadCount == -1) {
-            // Copy the code from Netty's default thread count fallback
-            bedrockThreadCount = Math.max(1, SystemPropertyUtil.getInt("io.netty.eventLoopThreads", NettyRuntime.availableProcessors() * 2));
-        }
+        // Falls back to Netty's default thread count
+        int bedrockThreadCount = GeyserFlags.BEDROCK_NETWORK_THREADS.orElse(
+            Math.max(1, SystemPropertyUtil.getInt("io.netty.eventLoopThreads", NettyRuntime.availableProcessors() * 2)));
 
         this.geyserServer = new RaknetServer(this, bedrockThreadCount);
         this.geyserServer.bind(new InetSocketAddress(config.bedrock().address(), config.bedrock().raknetPort()))

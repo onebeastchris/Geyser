@@ -46,6 +46,8 @@ import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.MinecraftVersion;
+import org.geysermc.geyser.flag.Flag;
+import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.network.bedrock.nethernet.NetherNetServer;
 import org.geysermc.geyser.pack.ResourcePackHolder;
@@ -101,6 +103,7 @@ public class DumpInfo {
     private LogsInfo logsInfo;
     private final BootstrapDumpInfo bootstrapInfo;
     private final FlagsInfo flagsInfo;
+    private final List<GeyserFlagInfo> geyserFlags;
     private final List<ExtensionInfo> extensionInfo;
     private final List<PackInfo> packInfo;
     private final MappingInfo mappingInfo;
@@ -165,6 +168,10 @@ public class DumpInfo {
         this.bootstrapInfo = geyser.getBootstrap().getDumpInfo();
 
         this.flagsInfo = new FlagsInfo();
+        this.geyserFlags = GeyserFlags.all().stream()
+            .filter(flag -> flag.resolution().source() != Flag.Source.DEFAULT)
+            .map(GeyserFlagInfo::new)
+            .toList();
 
         this.extensionInfo = new ArrayList<>();
         for (Extension extension : GeyserApi.api().extensionManager().extensions()) {
@@ -382,6 +389,15 @@ public class DumpInfo {
     public record FlagsInfo(List<String> flags) {
         public FlagsInfo() {
             this(ManagementFactory.getRuntimeMXBean().getInputArguments());
+        }
+    }
+
+    /**
+     * A {@link Flag} that is set, and where it was set.
+     */
+    public record GeyserFlagInfo(String key, @Nullable Object value, Flag.Source source, @Nullable String sourceKey) {
+        public GeyserFlagInfo(Flag<?> flag) {
+            this(flag.key(), flag.resolution().value(), flag.resolution().source(), flag.resolution().sourceKey());
         }
     }
 

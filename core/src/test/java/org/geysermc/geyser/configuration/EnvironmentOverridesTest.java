@@ -158,6 +158,7 @@ public class EnvironmentOverridesTest {
             "GEYSER_CONFIG_VERSION", "1",
             "NOT_GEYSER_BEDROCK_PORT", "1",
             "GEYSER_ADDITIONAL_HEADERS", "X-Example: yes",
+            "GEYSER_FLAG_NETWORK_RAKNET_SEND_COOKIE", "false",
             // Moved to bedrock.signaling in config version 11
             "GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"
         ), logger);
@@ -170,6 +171,7 @@ public class EnvironmentOverridesTest {
         verify(logger).warning(contains("config version cannot be set"));
         verify(logger, never()).warning(contains("NOT_GEYSER_BEDROCK_PORT"));
         verify(logger, never()).warning(contains("GEYSER_ADDITIONAL_HEADERS"));
+        verify(logger, never()).warning(contains("GEYSER_FLAG_"));
         verify(logger, never()).info(anyString());
     }
 

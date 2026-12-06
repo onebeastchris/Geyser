@@ -49,6 +49,8 @@ final class EnvironmentOverrides {
     private static final String CONFIG_VERSION_KEY = "GEYSER_CONFIG_VERSION";
     /** Environment variables Geyser reads directly rather than as config overrides. */
     private static final Set<String> NON_CONFIG_KEYS = Set.of(NetherNetServer.ADDITIONAL_HEADERS_ENV);
+    /** Prefix of environment variables read as {@link org.geysermc.geyser.flag.Flag}s. */
+    private static final String FLAG_PREFIX = "GEYSER_FLAG_";
 
     private EnvironmentOverrides() {
     }
@@ -61,7 +63,7 @@ final class EnvironmentOverrides {
                          Map<String, String> env, @Nullable GeyserLogger logger) throws SerializationException {
         Map<String, String> remaining = new Object2ObjectOpenHashMap<>();
         env.forEach((key, value) -> {
-            if (key.startsWith(PREFIX + "_") && !NON_CONFIG_KEYS.contains(key)) {
+            if (key.startsWith(PREFIX + "_") && !key.startsWith(FLAG_PREFIX) && !NON_CONFIG_KEYS.contains(key)) {
                 remaining.put(key, value);
             }
         });
