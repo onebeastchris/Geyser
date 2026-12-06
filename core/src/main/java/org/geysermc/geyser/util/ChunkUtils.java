@@ -36,7 +36,6 @@ import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkChunkPublisherUpdatePacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
-import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.block.Blocks;
@@ -52,8 +51,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @UtilityClass
 public class ChunkUtils {
-
-    private static final boolean SHOW_CHUNK_HEIGHT_WARNING_LOGS = GeyserFlags.CHUNK_HEIGHT_WARNINGS.value();
 
     public static final byte[] EMPTY_BIOME_DATA;
     public static final BlockStorage[] EMPTY_BLOCK_STORAGE;
@@ -223,7 +220,7 @@ public class ChunkUtils {
         // Yell in the console if the world height is too height in the current scenario
         // The constraints change depending on if the player is in the overworld or not, and if experimental height is enabled
         // (Ignore this for the Nether. We can't change that at the moment without the workaround. :/ )
-        if (SHOW_CHUNK_HEIGHT_WARNING_LOGS && (minY < bedrockDimension.minY() || (bedrockDimension.doUpperHeightWarn() && maxY > bedrockDimension.maxY()))) {
+        if (session.getGeyser().config().logging().chunkHeightWarnings() && (minY < bedrockDimension.minY() || (bedrockDimension.doUpperHeightWarn() && maxY > bedrockDimension.maxY()))) {
             session.getGeyser().getLogger().warning(GeyserLocale.getLocaleStringLog("geyser.network.translator.chunk.out_of_bounds",
                     String.valueOf(bedrockDimension.minY()),
                     String.valueOf(bedrockDimension.maxY()),

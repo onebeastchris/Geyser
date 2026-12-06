@@ -46,6 +46,8 @@ import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.entity.custom.CustomEntityDefinition;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.MinecraftVersion;
+import org.geysermc.geyser.configuration.ConfigOverrides;
+import org.geysermc.geyser.configuration.LiveOptions;
 import org.geysermc.geyser.flag.Flag;
 import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
@@ -78,6 +80,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -104,6 +107,7 @@ public class DumpInfo {
     private final BootstrapDumpInfo bootstrapInfo;
     private final FlagsInfo flagsInfo;
     private final List<GeyserFlagInfo> geyserFlags;
+    private final Map<String, ConfigOverrides.Applied> configOverrides;
     private final List<ExtensionInfo> extensionInfo;
     private final List<PackInfo> packInfo;
     private final MappingInfo mappingInfo;
@@ -172,6 +176,9 @@ public class DumpInfo {
             .filter(flag -> flag.resolution().source() != Flag.Source.DEFAULT)
             .map(GeyserFlagInfo::new)
             .toList();
+        // Which config options were set outside the config file, and how; their values are in the config above
+        this.configOverrides = new LinkedHashMap<>(ConfigOverrides.current());
+        this.configOverrides.putAll(LiveOptions.current());
 
         this.extensionInfo = new ArrayList<>();
         for (Extension extension : GeyserApi.api().extensionManager().extensions()) {

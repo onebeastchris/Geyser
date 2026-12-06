@@ -117,12 +117,45 @@ public interface GeyserConfig {
     }
 
     @Comment("If debug messages should be sent through console")
+    @Live
     boolean debugMode();
+
+    void debugMode(boolean debugMode);
+
+    @Comment("Which warnings and debug messages Geyser logs, besides \"debug-mode\" itself")
+    LoggingConfig logging();
 
     @Comment("Do not change!")
     @SuppressWarnings("unused")
     default int configVersion() {
         return Constants.CONFIG_VERSION;
+    }
+
+    @ConfigSerializable
+    interface LoggingConfig {
+        @Comment("Warn about scoreboard updates for objectives, scores or teams that do not exist")
+        @DefaultBoolean(true)
+        @LegacyProperty("Geyser.ShowScoreboardLogs")
+        @Live
+        boolean scoreboardWarnings();
+
+        void scoreboardWarnings(boolean scoreboardWarnings);
+
+        @Comment("Warn when the server spawns a player without a player list entry")
+        @DefaultBoolean(true)
+        @LegacyProperty("Geyser.ShowPlayerListLogs")
+        @Live
+        boolean playerListWarnings();
+
+        void playerListWarnings(boolean playerListWarnings);
+
+        @Comment("Warn when chunks go beyond the heights the Bedrock dimension supports")
+        @DefaultBoolean(true)
+        @LegacyProperty("Geyser.ShowChunkHeightWarningLogs")
+        @Live
+        boolean chunkHeightWarnings();
+
+        void chunkHeightWarnings(boolean chunkHeightWarnings);
     }
 
     @ConfigSerializable
@@ -506,6 +539,14 @@ public interface GeyserConfig {
         @Comment("The radius in blocks around the player in which custom skulls are displayed.")
         @DefaultNumeric(32)
         int customSkullRenderDistance();
+
+        @Comment("Tell Bedrock players why their chat message was refused when the server requires secure chat")
+        @DefaultBoolean(true)
+        @LegacyProperty("Geyser.PrintSecureChatInformation")
+        @Live
+        boolean secureChatInformation();
+
+        void secureChatInformation(boolean secureChatInformation);
     }
 
     @ConfigSerializable
@@ -693,6 +734,7 @@ public interface GeyserConfig {
             Whether Geyser should send team names in command suggestions.
             Disable this if you have a lot of teams used that you don't need as suggestions.""")
         @DefaultBoolean(true)
+        @LegacyProperty("Geyser.AddTeamSuggestions")
         boolean addTeamSuggestions();
 
         @Comment("""

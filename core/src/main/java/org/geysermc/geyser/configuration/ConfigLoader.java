@@ -26,6 +26,7 @@
 package org.geysermc.geyser.configuration;
 
 import com.google.common.annotations.VisibleForTesting;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.checkerframework.common.returnsreceiver.qual.This;
@@ -37,6 +38,7 @@ import org.spongepowered.configurate.CommentedConfigurationNode;
 import org.spongepowered.configurate.ConfigurateException;
 import org.spongepowered.configurate.NodePath;
 import org.spongepowered.configurate.interfaces.InterfaceDefaultOptions;
+import org.spongepowered.configurate.interfaces.meta.range.NumericRange;
 import org.spongepowered.configurate.objectmapping.meta.Processor;
 import org.spongepowered.configurate.transformation.ConfigurationTransformation;
 import org.spongepowered.configurate.yaml.NodeStyle;
@@ -46,6 +48,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -72,11 +75,22 @@ public final class ConfigLoader {
     private @Nullable Consumer<CommentedConfigurationNode> transformer;
     private File configFile;
     private Map<String, String> environment = System.getenv();
+    private Map<String, String> properties = systemProperties();
     /**
      * Paths removed by platform-specific processors during serialization.
      */
     @VisibleForTesting
     final Set<NodePath> platformExcluded = new ObjectOpenHashSet<>();
+    /**
+     * Options with a {@link LegacyProperty}, found during serialization.
+     */
+    @VisibleForTesting
+    final Map<NodePath, LegacyProperty> legacyProperties = new Object2ObjectOpenHashMap<>();
+    /**
+     * Options with a {@link NumericRange}, found during serialization.
+     */
+    @VisibleForTesting
+    final Map<NodePath, NumericRange> ranges = new Object2ObjectOpenHashMap<>();
 
     /**
      * Only set during testing.
@@ -96,6 +110,7 @@ public final class ConfigLoader {
         this.platformType = type;
         configFile = file;
         environment = Map.of();
+        properties = Map.of();
     }
 
     /**
@@ -131,6 +146,13 @@ public final class ConfigLoader {
         return this;
     }
 
+    @VisibleForTesting
+    @This
+    ConfigLoader properties(Map<String, String> properties) {
+        this.properties = properties;
+        return this;
+    }
+
     /**
      * @return null if the config failed to load.
      */
@@ -147,6 +169,8 @@ public final class ConfigLoader {
 
     <T extends GeyserConfig> T load0(Class<T> configClass) throws ConfigurateException {
         platformExcluded.clear();
+        legacyProperties.clear();
+        ranges.clear();
         var loader = createLoader(configFile);
 
         CommentedConfigurationNode node = loader.load();
@@ -183,8 +207,9 @@ public final class ConfigLoader {
 
         // Like the transformer, environment overrides are applied after saving so that they aren't written to file.
         // They are applied first so that platform transformers (e.g. standalone command line arguments) take priority.
-        boolean modified = EnvironmentOverrides.apply(newRoot, platformExcluded, environment,
-            bootstrap == null ? null : bootstrap.getGeyserLogger());
+        Map<String, ConfigOverrides.Applied> overrides = ConfigOverrides.apply(newRoot, platformExcluded, environment, properties,
+            new ConfigOverrides.Annotations(legacyProperties, ranges), bootstrap == null ? null : bootstrap.getGeyserLogger());
+        boolean modified = !overrides.isEmpty();
 
         if (transformer != null) {
             // We transform AFTER saving so that these specific transformations aren't applied to file.
@@ -200,6 +225,9 @@ public final class ConfigLoader {
         }
 
         if (this.bootstrap != null) { // Null for testing only.
+            ConfigOverrides.current(overrides);
+            // Changes made while Geyser ran were to the config this one replaces
+            LiveOptions.clear();
             this.bootstrap.getGeyserLogger().setDebug(config.debugMode());
         } else {
             this.configurationNode = newRoot;
@@ -214,6 +242,15 @@ public final class ConfigLoader {
         return configurationNode.copy();
     }
 
+    private static Map<String, String> systemProperties() {
+        Map<String, String> properties = new Object2ObjectOpenHashMap<>();
+        Properties system = System.getProperties();
+        for (String name : system.stringPropertyNames()) {
+            properties.put(name, system.getProperty(name));
+        }
+        return properties;
+    }
+
     private YamlConfigurationLoader createLoader(File file) {
         return YamlConfigurationLoader.builder()
             .file(file)
@@ -222,7 +259,9 @@ public final class ConfigLoader {
             .defaultOptions(options -> InterfaceDefaultOptions.addTo(options, builder -> {
                         builder.addProcessor(ExcludePlatform.class, excludePlatform(platformType.platformName(), platformExcluded))
                             .addProcessor(IncludePlatform.class, includePlatform(platformType.platformName(), platformExcluded))
-                            .addProcessor(PluginSpecific.class, integrationSpecific(platformType != PlatformType.STANDALONE, platformExcluded));
+                            .addProcessor(PluginSpecific.class, integrationSpecific(platformType != PlatformType.STANDALONE, platformExcluded))
+                            .addProcessor(LegacyProperty.class, (data, fieldType) -> (value, destination) -> legacyProperties.put(destination.path(), data))
+                            .addProcessor(NumericRange.class, (data, fieldType) -> (value, destination) -> ranges.put(destination.path(), data));
                 })
                 .shouldCopyDefaults(false) // If we use ConfigurationNode#get(type, default), do not write the default back to the node.
                 .header(ConfigLoader.HEADER)

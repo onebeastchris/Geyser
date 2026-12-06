@@ -37,7 +37,6 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
-import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.scoreboard.display.slot.BelownameDisplaySlot;
 import org.geysermc.geyser.scoreboard.display.slot.DisplaySlot;
 import org.geysermc.geyser.scoreboard.display.slot.PlayerlistDisplaySlot;
@@ -81,11 +80,6 @@ import static org.geysermc.geyser.scoreboard.UpdateType.REMOVE;
  * This fact is the biggest contributor for the class being structured like it is.
  */
 public final class Scoreboard {
-    private static final boolean SHOW_SCOREBOARD_LOGS = GeyserFlags.SCOREBOARD_LOGS.value();
-    private static final boolean ADD_TEAM_SUGGESTIONS = GeyserFlags.ADD_TEAM_SUGGESTIONS.orElse(
-        GeyserImpl.getInstance().config().advanced().addTeamSuggestions()
-    );
-
     private final GeyserSession session;
     private final GeyserLogger logger;
     private final AtomicLong nextDisplaySlotId = new AtomicLong(0);
@@ -130,7 +124,7 @@ public final class Scoreboard {
         Objective objective = objectives.get(objectiveId);
         if (objective != null) {
             // matches vanilla behaviour
-            if (SHOW_SCOREBOARD_LOGS) {
+            if (session.getGeyser().config().logging().scoreboardWarnings()) {
                 logger.warning("An objective with the same name '" + objectiveId + "' already exists! Ignoring new objective!");
             }
             return null;
@@ -184,7 +178,7 @@ public final class Scoreboard {
     ) {
         Team team = teams.get(teamName);
         if (team != null) {
-            if (SHOW_SCOREBOARD_LOGS) {
+            if (session.getGeyser().config().logging().scoreboardWarnings()) {
                 logger.info("Ignoring team %s for %s. It overrides without removing old team.".formatted(teamName, session.javaUsername()));
             }
             return;
@@ -194,7 +188,7 @@ public final class Scoreboard {
         teams.put(teamName, team);
 
         // Update command parameters - is safe to send even if the command enum doesn't exist on the client (as of 1.19.51)
-        if (ADD_TEAM_SUGGESTIONS) {
+        if (session.getGeyser().config().advanced().addTeamSuggestions()) {
             session.addCommandEnum("Geyser_Teams", team.id());
         }
     }

@@ -279,6 +279,8 @@ public class ConfigMigrations {
                     return null;
                 })
                 .build()))
+            // Logging options, and secure-chat-information
+            .addVersion(13, ConfigurationTransformation.empty())
         .build();
 
     /**

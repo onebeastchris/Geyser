@@ -37,6 +37,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Every {@link Flag} Geyser reads. See {@link Flag} for how they are set.
+ * <p>
+ * Flags are for niche switches: tuning, troubleshooting and workarounds few servers need. Anything with a good reason
+ * to be changed belongs in the config instead, where it is documented and can be changed while Geyser runs.
  */
 public final class GeyserFlags {
     private static final List<Flag<?>> ALL = new ArrayList<>();
@@ -48,21 +51,9 @@ public final class GeyserFlags {
     public static final Flag<Boolean> HIDE_PROXY_PROTOCOL_WARNINGS = register(bool("logging.hide-proxy-protocol-warnings", false)
         .description("Hide the startup warnings about HAProxy and WebRTC proxy protocol options")
         .legacy("Geyser.HideProxyProtocolWarnings"));
-    public static final Flag<Boolean> CHUNK_HEIGHT_WARNINGS = register(bool("logging.chunk-height-warnings", true)
-        .description("Warn when chunks go beyond the heights the Bedrock dimension supports")
-        .legacy("Geyser.ShowChunkHeightWarningLogs"));
-    public static final Flag<Boolean> SCOREBOARD_LOGS = register(bool("logging.scoreboard", true)
-        .description("Log scoreboard warnings, such as updates for objectives or teams that do not exist")
-        .legacy("Geyser.ShowScoreboardLogs"));
-    public static final Flag<Boolean> PLAYER_LIST_LOGS = register(bool("logging.player-list", true)
-        .description("Log when a player entity is spawned without a player list entry")
-        .legacy("Geyser.ShowPlayerListLogs"));
     public static final Flag<Boolean> RESOURCE_PACK_LENGTH_WARNING = register(bool("logging.resource-pack-length-warning", true)
         .description("Warn about resource pack file paths too long for Bedrock")
         .legacy("Geyser.ShowResourcePackLengthWarning"));
-    public static final Flag<Boolean> SECURE_CHAT_INFORMATION = register(bool("logging.secure-chat-information", true)
-        .description("Tell players why their chat message was refused when the server enforces secure chat")
-        .legacy("Geyser.PrintSecureChatInformation"));
 
     // Debugging, only in effect with debug mode on
 
@@ -76,15 +67,11 @@ public final class GeyserFlags {
         .description("Replace blocks missing from the Bedrock palette with update blocks instead of failing")
         .legacy("Geyser.Debug.AllowMalformedPalettes"));
 
-    // Gameplay
+    // Workarounds
 
     public static final Flag<Boolean> NO_PLAYER_LIST_PS = register(bool("gameplay.no-player-list-ps", false)
         .description("Leave other players out of the player list for PlayStation 4 players")
         .legacy("Geyser.NoPlayerListPS"));
-    /** Defaults to the {@code add-team-suggestions} config option. */
-    public static final Flag<Boolean> ADD_TEAM_SUGGESTIONS = register(bool("gameplay.team-suggestions", null)
-        .description("Add team names to command suggestions; overrides the config option")
-        .legacy("Geyser.AddTeamSuggestions"));
 
     // Network
 

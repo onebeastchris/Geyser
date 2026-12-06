@@ -34,7 +34,6 @@ import org.geysermc.geyser.entity.type.FallingBlockEntity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.HangingEntity;
 import org.geysermc.geyser.entity.type.player.PlayerEntity;
-import org.geysermc.geyser.flag.GeyserFlags;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.skin.SkinManager;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -53,8 +52,6 @@ import java.util.Optional;
 
 @Translator(packet = ClientboundAddEntityPacket.class)
 public class JavaAddEntityTranslator extends PacketTranslator<ClientboundAddEntityPacket> {
-
-    private static final boolean SHOW_PLAYER_LIST_LOGS = GeyserFlags.PLAYER_LIST_LOGS.value();
 
     @Override
     public void translate(GeyserSession session, ClientboundAddEntityPacket packet) {
@@ -84,7 +81,7 @@ public class JavaAddEntityTranslator extends PacketTranslator<ClientboundAddEnti
             } else {
                 entity = session.getEntityCache().getPlayerEntity(packet.getUuid());
                 if (entity == null) {
-                    if (SHOW_PLAYER_LIST_LOGS) {
+                    if (session.getGeyser().config().logging().playerListWarnings()) {
                         GeyserImpl.getInstance().getLogger().error(GeyserLocale.getLocaleStringLog("geyser.entity.player.failed_list", packet.getUuid()));
                     }
                     return;

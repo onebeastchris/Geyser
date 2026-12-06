@@ -56,7 +56,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-public class EnvironmentOverridesTest {
+public class ConfigOverridesTest {
     private static final int MAX_KEY_LENGTH = 64;
 
     @TempDir
@@ -147,12 +147,102 @@ public class EnvironmentOverridesTest {
     }
 
     @Test
+    void testSystemPropertyOverrides() throws Exception {
+        File file = tempDirectory.resolve("properties.yml").toFile();
+        GeyserConfig config = new ConfigLoader(file, PlatformType.STANDALONE)
+            .properties(Map.of(
+                "geyser.config.bedrock.port", "19300",
+                "geyser.config.logging.scoreboard-warnings", "false",
+                "geyser.config.bedrock.signaling.advertise-addresses", "play.example.com, 198.51.100.1"
+            ))
+            .load0(GeyserRemoteConfig.class);
+
+        assertEquals(19300, config.bedrock().port());
+        assertFalse(config.logging().scoreboardWarnings());
+        assertEquals(List.of("play.example.com", "198.51.100.1"), config.bedrock().signaling().advertiseAddresses());
+        assertFalse(Files.readString(file.toPath()).contains("19300"));
+    }
+
+    @Test
+    void testLegacyProperties() throws Exception {
+        File file = tempDirectory.resolve("legacy-properties.yml").toFile();
+        GeyserConfig config = new ConfigLoader(file, PlatformType.STANDALONE)
+            .properties(Map.of(
+                "Geyser.ShowScoreboardLogs", "false",
+                "Geyser.AddTeamSuggestions", "false",
+                "Geyser.PrintSecureChatInformation", "false"
+            ))
+            .load0(GeyserRemoteConfig.class);
+
+        assertFalse(config.logging().scoreboardWarnings());
+        assertTrue(config.logging().playerListWarnings());
+        assertFalse(config.advanced().addTeamSuggestions());
+        assertFalse(config.gameplay().secureChatInformation());
+
+        GeyserConfig reloaded = new ConfigLoader(file, PlatformType.STANDALONE).load0(GeyserRemoteConfig.class);
+        assertTrue(reloaded.logging().scoreboardWarnings());
+    }
+
+    @Test
+    void testFirstValidValueWins() throws Exception {
+        ConfigLoader loader = new ConfigLoader(tempDirectory.resolve("precedence.yml").toFile(), PlatformType.STANDALONE);
+        CommentedConfigurationNode node = loader.loadConfigurationNode(GeyserRemoteConfig.class);
+        ConfigOverrides.Annotations annotations = new ConfigOverrides.Annotations(loader.legacyProperties, loader.ranges);
+
+        GeyserLogger logger = mock(GeyserLogger.class);
+        Map<String, ConfigOverrides.Applied> applied = ConfigOverrides.apply(node, loader.platformExcluded,
+            Map.of("GEYSER_LOGGING_SCOREBOARD_WARNINGS", "flase"),
+            Map.of("geyser.config.logging.scoreboard-warnings", "false", "Geyser.ShowScoreboardLogs", "true"),
+            annotations, logger);
+
+        assertFalse(node.node("logging", "scoreboard-warnings").getBoolean(true));
+        assertEquals(new ConfigOverrides.Applied(ConfigOverrides.Source.SYSTEM_PROPERTY, "geyser.config.logging.scoreboard-warnings"),
+            applied.get("logging.scoreboard-warnings"));
+        verify(logger).warning(contains("GEYSER_LOGGING_SCOREBOARD_WARNINGS"));
+    }
+
+    @Test
+    void testInvalidValuesDoNotStopLoading() throws Exception {
+        GeyserLogger logger = mock(GeyserLogger.class);
+        ConfigLoader loader = new ConfigLoader(tempDirectory.resolve("invalid.yml").toFile(), PlatformType.STANDALONE);
+        CommentedConfigurationNode node = loader.loadConfigurationNode(GeyserRemoteConfig.class);
+        Map<String, ConfigOverrides.Applied> applied = ConfigOverrides.apply(node, loader.platformExcluded,
+            Map.of("GEYSER_ADVANCED_BEDROCK_COMPRESSION_LEVEL", "42", "GEYSER_DEBUG_MODE", "yes"),
+            Map.of(), new ConfigOverrides.Annotations(loader.legacyProperties, loader.ranges), logger);
+
+        assertTrue(applied.isEmpty());
+        assertEquals(6, node.node("advanced", "bedrock", "compression-level").getInt());
+        verify(logger).warning(contains("must be between -1 and 9"));
+        verify(logger).warning(contains("expected true or false"));
+
+        // Out of range or of the wrong type, the config still loads with the file's values
+        GeyserConfig config = new ConfigLoader(tempDirectory.resolve("invalid-load.yml").toFile(), PlatformType.STANDALONE)
+            .environment(Map.of("GEYSER_ADVANCED_BEDROCK_COMPRESSION_LEVEL", "42", "GEYSER_DEBUG_MODE", "yes"))
+            .load0(GeyserRemoteConfig.class);
+        assertEquals(6, config.advanced().bedrock().compressionLevel());
+        assertFalse(config.debugMode());
+    }
+
+    @Test
+    void testUnknownSystemPropertyWarns() throws Exception {
+        ConfigLoader loader = new ConfigLoader(tempDirectory.resolve("unknown-property.yml").toFile(), PlatformType.STANDALONE);
+        CommentedConfigurationNode node = loader.loadConfigurationNode(GeyserRemoteConfig.class);
+
+        GeyserLogger logger = mock(GeyserLogger.class);
+        ConfigOverrides.apply(node, loader.platformExcluded, Map.of(),
+            Map.of("geyser.config.does-not-exist", "1", "geyser.viaproxy.disableIpPassthrough", "true", "Geyser.ShowScoreboardLogs", "true"),
+            new ConfigOverrides.Annotations(loader.legacyProperties, loader.ranges), logger);
+        verify(logger).warning(contains("geyser.config.does-not-exist"));
+        verify(logger, never()).warning(contains("viaproxy"));
+    }
+
+    @Test
     void testUnknownAndConfigVersionWarnings() throws Exception {
         ConfigLoader loader = new ConfigLoader(tempDirectory.resolve("unknown.yml").toFile(), PlatformType.STANDALONE);
         CommentedConfigurationNode node = loader.loadConfigurationNode(GeyserRemoteConfig.class);
 
         GeyserLogger logger = mock(GeyserLogger.class);
-        boolean changed = EnvironmentOverrides.apply(node, loader.platformExcluded, Map.of(
+        boolean changed = ConfigOverrides.apply(node, loader.platformExcluded, Map.of(
             "GEYSER_DOES_NOT_EXIST", "1",
             "GEYSER_BEDROCK", "section",
             "GEYSER_CONFIG_VERSION", "1",
@@ -193,7 +283,7 @@ public class EnvironmentOverridesTest {
             CommentedConfigurationNode node = loader.loadConfigurationNode(entry.getValue());
 
             GeyserLogger logger = mock(GeyserLogger.class);
-            EnvironmentOverrides.apply(node, loader.platformExcluded, env, logger);
+            ConfigOverrides.apply(node, loader.platformExcluded, env, logger);
             verify(logger, never()).warning(anyString());
         }
     }
@@ -224,7 +314,7 @@ public class EnvironmentOverridesTest {
             }
             return;
         }
-        String key = EnvironmentOverrides.envKey(node.path());
+        String key = ConfigOverrides.envKey(node.path());
         String previous = seen.put(key, node.path().toString());
         assertNull(previous, "Environment variable " + key + " maps to both " + previous + " and " + node.path());
     }
@@ -235,7 +325,7 @@ public class EnvironmentOverridesTest {
         loader.loadConfigurationNode(GeyserRemoteConfig.class);
 
         Set<String> keys = new HashSet<>();
-        loader.platformExcluded.forEach(path -> keys.add(EnvironmentOverrides.envKey(path)));
+        loader.platformExcluded.forEach(path -> keys.add(ConfigOverrides.envKey(path)));
         assertTrue(keys.contains("GEYSER_BEDROCK_CLONE_REMOTE_PORT"), keys::toString);
         assertTrue(keys.contains("GEYSER_ADVANCED_JAVA_BUNGEE_LISTENER"), keys::toString);
     }
