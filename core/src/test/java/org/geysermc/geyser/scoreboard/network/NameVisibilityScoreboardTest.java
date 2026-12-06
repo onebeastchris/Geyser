@@ -28,10 +28,10 @@ package org.geysermc.geyser.scoreboard.network;
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityLinkPacket;
-import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
-import org.geysermc.geyser.entity.type.player.PlayerEntity;
+import org.geysermc.geyser.translator.protocol.java.entity.JavaRemoveEntitiesTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.JavaSetEntityDataTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.JavaSetPassengersTranslator;
 import org.geysermc.geyser.translator.protocol.java.scoreboard.JavaSetPlayerTeamTranslator;
@@ -43,6 +43,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.CollisionRule;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.NameTagVisibility;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamAction;
 import org.geysermc.mcprotocollib.protocol.data.game.scoreboard.TeamColor;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundRemoveEntitiesPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetEntityDataPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundSetPassengersPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.scoreboard.ClientboundSetPlayerTeamPacket;
@@ -381,7 +382,7 @@ public class NameVisibilityScoreboardTest {
     @Test
     void anyPassengersHidePlayerName() {
         mockContextScoreboard(context -> {
-            PlayerEntity player = spawnPlayerSilently(context, "eclipseisoffline", 2L);
+            spawnPlayerSilently(context, "eclipseisoffline", 2L);
             spawnArmorStand(context, 3L);
 
             context.translate(new JavaSetPassengersTranslator(), new ClientboundSetPassengersPacket(2, new int[]{3}));
@@ -390,8 +391,7 @@ public class NameVisibilityScoreboardTest {
             // Passenger metadata
             assertNextPacketType(context, SetEntityDataPacket.class);
 
-            // Name metadata doesn't update until called for
-            player.updateBedrockMetadata();
+            // The vehicle name is hidden right away
             assertNextPacket(context, () -> {
                 SetEntityDataPacket packet = new SetEntityDataPacket();
                 packet.setRuntimeEntityId(2);
@@ -404,7 +404,7 @@ public class NameVisibilityScoreboardTest {
     @Test
     void anyPassengersHideArmorStandName() {
         mockContextScoreboard(context -> {
-            ArmorStandEntity vehicle = spawnArmorStand(context, 2L);
+            spawnArmorStand(context, 2L);
             spawnArmorStand(context, 3L);
 
             context.translate(new JavaSetEntityDataTranslator(), new ClientboundSetEntityDataPacket(2, new EntityMetadata[]{
@@ -420,7 +420,7 @@ public class NameVisibilityScoreboardTest {
             assertNextPacketType(context, SetEntityLinkPacket.class);
             // Passenger metadata
             assertNextPacketType(context, SetEntityDataPacket.class);
-            vehicle.updateBedrockMetadata();
+            // The vehicle name is hidden right away
             assertNextPacket(context, () -> {
                 SetEntityDataPacket packet = new SetEntityDataPacket();
                 packet.setRuntimeEntityId(2);
@@ -433,7 +433,7 @@ public class NameVisibilityScoreboardTest {
     @Test
     void noPassengersShowsArmorStandName() {
         mockContextScoreboard(context -> {
-            ArmorStandEntity vehicle = spawnArmorStand(context, 2L);
+            spawnArmorStand(context, 2L);
             spawnArmorStand(context, 3L);
 
             JavaSetPassengersTranslator setPassengersTranslator = new JavaSetPassengersTranslator();
@@ -444,7 +444,6 @@ public class NameVisibilityScoreboardTest {
             // Passenger metadata
             assertNextPacketType(context, SetEntityDataPacket.class);
 
-            vehicle.updateBedrockMetadata();
             // Since the vehicle has no custom name, no new name should be sent
             assertNoNextPacket(context);
 
@@ -464,10 +463,36 @@ public class NameVisibilityScoreboardTest {
             assertNextPacketType(context, SetEntityDataPacket.class);
 
             // No longer a vehicle, now the name is sent
-            vehicle.updateBedrockMetadata();
             assertNextPacketMatch(context, SetEntityDataPacket.class, packet -> {
                 assertEquals("apples are gud", packet.getMetadata().get(EntityDataTypes.NAME));
             });
+        });
+    }
+
+    @Test
+    void despawnedPassengerShowsPlayerName() {
+        mockContextScoreboard(context -> {
+            spawnPlayerSilently(context, "eclipseisoffline", 2L);
+            spawnArmorStand(context, 3L);
+
+            context.translate(new JavaSetPassengersTranslator(), new ClientboundSetPassengersPacket(2, new int[]{3}));
+            // Passenger/vehicle link
+            assertNextPacketType(context, SetEntityLinkPacket.class);
+            // Passenger metadata
+            assertNextPacketType(context, SetEntityDataPacket.class);
+            assertNextPacketMatch(context, SetEntityDataPacket.class, packet -> {
+                assertEquals(2, packet.getRuntimeEntityId());
+                assertEquals("", packet.getMetadata().get(EntityDataTypes.NAME));
+            });
+
+            // Java removes a despawned passenger from its vehicle, so the name shows again
+            context.translate(new JavaRemoveEntitiesTranslator(), new ClientboundRemoveEntitiesPacket(new int[]{3}));
+            assertNextPacketType(context, RemoveEntityPacket.class);
+            assertNextPacketMatch(context, SetEntityDataPacket.class, packet -> {
+                assertEquals(2, packet.getRuntimeEntityId());
+                assertEquals("eclipseisoffline", packet.getMetadata().get(EntityDataTypes.NAME));
+            });
+            assertNoNextPacket(context);
         });
     }
 }

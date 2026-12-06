@@ -181,6 +181,16 @@ public class EntityCache {
             entity.despawnEntity();
         }
 
+        // Java removes a despawned entity from its vehicle's passengers; mirror this, so e.g. the
+        // vehicle's nametag (hidden while it has passengers) shows again
+        Entity vehicle = entity.getVehicle();
+        if (vehicle != null && vehicle.getPassengers().contains(entity)) {
+            List<Entity> passengers = new ArrayList<>(vehicle.getPassengers());
+            passengers.remove(entity);
+            vehicle.setPassengers(passengers);
+            entity.setVehicle(null);
+        }
+
         // Keep the three map removals atomic relative to off-thread readers, but avoid holding the
         // write lock across despawnEntity()/scoreboard callbacks above and below.
         lock.writeLock().lock();

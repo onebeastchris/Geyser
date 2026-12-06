@@ -211,6 +211,9 @@ public class LivingEntity extends Entity implements Tickable {
     public void setPassengers(List<Entity> passengers) {
         super.setPassengers(passengers);
         updateNametag(session.getWorldCache().getScoreboard().getTeamFor(teamIdentifier()));
+        // Send the nametag change right away; otherwise the Bedrock client keeps showing the
+        // nametag of this entity alongside the passenger's (e.g. a nametag display entity)
+        updateBedrockMetadata();
     }
 
     @Override
