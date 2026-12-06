@@ -61,7 +61,7 @@ public class SessionDefineCameraPresetsEventImpl extends SessionDefineCameraPres
     public void register(CameraPreset preset) {
         Objects.requireNonNull(preset, "preset cannot be null!");
         if (!(preset instanceof GeyserCameraPreset)) {
-            throw new IllegalArgumentException("Camera presets must be created with CameraPreset.builder()");
+            throw new IllegalArgumentException("Camera presets must be created with their builder, such as FreePreset.builder()");
         }
         if (closed) {
             throw new IllegalStateException("Camera presets were already sent to " + connection().bedrockUsername());
@@ -98,9 +98,10 @@ public class SessionDefineCameraPresetsEventImpl extends SessionDefineCameraPres
         if (existing != null) {
             throw new CameraAnimationRegisterException("Camera animation " + identifier + " is already registered");
         }
-        CameraPresetRegistry.Entry preset = CameraPresetRegistry.create(registeredPresets()).get(animation.preset());
-        if (preset == null || !preset.canMove()) {
-            throw new CameraAnimationRegisterException("Camera animation " + identifier + " needs a registered preset inheriting from minecraft:free, not " + animation.preset());
+        CameraPresetRegistry.Entry preset = CameraPresetRegistry.create(registeredPresets()).get(animation.preset().identifier());
+        // The preset is a FreePreset by type; it only has to be the one registered
+        if (preset == null || !animation.preset().equals(preset.handle())) {
+            throw new CameraAnimationRegisterException("Camera animation " + identifier + " needs a registered preset, not " + animation.preset().identifier());
         }
         animations.put(identifier, animation);
     }
