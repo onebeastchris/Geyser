@@ -98,18 +98,25 @@ public class FlagTest {
     }
 
     @Test
-    void testInvalidValueFallsBackToDefault() {
-        // An invalid higher source must not silently fall through to a lower one
-        Flag.Resolution<Boolean> resolution = resolve(BOOL, Map.of("GEYSER_FLAG_TEST_SOME_SWITCH", "yes"),
-            Map.of("geyser.flag.test.some-switch", "false"));
-        assertEquals(true, resolution.value());
-        assertEquals(Flag.Source.DEFAULT, resolution.source());
+    void testInvalidValueIsSkipped() {
+        // An invalid value is reported, and the next valid one wins
+        Flag.Resolution<Boolean> resolution = resolve(BOOL, Map.of("GEYSER_FLAG_TEST_SOME_SWITCH", "flase"),
+            Map.of("Geyser.SomeSwitch", "false"));
+        assertEquals(false, resolution.value());
+        assertEquals(Flag.Source.LEGACY_SYSTEM_PROPERTY, resolution.source());
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("GEYSER_FLAG_TEST_SOME_SWITCH"), warnings.get(0));
 
+        // With no valid value anywhere, the default applies
+        Flag.Resolution<Boolean> allInvalid = resolve(BOOL, Map.of("GEYSER_FLAG_TEST_SOME_SWITCH", "yes"),
+            Map.of("geyser.flag.test.some-switch", "no"));
+        assertEquals(true, allInvalid.value());
+        assertEquals(Flag.Source.DEFAULT, allInvalid.source());
+        assertEquals(3, warnings.size());
+
         assertNull(resolve(COUNT, Map.of(), Map.of("geyser.flag.test.count", "0")).value());
         assertNull(resolve(COUNT, Map.of(), Map.of("geyser.flag.test.count", "lots")).value());
-        assertEquals(3, warnings.size());
+        assertEquals(5, warnings.size());
         assertEquals(5, resolve(COUNT, Map.of(), Map.of("geyser.flag.test.count", " 5 ")).value());
     }
 

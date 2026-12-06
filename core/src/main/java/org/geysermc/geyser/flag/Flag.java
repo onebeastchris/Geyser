@@ -43,7 +43,8 @@ import java.util.function.Function;
  *     <li>the system property {@code -Dgeyser.flag.<key>}, e.g. {@code -Dgeyser.flag.network.raknet.send-cookie}</li>
  *     <li>its legacy system properties, in order, e.g. {@code -DGeyser.RakSendCookie}</li>
  * </ol>
- * A value that cannot be parsed is reported and the default is used; lower sources are not consulted.
+ * The first valid value wins. A value that cannot be parsed is reported and skipped, so the next place it is set is
+ * used; the default applies only when no valid value is set anywhere.
  *
  * @param <T> the type of the value
  */
@@ -154,9 +155,7 @@ public final class Flag<T> {
             try {
                 return new Resolution<>(parser.parse(raw.trim()), source, sourceKey);
             } catch (IllegalArgumentException e) {
-                warn.accept("Invalid value \"" + raw + "\" for " + describe(source, sourceKey) + " (" + e.getMessage()
-                    + "); using the default" + (defaultValue == null ? "" : ": " + defaultValue));
-                return new Resolution<>(defaultValue, Source.DEFAULT, null);
+                warn.accept("Ignoring invalid value \"" + raw + "\" for " + describe(source, sourceKey) + " (" + e.getMessage() + ")");
             }
         }
         return new Resolution<>(defaultValue, Source.DEFAULT, null);
