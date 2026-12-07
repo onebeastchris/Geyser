@@ -770,6 +770,6 @@ public class LivingEntity extends Entity implements Tickable {
      * Calculates the complete attribute value to send to Bedrock. Will be overriden if attributes need to be cached.
      */
     protected AttributeData calculateAttribute(Attribute javaAttribute, GeyserAttributeType type) {
-        return type.getAttribute((float) AttributeUtils.calculateValue(javaAttribute));
+        return type.getAttribute(javaAttribute);
     }
 }

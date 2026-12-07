@@ -29,6 +29,13 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
+import org.cloudburstmc.protocol.bedrock.data.attribute.AttributeModifierData;
+import org.geysermc.geyser.util.AttributeUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.Attribute;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeModifier;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter
 @AllArgsConstructor
@@ -88,6 +95,22 @@ public enum GeyserAttributeType {
 
     public AttributeData getAttribute(float value) {
         return getAttribute(value, maximum);
+    }
+
+    /**
+     * Translates a MCJE attribute with its modifiers, so the client can recompute the value itself.
+     * MCBE `AttributeInstance::_calculateValue` applies modifiers in the same order as MCJE, starting from the default value.
+     */
+    public @Nullable AttributeData getAttribute(Attribute javaAttribute) {
+        if (bedrockIdentifier == null) {
+            return null;
+        }
+        List<AttributeModifierData> modifiers = new ArrayList<>(javaAttribute.getModifiers().size());
+        for (AttributeModifier modifier : javaAttribute.getModifiers()) {
+            modifiers.add(AttributeModifierTranslator.translate(modifier));
+        }
+        return new AttributeData(bedrockIdentifier, minimum, maximum, (float) AttributeUtils.calculateValue(javaAttribute),
+            minimum, maximum, (float) javaAttribute.getValue(), modifiers);
     }
 
     public @Nullable AttributeData getAttribute(float value, float maximum) {
