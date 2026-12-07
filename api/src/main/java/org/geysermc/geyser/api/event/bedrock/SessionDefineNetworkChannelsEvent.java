@@ -29,6 +29,7 @@ import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
 import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
@@ -36,6 +37,7 @@ import org.geysermc.geyser.api.network.message.MessageCodec;
 import org.geysermc.geyser.api.network.message.MessageFactory;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.api.network.message.MessagePriority;
+import org.geysermc.geyser.api.network.message.PacketHandler;
 
 import java.util.function.Consumer;
 
@@ -102,6 +104,15 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public abstract <T extends MessageBuffer, M extends Message<T>> Builder.Initial<M> define(NetworkChannel channel, MessageCodec<T> codec, MessageFactory<T, M> messageFactory);
 
     /**
+     * Registers handlers for the packets of a packet channel. The handlers receive the packet objects.
+     *
+     * @param channel the packet channel
+     * @param <P> the packet type
+     * @return a registration builder to configure handlers
+     */
+    public abstract <P> PacketBuilder.Initial<P> packet(PacketChannel<P> channel);
+
+    /**
      * Registration builder for attaching handlers to a channel.
      *
      * @param <M> the message type
@@ -124,7 +135,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
          *
          * @return the completed registration
          */
-        Registration<M> register();
+        Registration register();
 
         interface Initial<M extends Message<? extends MessageBuffer>> extends Sided<M>, Bidirectional<M> {
 
@@ -264,11 +275,113 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     }
 
     /**
-     * A registered definition.
+     * Registration builder for attaching handlers to a {@link PacketChannel}.
      *
-     * @param <M> the message type
+     * @param <P> the packet type
      */
-    public interface Registration<M extends Message<? extends MessageBuffer>> {
+    public interface PacketBuilder<P> {
+
+        /**
+         * Configures the pipeline for this handler.
+         *
+         * @param pipeline the pipeline consumer
+         * @return the builder instance
+         */
+        @This PacketBuilder<P> pipeline(Consumer<Builder.Pipeline> pipeline);
+
+        /**
+         * Finalizes the registration.
+         * <p>
+         * A registration without handlers is valid: it enables a Bedrock packet that Geyser
+         * otherwise rejects or ignores, so it can be sent.
+         *
+         * @return the completed registration
+         */
+        Registration register();
+
+        interface Initial<P> extends Sided<P>, Bidirectional<P> {
+
+            /**
+             * Sets the Java protocol state the handlers run in; without one, they run in every state.
+             * Only Java packet channels can have a state.
+             *
+             * @param state the protocol state
+             * @return the initial builder instance
+             */
+            @This Initial<P> protocolState(ProtocolState state);
+
+            @Override
+            @This Initial<P> pipeline(Consumer<Builder.Pipeline> pipeline);
+        }
+
+        interface Sided<P> extends PacketBuilder<P> {
+
+            /**
+             * Sets the handler for clientbound packets.
+             *
+             * @param handler the handler
+             * @return the builder instance
+             */
+            @This Sided<P> clientbound(PacketHandler.Sided<P> handler);
+
+            /**
+             * Sets the handler for clientbound packets.
+             *
+             * @param priority the priority of the handler
+             * @param handler the handler
+             * @return the builder instance
+             */
+            @This Sided<P> clientbound(MessagePriority priority, PacketHandler.Sided<P> handler);
+
+            /**
+             * Sets the handler for serverbound packets.
+             *
+             * @param handler the handler
+             * @return the builder instance
+             */
+            @This Sided<P> serverbound(PacketHandler.Sided<P> handler);
+
+            /**
+             * Sets the handler for serverbound packets.
+             *
+             * @param priority the priority of the handler
+             * @param handler the handler
+             * @return the builder instance
+             */
+            @This Sided<P> serverbound(MessagePriority priority, PacketHandler.Sided<P> handler);
+
+            @Override
+            @This Sided<P> pipeline(Consumer<Builder.Pipeline> pipeline);
+        }
+
+        interface Bidirectional<P> extends PacketBuilder<P> {
+
+            /**
+             * Sets the handler for packets in both directions.
+             *
+             * @param handler the handler
+             * @return the builder instance
+             */
+            @This Bidirectional<P> bidirectional(PacketHandler<P> handler);
+
+            /**
+             * Sets the handler for packets in both directions.
+             *
+             * @param priority the priority of the handler
+             * @param handler the handler
+             * @return the builder instance
+             */
+            @This Bidirectional<P> bidirectional(MessagePriority priority, PacketHandler<P> handler);
+
+            @Override
+            @This Bidirectional<P> pipeline(Consumer<Builder.Pipeline> pipeline);
+        }
+    }
+
+    /**
+     * A registered definition.
+     */
+    public interface Registration {
 
         /**
          * Removes this definition and its handlers from the connection. Calling it again does nothing.

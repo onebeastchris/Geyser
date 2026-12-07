@@ -26,6 +26,8 @@
 package org.geysermc.geyser.network;
 
 import net.kyori.adventure.key.Key;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.junit.jupiter.api.Test;
@@ -38,15 +40,22 @@ public class NetworkChannelEqualityTest {
 
     @Test
     void packetChannelsOfDifferentEditionsDiffer() {
-        assertNotEquals(new PacketChannelImpl(this.identifier, true, Object.class), new PacketChannelImpl(this.identifier, false, Object.class));
-        assertEquals(new PacketChannelImpl(this.identifier, true, Object.class), new PacketChannelImpl(this.identifier, true, Object.class));
-        assertEquals(new PacketChannelImpl(this.identifier, true, Object.class).hashCode(), new PacketChannelImpl(this.identifier, true, Object.class).hashCode());
+        assertNotEquals(new PacketChannelImpl<>(this.identifier, true, Object.class), new PacketChannelImpl<>(this.identifier, false, Object.class));
+        assertEquals(new PacketChannelImpl<>(this.identifier, true, Object.class), new PacketChannelImpl<>(this.identifier, true, Object.class));
+        assertEquals(new PacketChannelImpl<>(this.identifier, true, Object.class).hashCode(), new PacketChannelImpl<>(this.identifier, true, Object.class).hashCode());
     }
 
     @Test
     void rawPacketChannelsWithDifferentIdsDiffer() {
-        assertNotEquals(new RawPacketChannelImpl(this.identifier, false, 1, Object.class), new RawPacketChannelImpl(this.identifier, false, 2, Object.class));
-        assertEquals(new RawPacketChannelImpl(this.identifier, false, 1, Object.class), new RawPacketChannelImpl(this.identifier, false, 1, Object.class));
-        assertEquals(new RawPacketChannelImpl(this.identifier, false, 1, Object.class).hashCode(), new RawPacketChannelImpl(this.identifier, false, 1, Object.class).hashCode());
+        assertNotEquals(new RawPacketChannelImpl<>(this.identifier, false, 1, Ping.class), new RawPacketChannelImpl<>(this.identifier, false, 2, Ping.class));
+        assertEquals(new RawPacketChannelImpl<>(this.identifier, false, 1, Ping.class), new RawPacketChannelImpl<>(this.identifier, false, 1, Ping.class));
+        assertEquals(new RawPacketChannelImpl<>(this.identifier, false, 1, Ping.class).hashCode(), new RawPacketChannelImpl<>(this.identifier, false, 1, Ping.class).hashCode());
+    }
+
+    private record Ping() implements Message.BedrockPacket {
+
+        @Override
+        public void encode(MessageBuffer buffer) {
+        }
     }
 }

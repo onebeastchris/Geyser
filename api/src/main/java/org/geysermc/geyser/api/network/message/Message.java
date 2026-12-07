@@ -25,11 +25,6 @@
 
 package org.geysermc.geyser.api.network.message;
 
-import org.geysermc.geyser.api.GeyserApi;
-
-import java.util.function.Function;
-import java.util.function.Supplier;
-
 /**
  * Represents a message that can be sent over the network.
  *
@@ -51,68 +46,16 @@ public interface Message<T extends MessageBuffer> {
     }
 
     /**
-     * Represents a packet message with an unknown packet ID.
-     *
-     * @param <T> the type of message buffer
+     * A message of a Bedrock {@link org.geysermc.geyser.api.network.RawPacketChannel}: the
+     * payload of a Bedrock packet, which is little-endian.
      */
-    interface PacketBase<T extends MessageBuffer> extends Message<T> {
+    interface BedrockPacket extends Message<MessageBuffer> {
     }
 
     /**
-     * Represents a packet message that includes a packet ID.
+     * A message of a Java {@link org.geysermc.geyser.api.network.RawPacketChannel}: the
+     * payload of a Java packet, which is big-endian.
      */
-    interface Packet extends PacketBase<MessageBuffer> {
-
-        /**
-         * Creates a new packet message from the given packet object.
-         * <p>
-         * Supported are the packet classes of the protocol libraries Geyser ships: Bedrock
-         * packets from Cloudburst Protocol ({@code org.cloudburstmc.protocol.bedrock.packet.BedrockPacket})
-         * and Java packets from MCProtocolLib ({@code org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket}).
-         * Any other object throws an {@link IllegalArgumentException}.
-         *
-         * @param packet the packet object to create the message from
-         * @return a new packet message
-         */
-        @SuppressWarnings("unchecked")
-        static <T extends MessageBuffer, P> PacketWrapped<T, P> of(Object packet) {
-            return (PacketWrapped<T, P>) GeyserApi.api().provider(PacketWrapped.class, packet);
-        }
-
-        /**
-         * Creates a new packet message from the given packet supplier.
-         *
-         * @param packetSupplier a supplier that provides the packet object to create the message from
-         * @return a new packet message
-         */
-        static <T extends MessageBuffer, P> MessageFactory<T, PacketWrapped<T, P>> of(Supplier<P> packetSupplier) {
-            return buffer -> of(packetSupplier.get());
-        }
-
-        /**
-         * Creates a new packet message from the given substitutor and packet supplier.
-         *
-         * @param substitutor a function that applies to the buffer to get the packet object
-         * @param packetSupplier a function that provides the packet object
-         * @return a new packet message factory
-         */
-        static <T extends MessageBuffer, V, P> MessageFactory<T, PacketWrapped<T, P>> of(Function<T, V> substitutor, Function<V, P> packetSupplier) {
-            return buffer -> of(packetSupplier.apply(substitutor.apply(buffer)));
-        }
-    }
-
-    /**
-     * Represents a packet message that wraps an underlying packet object.
-     *
-     * @param <T> the type of message buffer
-     */
-    interface PacketWrapped<T extends MessageBuffer, P> extends PacketBase<T> {
-
-        /**
-         * Gets the packet associated with this message.
-         *
-         * @return the packet
-         */
-        P packet();
+    interface JavaPacket extends Message<MessageBuffer> {
     }
 }

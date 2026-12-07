@@ -55,25 +55,8 @@ import org.geysermc.geyser.api.util.Identifier;
  * </pre>
  *
  * <p>
- * For packet channels keyed by an existing packet class, no ID is needed:
- * <pre>
- * {@code
- *    private final NetworkChannel animateChannel = PacketChannel.bedrock(this, AnimatePacket.class);
- * }
- * </pre>
- * For raw-buffer packet channels backed by a custom {@code Message.Packet}
- * implementation, the packet ID must be supplied explicitly:
- * <pre>
- * {@code
- *    private final NetworkChannel animateChannel = RawPacketChannel.bedrock(this, 44, AnimateMessage.class);
- * }
- * </pre>
- *
- * <p>
- * Packet channels can also be registered against packet objects from
- * external protocol libraries, such as the ones provided in Geyser. For
- * an example on how to do this, please see the
- * <a href="https://geysermc.org/wiki/geyser/networking-api">Networking API documentation</a>.
+ * For packets, see {@link PacketChannel}, which handles packet objects of a packet class, and
+ * {@link RawPacketChannel}, which reads and writes a packet ID's payload with a {@link org.geysermc.geyser.api.network.message.Message}.
  *
  * @since 2.12.1
  */

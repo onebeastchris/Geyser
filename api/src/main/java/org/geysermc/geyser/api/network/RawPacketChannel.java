@@ -29,20 +29,36 @@ import org.checkerframework.checker.index.qual.NonNegative;
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
 
 /**
- * A {@link PacketChannel} that operates on raw packet buffers rather than
- * a strongly typed packet class.
+ * A channel for a packet ID whose payload is read and written by a {@link Message}.
  * <p>
- * Use this when the message type does not correspond to an existing packet
- * implementation (i.e., a custom {@link Message.Packet}), in which case Geyser
- * cannot infer the packet ID from the class itself, and it must be supplied
- * explicitly.
+ * Use this for packets without a packet class, such as custom Bedrock packet IDs. For
+ * packets that have one, a {@link PacketChannel} is simpler and doesn't depend on packet IDs.
  * <p>
+ * The message type decides the edition: it implements {@link Message.BedrockPacket} or
+ * {@link Message.JavaPacket}. Bedrock payloads are encoded little-endian, Java payloads big-endian.
+ * <pre>
+ * {@code
+ *     public record Ping(long time) implements Message.BedrockPacket {
+ *         public Ping(MessageBuffer buffer) {
+ *             this(buffer.read(DataType.LONG));
+ *         }
+ *
+ *         @Override
+ *         public void encode(MessageBuffer buffer) {
+ *             buffer.write(DataType.LONG, this.time);
+ *         }
+ *     }
+ *
+ *     RawPacketChannel<Ping> ping = RawPacketChannel.of(this, 1000, Ping.class);
+ *     event.define(ping, Ping::new).serverbound(message -> MessageHandler.State.UNHANDLED).register();
+ * }
+ * </pre>
  * Bedrock raw channels work for any packet ID, including IDs the client's protocol
  * version doesn't define: such packets are sent and received as raw bytes. The
- * message's wire format is the extension's responsibility. Bedrock messages are
- * encoded little-endian by default, Java messages big-endian.
+ * message's wire format is the extension's responsibility.
  * <p>
  * Java packet IDs change between Minecraft versions and differ per protocol state,
  * so raw Java channels must set a {@link ProtocolState} and break when the server's
@@ -57,9 +73,10 @@ import org.geysermc.geyser.api.network.message.Message;
  * {@link org.geysermc.geyser.api.network.message.MessageHandler.State#MODIFIED MODIFIED},
  * re-encodes every matching packet, so avoid it for frequent packets.
  *
+ * @param <M> the message type
  * @since 2.12.1
  */
-public interface RawPacketChannel extends PacketChannel {
+public interface RawPacketChannel<M extends Message<MessageBuffer>> extends NetworkChannel {
 
     /**
      * Gets the packet ID associated with this channel.
@@ -70,28 +87,24 @@ public interface RawPacketChannel extends PacketChannel {
     int packetId();
 
     /**
-     * Creates a new raw Bedrock {@link PacketChannel} for the given packet ID
-     * and message type.
+     * Checks whether this channel carries Java Edition packets, rather than Bedrock Edition packets.
      *
-     * @param extension the extension creating the channel
-     * @param packetId the packet ID
-     * @param messageType the type of the message sent over this channel
-     * @return a new raw Bedrock packet channel
+     * @return true for Java packets, false for Bedrock packets
      */
-    static RawPacketChannel bedrock(Extension extension, @NonNegative int packetId, Class<? extends Message.Packet> messageType) {
-        return GeyserApi.api().provider(RawPacketChannel.class, extension, "bedrock", packetId, messageType);
-    }
+    boolean isJava();
 
     /**
-     * Creates a new raw Java {@link PacketChannel} for the given packet ID
-     * and message type.
+     * Creates a raw packet channel for the given packet ID. The message type decides the edition.
      *
      * @param extension the extension creating the channel
      * @param packetId the packet ID
-     * @param messageType the type of the message sent over this channel
-     * @return a new raw Java packet channel
+     * @param messageType the message type, which implements {@link Message.BedrockPacket} or {@link Message.JavaPacket}
+     * @param <M> the message type
+     * @return a new raw packet channel
+     * @throws IllegalArgumentException if the message type implements neither or both of them
      */
-    static RawPacketChannel java(Extension extension, @NonNegative int packetId, Class<? extends Message.Packet> messageType) {
-        return GeyserApi.api().provider(RawPacketChannel.class, extension, "java", packetId, messageType);
+    @SuppressWarnings("unchecked")
+    static <M extends Message<MessageBuffer>> RawPacketChannel<M> of(Extension extension, @NonNegative int packetId, Class<M> messageType) {
+        return GeyserApi.api().provider(RawPacketChannel.class, extension, packetId, messageType);
     }
 }

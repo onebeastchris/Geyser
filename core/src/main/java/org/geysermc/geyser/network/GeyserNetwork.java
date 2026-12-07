@@ -49,6 +49,7 @@ import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.PacketFlag;
 import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.RawPacketChannel;
@@ -58,11 +59,9 @@ import org.geysermc.geyser.api.network.message.MessageCodec;
 import org.geysermc.geyser.api.network.message.MessageFactory;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.network.bedrock.CodecProcessor;
-import org.geysermc.geyser.network.message.BedrockPacketMessage;
 import org.geysermc.geyser.network.message.ByteBufCodec;
 import org.geysermc.geyser.network.message.ByteBufCodecLE;
 import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
-import org.geysermc.geyser.network.message.JavaPacketMessage;
 import org.geysermc.geyser.session.DownstreamSession;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.MinecraftKey;
@@ -134,12 +133,18 @@ public class GeyserNetwork implements Network {
 
             @Override
             public <M extends Message<MessageBuffer>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory) {
-                return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, null, messageFactory, registration));
+                return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, messageFactory, registration));
             }
 
             @Override
             public <T extends MessageBuffer, M extends Message<T>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageCodec<T> codec, @NonNull MessageFactory<T, M> messageFactory) {
+                requireMessageChannel(channel);
                 return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, codec, messageFactory, registration));
+            }
+
+            @Override
+            public <P> PacketBuilder.@NonNull Initial<P> packet(@NonNull PacketChannel<P> channel) {
+                return new PacketDefinitionBuilder<>(registration -> onRegisterPacket(channel, registration));
             }
         };
 
@@ -149,20 +154,40 @@ public class GeyserNetwork implements Network {
     @VisibleForTesting
     <M extends Message<MessageBuffer>> Runnable onRegister(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory,
                                                           NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
+        requireMessageChannel(channel);
         return this.onRegister(channel, null, messageFactory, registration);
+    }
+
+    @VisibleForTesting
+    <P> Runnable onRegisterPacket(@NonNull PacketChannel<P> channel, NetworkDefinitionBuilder.@NonNull RegistrationImpl<PacketHolder<P>> registration) {
+        if (!(channel instanceof PacketChannelImpl<P>)) {
+            throw new NetworkRegistrationException(null, "Unsupported PacketChannel implementation " + channel.getClass().getName()
+                    + ". Create packet channels with PacketChannel.bedrock or PacketChannel.java.");
+        }
+        // Packet channels hand over packet objects, so their messages are never decoded from bytes
+        return this.<MessageBuffer, PacketHolder<P>>onRegister(channel, null, buffer -> {
+            throw new UnsupportedOperationException("Packet channels don't decode messages");
+        }, registration);
+    }
+
+    private static void requireMessageChannel(NetworkChannel channel) {
+        if (channel instanceof PacketChannel<?>) {
+            throw new NetworkRegistrationException(sourceOf(channel), "Channel '" + channel.identifier() + "' is a packet channel, which handles packet objects. "
+                    + "Register its handlers with SessionDefineNetworkChannelsEvent#packet(channel) instead of define(...).");
+        }
     }
 
     private <T extends MessageBuffer, M extends Message<T>> Runnable onRegister(@NonNull NetworkChannel channel, @Nullable MessageCodec<? extends T> codec,
                                                                                 @NonNull MessageFactory<T, M> messageFactory,
                                                                                 NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
         BaseNetworkChannel base = requireBase(channel);
-        if (channel instanceof RawPacketChannelImpl raw && raw.isJava() && registration.protocolState() == null) {
+        if (channel instanceof RawPacketChannelImpl<?> raw && raw.isJava() && registration.protocolState() == null) {
             throw new NetworkRegistrationException(sourceOf(channel),
                     "Raw Java packet channel '" + channel.identifier() + "' was registered without a protocol state. Java packet IDs differ per state, so "
                             + "call .protocolState(ProtocolState.GAME) (or another state) on the registration builder before .register().");
         }
 
-        if (channel instanceof PacketChannelImpl packet && !packet.isJava() && registration.protocolState() != null) {
+        if (channel instanceof AbstractPacketChannel packet && !packet.isJava() && registration.protocolState() != null) {
             throw new NetworkRegistrationException(sourceOf(channel),
                     "Bedrock packet channel '" + channel.identifier() + "' was registered with a protocol state. Protocol states only exist on the Java "
                             + "connection; remove the .protocolState(...) call.");
@@ -178,10 +203,10 @@ public class GeyserNetwork implements Network {
             newPluginMessageChannel = this.table.pluginMessages.size() > previous.pluginMessages.size();
         }
 
-        if (base instanceof PacketChannelImpl packetChannel && !packetChannel.isJava()) {
+        if (base instanceof AbstractPacketChannel packetChannel && !packetChannel.isJava()) {
             // Packets Geyser has no use for are disabled; registering a channel for one means an extension wants it
             boolean receive = definition.handles(MessageDirection.SERVERBOUND);
-            if (base instanceof RawPacketChannelImpl raw) {
+            if (base instanceof RawPacketChannelImpl<?> raw) {
                 if (receive) {
                     CodecProcessor.enableReceivingPacketId(raw.packetId());
                 }
@@ -316,10 +341,9 @@ public class GeyserNetwork implements Network {
             return packet;
         }
 
-        for (Route route : table.typedRoutes(packet.getClass(), false)) {
-            if (route.handlers(direction).length != 0 && this.dispatch(route, new BedrockPacketMessage<>(packet), direction) == Outcome.CANCEL) {
-                return null;
-            }
+        packet = this.dispatchTyped(table.typedRoutes(packet.getClass(), false), packet, direction);
+        if (packet == null) {
+            return null;
         }
 
         if (table.bedrockRaw.isEmpty()) {
@@ -329,6 +353,28 @@ public class GeyserNetwork implements Network {
         int packetId = this.bedrockPacketId(packet);
         Route[] routes = table.bedrockRaw.get(packetId);
         return routes == null ? packet : this.dispatchBedrockRaw(packet, packetId, routes, direction);
+    }
+
+    /**
+     * Runs the handlers of packet channels, which may replace the packet.
+     *
+     * @return the packet to continue with, or null if a handler cancelled it
+     */
+    private <P> @Nullable P dispatchTyped(Route[] routes, P packet, MessageDirection direction) {
+        PacketHolder<P> holder = null;
+        for (Route route : routes) {
+            if (route.handlers(direction).length == 0) {
+                continue;
+            }
+
+            if (holder == null) {
+                holder = new PacketHolder<>(packet);
+            }
+            if (this.dispatch(route, holder, direction) == Outcome.CANCEL) {
+                return null;
+            }
+        }
+        return holder == null ? packet : holder.packet();
     }
 
     private int bedrockPacketId(BedrockPacket packet) {
@@ -393,11 +439,9 @@ public class GeyserNetwork implements Network {
             return packet;
         }
 
-        for (Route route : table.typedRoutes(packet.getClass(), true)) {
-            if (route.handlers(direction).length != 0 && packet instanceof MinecraftPacket minecraftPacket
-                    && this.dispatch(route, new JavaPacketMessage<>(minecraftPacket), direction) == Outcome.CANCEL) {
-                return null;
-            }
+        packet = this.dispatchTyped(table.typedRoutes(packet.getClass(), true), packet, direction);
+        if (packet == null) {
+            return null;
         }
 
         if (table.javaRaw.isEmpty() || !(packet instanceof MinecraftPacket minecraftPacket)) {
@@ -573,12 +617,7 @@ public class GeyserNetwork implements Network {
     private @Nullable Message<?> decode(Route route, ByteBuf data) {
         MessageDefinition<?, ?> definition = route.decoder();
         try {
-            MessageBuffer buffer = definition.wrap(data);
-            Message<?> message = definition.create(buffer);
-            if (message instanceof BedrockPacketMessage<?> packetMessage && buffer instanceof ByteBufMessageBuffer byteBufBuffer) {
-                packetMessage.postProcess(this.session, byteBufBuffer);
-            }
-            return message;
+            return definition.create(definition.wrap(data));
         } catch (Throwable t) {
             this.logFailure(route.channel(), "Could not decode a message (" + data.readableBytes() + " bytes); the payload doesn't match the message factory", t);
             return null;
@@ -587,16 +626,6 @@ public class GeyserNetwork implements Network {
 
     private @Nullable ByteBuf encode(Route route, Message<?> message) {
         try {
-            if (message instanceof BedrockPacketMessage<?> packetMessage) {
-                ByteBuf buffer = Unpooled.buffer();
-                this.bedrockCodec().tryEncode(this.session.getUpstream().getCodecHelper(), buffer, packetMessage.packet());
-                return buffer;
-            }
-            if (message instanceof JavaPacketMessage<?> packetMessage) {
-                ByteBuf buffer = Unpooled.buffer();
-                packetMessage.packet().serialize(buffer);
-                return buffer;
-            }
             return Unpooled.wrappedBuffer(encodeMessage(route.decoder().codec(), message));
         } catch (Throwable t) {
             this.logFailure(route.channel(), "Could not encode the modified " + describe(message) + "; continuing with the unmodified packet", t);
@@ -613,13 +642,14 @@ public class GeyserNetwork implements Network {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(direction, "direction");
         BaseNetworkChannel base = requireBase(channel);
-        boolean immediate = false;
-        for (MessageFlag flag : flags) {
-            immediate |= flag == PacketFlag.IMMEDIATE;
-        }
+        boolean immediate = immediate(flags);
 
-        if (base instanceof PacketChannelImpl packetChannel) {
-            this.sendPacket(packetChannel, message, direction, immediate);
+        if (base instanceof PacketChannelImpl<?>) {
+            throw new NetworkDispatchException(sourceOf(base), "Channel '" + base.identifier() + "' is a packet channel, which sends packet objects. "
+                    + "Send the packet with send(PacketChannel, packet, direction) instead of a message.");
+        }
+        if (base instanceof RawPacketChannelImpl<?> raw) {
+            this.sendRaw(raw, message, direction, immediate);
             return;
         }
 
@@ -634,33 +664,48 @@ public class GeyserNetwork implements Network {
         this.sendJavaPacket(new ServerboundCustomPayloadPacket(base.key(), data), base);
     }
 
-    private void sendPacket(PacketChannelImpl channel, Message<?> message, MessageDirection direction, boolean immediate) {
-        if (message instanceof BedrockPacketMessage<?> packetMessage) {
-            this.requireSide(channel, false, packetMessage.packet());
+    @Override
+    public <P> void send(@NonNull PacketChannel<P> channel, @NonNull P packet, @NonNull MessageDirection direction, @NonNull MessageFlag... flags) {
+        Objects.requireNonNull(packet, "packet");
+        Objects.requireNonNull(direction, "direction");
+        if (!(requireBase(channel) instanceof PacketChannelImpl<?> packetChannel)) {
+            throw new NetworkDispatchException(sourceOf(channel), "Unsupported PacketChannel implementation " + channel.getClass().getName()
+                    + ". Create packet channels with PacketChannel.bedrock or PacketChannel.java.");
+        }
+        if (!packetChannel.messageType().isInstance(packet)) {
+            throw new NetworkDispatchException(sourceOf(channel), "Channel '" + channel.identifier() + "' sends " + packetChannel.messageType().getSimpleName()
+                    + " packets, but was given " + packet.getClass().getSimpleName() + ".");
+        }
+
+        if (packet instanceof BedrockPacket bedrockPacket) {
+            this.requireSide(packetChannel, false, packet);
             if (direction == MessageDirection.CLIENTBOUND) {
-                this.sendBedrockPacket(channel, packetMessage.packet(), immediate);
+                this.sendBedrockPacket(packetChannel, bedrockPacket, immediate(flags));
             } else {
-                this.injectBedrockPacket(packetMessage.packet());
+                this.injectBedrockPacket(bedrockPacket);
             }
-            return;
-        }
-
-        if (message instanceof JavaPacketMessage<?> packetMessage) {
-            this.requireSide(channel, true, packetMessage.packet());
+        } else if (packet instanceof Packet javaPacket) {
+            this.requireSide(packetChannel, true, packet);
             if (direction == MessageDirection.CLIENTBOUND) {
-                this.injectJavaPacket(packetMessage.packet(), channel);
+                this.injectJavaPacket(javaPacket, packetChannel);
             } else {
-                this.sendJavaPacket(packetMessage.packet(), channel);
+                this.sendJavaPacket(javaPacket, packetChannel);
             }
-            return;
+        } else {
+            throw new NetworkDispatchException(sourceOf(channel), packet.getClass().getName() + " is neither a Bedrock nor a Java packet.");
         }
+    }
 
-        if (!(channel instanceof RawPacketChannelImpl raw)) {
-            throw new NetworkDispatchException(sourceOf(channel), "Channel '" + channel.identifier() + "' is keyed by the packet class "
-                    + channel.messageType().getName() + ", so it sends packet objects: wrap one with Message.Packet.of(packet). "
-                    + "Custom Message implementations need a RawPacketChannel.");
+    private static boolean immediate(MessageFlag... flags) {
+        for (MessageFlag flag : flags) {
+            if (flag == PacketFlag.IMMEDIATE) {
+                return true;
+            }
         }
+        return false;
+    }
 
+    private void sendRaw(RawPacketChannelImpl<?> raw, Message<?> message, MessageDirection direction, boolean immediate) {
         MessageDefinition<?, ?> definition = this.table.decoder(raw);
         ByteBuf data = Unpooled.wrappedBuffer(this.encodeForSend(raw, definition != null ? definition.codec() : defaultCodec(raw), message));
         if (raw.isJava()) {
@@ -697,7 +742,7 @@ public class GeyserNetwork implements Network {
         }
     }
 
-    private void sendBedrockPacket(PacketChannelImpl channel, BedrockPacket packet, boolean immediate) {
+    private void sendBedrockPacket(PacketChannelImpl<?> channel, BedrockPacket packet, boolean immediate) {
         BedrockCodec codec = this.bedrockCodec();
         BedrockPacketDefinition<? extends BedrockPacket> definition = codec.getPacketDefinition(packet.getClass());
         if (definition == null) {
@@ -767,7 +812,7 @@ public class GeyserNetwork implements Network {
         return (NetworkSession) downstream.getSession();
     }
 
-    private void requireSide(PacketChannelImpl channel, boolean java, Object packet) {
+    private void requireSide(AbstractPacketChannel channel, boolean java, Object packet) {
         if (channel.isJava() != java) {
             throw new NetworkDispatchException(sourceOf(channel), "Channel '" + channel.identifier() + "' is a " + (channel.isJava() ? "Java" : "Bedrock")
                     + " packet channel, but was given the " + (java ? "Java" : "Bedrock") + " packet " + packet.getClass().getSimpleName() + ".");
@@ -840,8 +885,8 @@ public class GeyserNetwork implements Network {
     }
 
     private static String describe(Message<?> message) {
-        if (message instanceof Message.PacketWrapped<?, ?> wrapped) {
-            return wrapped.packet().getClass().getSimpleName();
+        if (message instanceof PacketHolder<?> holder) {
+            return holder.packet().getClass().getSimpleName();
         }
         return message.getClass().getSimpleName();
     }
@@ -857,7 +902,7 @@ public class GeyserNetwork implements Network {
 
     private static MessageCodec<? extends MessageBuffer> defaultCodec(BaseNetworkChannel channel) {
         // Bedrock packets are little-endian; Java packets and plugin messages are big-endian
-        return channel instanceof PacketChannelImpl packetChannel && !packetChannel.isJava() ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE;
+        return channel instanceof AbstractPacketChannel packetChannel && !packetChannel.isJava() ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE;
     }
 
     private static @Nullable String sourceOf(@Nullable NetworkChannel channel) {
@@ -978,9 +1023,9 @@ public class GeyserNetwork implements Network {
                 Route route = Route.of(channel, entry.getValue());
                 routes.put(channel, route);
 
-                if (channel instanceof RawPacketChannelImpl raw) {
+                if (channel instanceof RawPacketChannelImpl<?> raw) {
                     (raw.isJava() ? javaRaw : bedrockRaw).computeIfAbsent(raw.packetId(), id -> new ArrayList<>()).add(route);
-                } else if (channel instanceof PacketChannelImpl packetChannel) {
+                } else if (channel instanceof PacketChannelImpl<?> packetChannel) {
                     (packetChannel.isJava() ? javaTyped : bedrockTyped).add(route);
                 } else {
                     pluginMessages.computeIfAbsent(channel.identifier().toString(), id -> new ArrayList<>()).add(route);

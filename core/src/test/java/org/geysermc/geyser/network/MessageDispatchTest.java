@@ -34,11 +34,14 @@ import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.NetworkRegistrationException;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageCodec;
 import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.api.network.message.MessagePriority;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.message.ByteBufCodec;
 import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
@@ -56,6 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MessageDispatchTest {
@@ -206,7 +210,7 @@ public class MessageDispatchTest {
         mockContext(context -> {
             GeyserNetwork network = new GeyserNetwork(NetworkTestSessions.failOnError(context));
 
-            SessionDefineNetworkChannelsEvent.Registration<XuidMessage> sendOnly =
+            SessionDefineNetworkChannelsEvent.Registration sendOnly =
                     new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration)).register();
             assertTrue(network.registeredChannels().contains(this.xuidChannel));
             assertTrue(network.pluginMessageChannels().contains(XUID_CHANNEL_ID), "Registered plugin message channels are announced to the server");
@@ -251,9 +255,9 @@ public class MessageDispatchTest {
                     .register();
 
             // Typed channels match subclasses, so this one sees every Bedrock packet
-            NetworkChannel everyPacket = new PacketChannelImpl(new IdentifierImpl(Key.key("geyser_test", "bedrock_packet_all")), false, BedrockPacket.class);
-            new NetworkDefinitionBuilder<Message.PacketWrapped<MessageBuffer, BedrockPacket>>(registration -> network.onRegister(everyPacket, buffer -> null, registration))
-                    .serverbound(message -> message.packet() instanceof TextPacket ? MessageHandler.State.HANDLED : MessageHandler.State.UNHANDLED)
+            PacketChannel<BedrockPacket> everyPacket = new PacketChannelImpl<>(new IdentifierImpl(Key.key("geyser_test", "bedrock_packet_all")), false, BedrockPacket.class);
+            new PacketDefinitionBuilder<BedrockPacket>(registration -> network.onRegisterPacket(everyPacket, registration))
+                    .serverbound(packet -> packet instanceof TextPacket ? null : packet)
                     .register();
 
             assertNull(network.handleBedrockPacket(new TextPacket(), MessageDirection.SERVERBOUND));
@@ -285,11 +289,11 @@ public class MessageDispatchTest {
     void javaPacketChannelCancelsPackets() {
         mockContext(context -> {
             GeyserNetwork network = new GeyserNetwork(NetworkTestSessions.failOnError(context));
-            NetworkChannel keepAlive = new PacketChannelImpl(new IdentifierImpl(Key.key("geyser_test", "java_packet_keep_alive")), true,
+            PacketChannel<ServerboundKeepAlivePacket> keepAlive = new PacketChannelImpl<>(new IdentifierImpl(Key.key("geyser_test", "java_packet_keep_alive")), true,
                     ServerboundKeepAlivePacket.class);
 
-            new NetworkDefinitionBuilder<Message.PacketWrapped<MessageBuffer, ServerboundKeepAlivePacket>>(registration -> network.onRegister(keepAlive, buffer -> null, registration))
-                    .serverbound(message -> message.packet().getPingId() == 1 ? MessageHandler.State.HANDLED : MessageHandler.State.UNHANDLED)
+            new PacketDefinitionBuilder<ServerboundKeepAlivePacket>(registration -> network.onRegisterPacket(keepAlive, registration))
+                    .serverbound(packet -> packet.getPingId() == 1 ? null : packet)
                     .register();
 
             assertNull(network.handleJavaPacket(new ServerboundKeepAlivePacket(1), MessageDirection.SERVERBOUND));
@@ -298,6 +302,41 @@ public class MessageDispatchTest {
             // Only serverbound handlers were registered
             ServerboundKeepAlivePacket clientbound = new ServerboundKeepAlivePacket(1);
             assertSame(clientbound, network.handleJavaPacket(clientbound, MessageDirection.CLIENTBOUND));
+        });
+    }
+
+    @Test
+    void packetHandlersCanReplacePackets() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(NetworkTestSessions.failOnError(context));
+            PacketChannel<TextPacket> text = new PacketChannelImpl<>(new IdentifierImpl(Key.key("geyser_test", "bedrock_packet_text")), false, TextPacket.class);
+
+            TextPacket replacement = new TextPacket();
+            new PacketDefinitionBuilder<TextPacket>(registration -> network.onRegisterPacket(text, registration))
+                    .clientbound(MessagePriority.EARLY, packet -> replacement)
+                    .register();
+            List<TextPacket> seen = new ArrayList<>();
+            new PacketDefinitionBuilder<TextPacket>(registration -> network.onRegisterPacket(text, registration))
+                    .clientbound(MessagePriority.LATE, packet -> {
+                        seen.add(packet);
+                        return packet;
+                    })
+                    .register();
+
+            assertSame(replacement, network.handleBedrockPacket(new TextPacket(), MessageDirection.CLIENTBOUND));
+            assertEquals(List.of(replacement), seen, "Later handlers see the replacement");
+        });
+    }
+
+    @Test
+    void packetChannelsCannotBeDefinedWithMessages() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(NetworkTestSessions.failOnError(context));
+            PacketChannel<TextPacket> text = new PacketChannelImpl<>(new IdentifierImpl(Key.key("geyser_test", "bedrock_packet_text")), false, TextPacket.class);
+
+            NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
+                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(text, XuidMessage::new, registration)).register());
+            assertTrue(ex.getMessage().contains("packet(channel)"), "message should point to packet(channel), but was: " + ex.getMessage());
         });
     }
 

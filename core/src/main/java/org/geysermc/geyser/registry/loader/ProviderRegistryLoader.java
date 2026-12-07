@@ -134,9 +134,7 @@ import org.geysermc.geyser.network.ExtensionNetworkChannel;
 import org.geysermc.geyser.network.ExternalNetworkChannel;
 import org.geysermc.geyser.network.PacketChannelImpl;
 import org.geysermc.geyser.network.RawPacketChannelImpl;
-import org.geysermc.geyser.network.message.BedrockPacketMessage;
 import org.geysermc.geyser.network.message.ByteBufCodec;
-import org.geysermc.geyser.network.message.JavaPacketMessage;
 import org.geysermc.geyser.pack.option.GeyserPriorityOption;
 import org.geysermc.geyser.pack.option.GeyserSubpackOption;
 import org.geysermc.geyser.pack.option.GeyserUrlFallbackOption;
@@ -232,20 +230,6 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
         providers.put(CameraPosition.Builder.class, args -> new GeyserCameraPosition.Builder());
 
         // network api
-        providers.put(Message.PacketWrapped.class, args -> {
-            if (args.length < 1) {
-                throw new IllegalArgumentException("Message.PacketWrapped requires at least one argument, got " + args.length);
-            }
-
-            if (args[0] instanceof BedrockPacket bedrockPacket) {
-                return new BedrockPacketMessage<>(bedrockPacket);
-            } else if (args[0] instanceof MinecraftPacket javaPacket) {
-                return new JavaPacketMessage<>(javaPacket);
-            } else {
-                throw new IllegalArgumentException("Unsupported packet type: " + args[0].getClass().getName());
-            }
-        });
-
         providers.put(MessageCodec.class, args -> {
             if (args.length < 1) {
                 throw new IllegalArgumentException("MessageCodec requires at least one argument, got " + args.length);
@@ -288,11 +272,17 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
             }
 
             if (args[0] instanceof Extension extension && args[1] instanceof String platform && args[2] instanceof Class<?> packetType) {
-                return switch (platform) {
-                    case "java" -> new PacketChannelImpl(new ExtensionIdentifierImpl(extension, "java_packet_" + packetType.getName()), true, packetType);
-                    case "bedrock" -> new PacketChannelImpl(new ExtensionIdentifierImpl(extension, "bedrock_packet_" + packetType.getName()), false, packetType);
+                boolean java = switch (platform) {
+                    case "java" -> true;
+                    case "bedrock" -> false;
                     default -> throw new IllegalArgumentException("Unknown platform type for PacketChannel: " + platform);
                 };
+                Class<?> packetBase = java ? MinecraftPacket.class : BedrockPacket.class;
+                if (!packetBase.isAssignableFrom(packetType)) {
+                    throw new IllegalArgumentException(packetType.getName() + " is not a " + (java ? "Java" : "Bedrock") + " packet class: "
+                            + (java ? "PacketChannel.java" : "PacketChannel.bedrock") + " takes subclasses of " + packetBase.getName() + ".");
+                }
+                return new PacketChannelImpl<>(new ExtensionIdentifierImpl(extension, platform + "_packet_" + packetType.getName()), java, packetType);
             }
 
             throw new IllegalArgumentException("Unknown arguments provided for PacketChannel provider. " +
@@ -300,17 +290,21 @@ public class ProviderRegistryLoader implements RegistryLoader<Map<Class<?>, Prov
         });
 
         providers.put(RawPacketChannel.class, args -> {
-            if (args.length < 4) {
-                throw new IllegalArgumentException("RawPacketChannel requires at least four arguments, got " + args.length);
+            if (args.length < 3) {
+                throw new IllegalArgumentException("RawPacketChannel requires at least three arguments, got " + args.length);
             }
 
-            if (args[0] instanceof Extension extension && args[1] instanceof String platform && args[2] instanceof Integer packetId
-                    && args[3] instanceof Class<?> messageType) {
-                return switch (platform) {
-                    case "java" -> new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, "java_raw_packet_" + packetId), true, packetId, messageType);
-                    case "bedrock" -> new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, "bedrock_raw_packet_" + packetId), false, packetId, messageType);
-                    default -> throw new IllegalArgumentException("Unknown platform type for RawPacketChannel: " + platform);
-                };
+            if (args[0] instanceof Extension extension && args[1] instanceof Integer packetId && args[2] instanceof Class<?> messageType) {
+                boolean bedrock = Message.BedrockPacket.class.isAssignableFrom(messageType);
+                boolean java = Message.JavaPacket.class.isAssignableFrom(messageType);
+                if (bedrock == java) {
+                    throw new IllegalArgumentException(messageType.getName() + " must implement exactly one of Message.BedrockPacket and Message.JavaPacket, "
+                            + "which decide whether it is a Bedrock or Java packet.");
+                }
+                if (packetId < 0) {
+                    throw new IllegalArgumentException("Packet IDs are not negative, got " + packetId);
+                }
+                return new RawPacketChannelImpl(new ExtensionIdentifierImpl(extension, (java ? "java" : "bedrock") + "_raw_packet_" + packetId), java, packetId, messageType);
             }
 
             throw new IllegalArgumentException("Unknown arguments provided for RawPacketChannel provider. " +

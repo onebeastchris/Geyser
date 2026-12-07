@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,16 +23,32 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network.message;
+package org.geysermc.geyser.network;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.message.Message;
-import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
 
-public record JavaPacketMessage<T extends MinecraftPacket>(T packet) implements Message.PacketWrapped<ByteBufMessageBuffer, T> {
+/**
+ * Carries a packet through the handlers of packet channels, which can replace it.
+ */
+final class PacketHolder<P> implements Message<MessageBuffer> {
+    private P packet;
+
+    PacketHolder(@NonNull P packet) {
+        this.packet = packet;
+    }
+
+    P packet() {
+        return this.packet;
+    }
+
+    void replace(@NonNull P packet) {
+        this.packet = packet;
+    }
 
     @Override
-    public void encode(@NonNull ByteBufMessageBuffer buffer) {
-        throw new UnsupportedOperationException("JavaPacketMessage does not support encoding directly to a MessageBuffer.");
+    public void encode(MessageBuffer buffer) {
+        throw new UnsupportedOperationException("Packets are not encoded through messages");
     }
 }

@@ -27,22 +27,26 @@ package org.geysermc.geyser.api.network;
 
 import org.geysermc.geyser.api.GeyserApi;
 import org.geysermc.geyser.api.extension.Extension;
-import org.geysermc.geyser.api.network.message.Message;
 
 /**
- * Represents a channel for network communication associated with a packet.
+ * A channel for the packets of one packet class, of either Minecraft edition.
  * <p>
- * This channel is used for listening to communication over
- * packets between the server and client and can be used to
- * send or receive packets.
- * <p>
- * When the message type is the actual packet class (i.e., a Cloudburst Bedrock
- * packet or an MCProtocolLib Java packet), Geyser can derive the packet ID
- * from the class itself, so no ID is required here. For channels that operate
- * on raw buffers via {@link Message.Packet}
- * implementations, use {@link RawPacketChannel} instead, which requires the
- * packet ID to be explicitly set.
- * <p>
+ * Handlers registered with
+ * {@link org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent#packet(PacketChannel)}
+ * receive the packet objects themselves, and {@link Network#send(PacketChannel, Object, MessageDirection, MessageFlag...)}
+ * sends them. A channel also matches subclasses of its packet class.
+ * <pre>
+ * {@code
+ *     PacketChannel<AnimatePacket> animate = PacketChannel.bedrock(this, AnimatePacket.class);
+ *
+ *     event.packet(animate)
+ *          .clientbound(packet -> {
+ *              packet.setRowingTime(1f);
+ *              return packet;
+ *          })
+ *          .register();
+ * }
+ * </pre>
  * Packet classes come from the protocol libraries Geyser uses, so extensions must use
  * Geyser's copies rather than shading their own; classes from another copy never match.
  * A Bedrock packet's ID and format are looked up in the client's protocol version, so a
@@ -50,10 +54,13 @@ import org.geysermc.geyser.api.network.message.Message;
  * class also enables it if Geyser otherwise rejects or ignores it, such as
  * {@code NpcRequestPacket} or {@code ScriptMessagePacket}. Geyser's protocol libraries are
  * not part of this API, so their packet classes can change between Geyser versions.
+ * <p>
+ * For packets without a packet class, such as custom Bedrock packet IDs, use a {@link RawPacketChannel}.
  *
+ * @param <P> the packet type
  * @since 2.12.1
  */
-public interface PacketChannel extends NetworkChannel {
+public interface PacketChannel<P> extends NetworkChannel {
 
     /**
      * Checks whether this channel carries Java Edition packets, rather than Bedrock Edition packets.
@@ -63,24 +70,32 @@ public interface PacketChannel extends NetworkChannel {
     boolean isJava();
 
     /**
-     * Creates a new Bedrock {@link PacketChannel} keyed by the given packet class.
+     * Creates a channel for a Bedrock packet class from Cloudburst Protocol,
+     * a subclass of {@code org.cloudburstmc.protocol.bedrock.packet.BedrockPacket}.
      *
      * @param extension the extension creating the channel
      * @param packetType the packet class this channel handles
+     * @param <P> the packet type
      * @return a new Bedrock packet channel
+     * @throws IllegalArgumentException if the class is not a Bedrock packet class
      */
-    static PacketChannel bedrock(Extension extension, Class<?> packetType) {
+    @SuppressWarnings("unchecked")
+    static <P> PacketChannel<P> bedrock(Extension extension, Class<P> packetType) {
         return GeyserApi.api().provider(PacketChannel.class, extension, "bedrock", packetType);
     }
 
     /**
-     * Creates a new Java {@link PacketChannel} keyed by the given packet class.
+     * Creates a channel for a Java packet class from MCProtocolLib,
+     * a subclass of {@code org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket}.
      *
      * @param extension the extension creating the channel
      * @param packetType the packet class this channel handles
+     * @param <P> the packet type
      * @return a new Java packet channel
+     * @throws IllegalArgumentException if the class is not a Java packet class
      */
-    static PacketChannel java(Extension extension, Class<?> packetType) {
+    @SuppressWarnings("unchecked")
+    static <P> PacketChannel<P> java(Extension extension, Class<P> packetType) {
         return GeyserApi.api().provider(PacketChannel.class, extension, "java", packetType);
     }
 }

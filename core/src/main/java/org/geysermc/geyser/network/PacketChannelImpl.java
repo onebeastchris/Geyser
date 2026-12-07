@@ -29,32 +29,9 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.util.Identifier;
 
-public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel {
-    private final boolean java;
+public class PacketChannelImpl<P> extends AbstractPacketChannel implements PacketChannel<P> {
 
-    public PacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNull Class<?> packetType) {
-        super(identifier, packetType);
-
-        this.java = java;
-    }
-
-    @Override
-    public boolean isJava() {
-        return this.java;
-    }
-
-    @Override
-    public boolean isPacket() {
-        return true;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        return super.equals(o) && this.java == ((PacketChannelImpl) o).java;
-    }
-
-    @Override
-    public int hashCode() {
-        return 31 * super.hashCode() + Boolean.hashCode(this.java);
+    public PacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNull Class<P> packetType) {
+        super(identifier, java, packetType);
     }
 }

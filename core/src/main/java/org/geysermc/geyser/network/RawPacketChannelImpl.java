@@ -28,12 +28,14 @@ package org.geysermc.geyser.network;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.RawPacketChannel;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.util.Identifier;
 
-public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacketChannel {
+public class RawPacketChannelImpl<M extends Message<MessageBuffer>> extends AbstractPacketChannel implements RawPacketChannel<M> {
     private final int packetId;
 
-    public RawPacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNegative int packetId, @NonNull Class<?> messageType) {
+    public RawPacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNegative int packetId, @NonNull Class<M> messageType) {
         super(identifier, java, messageType);
 
         this.packetId = packetId;
@@ -47,7 +49,7 @@ public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacket
 
     @Override
     public boolean equals(Object o) {
-        return super.equals(o) && this.packetId == ((RawPacketChannelImpl) o).packetId;
+        return super.equals(o) && this.packetId == ((RawPacketChannelImpl<?>) o).packetId;
     }
 
     @Override

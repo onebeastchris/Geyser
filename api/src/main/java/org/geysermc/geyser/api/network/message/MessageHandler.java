@@ -75,9 +75,8 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
          */
         UNHANDLED,
         /**
-         * The message was modified and is passed on. For packet objects the change
-         * is already in place; for messages of a raw packet channel the message is
-         * encoded again and replaces the original packet.
+         * The message was modified and is passed on. For messages of a raw packet
+         * channel, the message is encoded again and replaces the original packet.
          */
         MODIFIED
     }

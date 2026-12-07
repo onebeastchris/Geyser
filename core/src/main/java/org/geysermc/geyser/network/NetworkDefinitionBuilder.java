@@ -117,7 +117,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     }
 
     @Override
-    public SessionDefineNetworkChannelsEvent.@NonNull Registration<M> register() {
+    public SessionDefineNetworkChannelsEvent.@NonNull Registration register() {
         if (this.registered) {
             throw new NetworkRegistrationException(null,
                     "register() has already been called on this builder. Each define(...) call must be paired with exactly one register() call.");
@@ -139,7 +139,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
 
         Runnable unregister = this.registrationCallback.apply(registration);
         this.registered = true;
-        return new Handle<>(unregister);
+        return new Handle(unregister);
     }
 
     private static final class PipelineImpl implements SessionDefineNetworkChannelsEvent.Builder.Pipeline {
@@ -202,7 +202,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     ) {
     }
 
-    private static final class Handle<M extends Message<? extends MessageBuffer>> implements SessionDefineNetworkChannelsEvent.Registration<M> {
+    private static final class Handle implements SessionDefineNetworkChannelsEvent.Registration {
         private Runnable unregister;
 
         private Handle(Runnable unregister) {
