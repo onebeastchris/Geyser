@@ -242,7 +242,7 @@ public class GeyserNetwork implements Network {
                 }
             }
 
-            if (insertIndex == -1) {
+            if (insertIndex == -1 && !definition.anchorOptional()) {
                 if (list.isEmpty()) {
                     this.definitions.remove(channel);
                 }
@@ -251,9 +251,10 @@ public class GeyserNetwork implements Network {
                 throw new NetworkRegistrationException(sourceOf(channel),
                         "Pipeline anchor tag '" + anchor + "' referenced by " + relation + "(...) was not found for channel '"
                                 + channel.identifier() + "'. Make sure the handler that calls .tag(\"" + anchor
-                                + "\") is registered before this one, or remove the " + relation + "(...) call.");
+                                + "\") is registered before this one, use " + relation + "IfPresent(...), or remove the " + relation + "(...) call.");
             }
-        } else {
+        }
+        if (insertIndex == -1) {
             // Insert by descending priority, after handlers of equal priority
             insertIndex = list.size();
             for (int i = 0; i < list.size(); i++) {
@@ -275,6 +276,22 @@ public class GeyserNetwork implements Network {
     @Override
     public @NonNull Set<NetworkChannel> registeredChannels() {
         return this.table.routes.keySet();
+    }
+
+    @Override
+    public synchronized @NonNull List<String> handlerTags(@NonNull NetworkChannel channel) {
+        List<MessageDefinition<?, ?>> definitions = this.definitions.get(channel);
+        if (definitions == null) {
+            return List.of();
+        }
+
+        List<String> tags = new ArrayList<>(definitions.size());
+        for (MessageDefinition<?, ?> definition : definitions) {
+            if (definition.tag() != null) {
+                tags.add(definition.tag());
+            }
+        }
+        return List.copyOf(tags);
     }
 
     /**
@@ -1045,6 +1062,7 @@ public class GeyserNetwork implements Network {
             @Nullable String tag,
             @Nullable String beforeTag,
             @Nullable String afterTag,
+            boolean anchorOptional,
             int sequence
     ) {
 
@@ -1080,6 +1098,7 @@ public class GeyserNetwork implements Network {
                     registration.tag(),
                     registration.beforeTag(),
                     registration.afterTag(),
+                    registration.anchorOptional(),
                     sequence
             );
         }

@@ -235,6 +235,31 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * @return the pipeline instance
              */
             @This Pipeline after(String tag);
+
+            /**
+             * Places this handler before the handler with the given tag, if that handler
+             * is registered when {@code register()} is called. Otherwise the handler is
+             * placed by its priority, as if no anchor was given.
+             * <p>
+             * Use this for an optional integration with another extension's handler;
+             * {@link org.geysermc.geyser.api.network.Network#handlerTags(NetworkChannel)}
+             * shows which tags are registered.
+             *
+             * @param tag the tag to place before
+             * @return the pipeline instance
+             */
+            @This Pipeline beforeIfPresent(String tag);
+
+            /**
+             * Places this handler after the handler with the given tag, if that handler
+             * is registered when {@code register()} is called. Otherwise the handler is
+             * placed by its priority, as if no anchor was given.
+             *
+             * @param tag the tag to place after
+             * @return the pipeline instance
+             * @see #beforeIfPresent(String)
+             */
+            @This Pipeline afterIfPresent(String tag);
         }
     }
 

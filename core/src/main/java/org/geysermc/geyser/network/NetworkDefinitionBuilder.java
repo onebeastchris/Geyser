@@ -47,6 +47,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     private String tag;
     private String beforeTag;
     private String afterTag;
+    private boolean anchorOptional;
 
     private final Function<RegistrationImpl<M>, Runnable> registrationCallback;
     private boolean registered;
@@ -72,6 +73,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
         this.tag = impl.tag;
         this.beforeTag = impl.beforeTag;
         this.afterTag = impl.afterTag;
+        this.anchorOptional = impl.anchorOptional;
         return this;
     }
 
@@ -131,7 +133,8 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
                 this.serverbound,
                 this.tag,
                 this.beforeTag,
-                this.afterTag
+                this.afterTag,
+                this.anchorOptional
         );
 
         Runnable unregister = this.registrationCallback.apply(registration);
@@ -143,6 +146,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
         private String tag;
         private String beforeTag;
         private String afterTag;
+        private boolean anchorOptional;
 
         @Override
         public SessionDefineNetworkChannelsEvent.Builder.@NonNull Pipeline tag(@NonNull String tag) {
@@ -158,13 +162,30 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
 
         @Override
         public SessionDefineNetworkChannelsEvent.Builder.@NonNull Pipeline before(@NonNull String tag) {
-            this.beforeTag = Objects.requireNonNull(tag, "tag");
-            return this;
+            return this.anchor(tag, null, false);
         }
 
         @Override
         public SessionDefineNetworkChannelsEvent.Builder.@NonNull Pipeline after(@NonNull String tag) {
-            this.afterTag = Objects.requireNonNull(tag, "tag");
+            return this.anchor(null, tag, false);
+        }
+
+        @Override
+        public SessionDefineNetworkChannelsEvent.Builder.@NonNull Pipeline beforeIfPresent(@NonNull String tag) {
+            return this.anchor(tag, null, true);
+        }
+
+        @Override
+        public SessionDefineNetworkChannelsEvent.Builder.@NonNull Pipeline afterIfPresent(@NonNull String tag) {
+            return this.anchor(null, tag, true);
+        }
+
+        private SessionDefineNetworkChannelsEvent.Builder.@NonNull Pipeline anchor(String beforeTag, String afterTag, boolean optional) {
+            Objects.requireNonNull(beforeTag != null ? beforeTag : afterTag, "tag");
+            // A handler has one anchor; the last call wins
+            this.beforeTag = beforeTag;
+            this.afterTag = afterTag;
+            this.anchorOptional = optional;
             return this;
         }
     }
@@ -176,7 +197,8 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             SidedHandlerEntry<M> serverbound,
             String tag,
             String beforeTag,
-            String afterTag
+            String afterTag,
+            boolean anchorOptional
     ) {
     }
 

@@ -29,6 +29,7 @@ import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -52,6 +53,18 @@ public interface Network {
      * @return the registered network channels
      */
     Set<NetworkChannel> registeredChannels();
+
+    /**
+     * Gets the pipeline tags of the handlers registered on a channel, in the order the
+     * handlers were placed. Handlers without a tag are left out.
+     * <p>
+     * Useful to check whether another extension registered a handler before anchoring
+     * to it, and to debug the handler order of a channel.
+     *
+     * @param channel the channel to get the handler tags of
+     * @return the tags, or an empty list if the channel has no tagged handlers
+     */
+    List<String> handlerTags(NetworkChannel channel);
 
     /**
      * Sends a message to this connection on the specified channel.

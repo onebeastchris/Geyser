@@ -38,6 +38,7 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
         this.java = java;
     }
 
+    @Override
     public boolean isJava() {
         return this.java;
     }

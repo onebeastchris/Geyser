@@ -40,6 +40,7 @@ import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
@@ -80,6 +81,38 @@ public class MessageRegistrationOrderTest {
 
             network.handlePluginMessage("geyser_test:xuid", encode(new XuidMessage("test-xuid")));
             assertEquals(3, state.get(), "every clientbound handler should have run");
+        });
+    }
+
+    @Test
+    void testOptionalAnchors() {
+        mockContext(context -> {
+            GeyserSession session = NetworkTestSessions.failOnError(context);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            AtomicInteger state = new AtomicInteger(0);
+
+            // The anchor isn't registered, so this falls back to priority order instead of throwing
+            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                    .clientbound(message -> {
+                        assertEquals(1, state.getAndIncrement());
+                        return MessageHandler.State.UNHANDLED;
+                    })
+                    .pipeline(pipeline -> pipeline.tag("rewriter").afterIfPresent("other_extension:text"))
+                    .register();
+
+            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                    .clientbound(message -> {
+                        assertEquals(0, state.getAndIncrement());
+                        return MessageHandler.State.UNHANDLED;
+                    })
+                    .pipeline(pipeline -> pipeline.tag("xuid").beforeIfPresent("rewriter"))
+                    .register();
+
+            assertEquals(List.of("xuid", "rewriter"), network.handlerTags(this.xuidChannel));
+
+            network.handlePluginMessage("geyser_test:xuid", encode(new XuidMessage("test-xuid")));
+            assertEquals(2, state.get(), "every clientbound handler should have run");
         });
     }
 
