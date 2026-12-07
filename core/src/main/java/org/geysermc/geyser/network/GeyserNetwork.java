@@ -162,6 +162,12 @@ public class GeyserNetwork implements Network {
                             + "call .protocolState(ProtocolState.GAME) (or another state) on the registration builder before .register().");
         }
 
+        if (channel instanceof PacketChannelImpl packet && !packet.isJava() && registration.protocolState() != null) {
+            throw new NetworkRegistrationException(sourceOf(channel),
+                    "Bedrock packet channel '" + channel.identifier() + "' was registered with a protocol state. Protocol states only exist on the Java "
+                            + "connection; remove the .protocolState(...) call.");
+        }
+
         boolean newPluginMessageChannel;
         MessageDefinition<T, M> definition;
         synchronized (this) {

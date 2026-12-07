@@ -51,7 +51,7 @@ import org.geysermc.geyser.api.network.message.Message;
  * {@code NpcRequestPacket} or {@code ScriptMessagePacket}. Geyser's protocol libraries are
  * not part of this API, so their packet classes can change between Geyser versions.
  *
- * @since 2.9.2
+ * @since 2.12.1
  */
 public interface PacketChannel extends NetworkChannel {
 

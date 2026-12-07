@@ -33,7 +33,7 @@ import java.util.UUID;
  * A codec for encoding and decoding messages.
  * 
  * @param <T> the type of {@link MessageBuffer} used for encoding and decoding
- * @since 2.9.2
+ * @since 2.12.1
  */
 public interface MessageCodec<T extends MessageBuffer> {
 
@@ -274,7 +274,7 @@ public interface MessageCodec<T extends MessageBuffer> {
      *
      * @param type the type of message codec to get
      * @param options the encoder options
-     * @param <T> the type of message codec to get
+     * @param <T> the type of buffer the codec reads and writes
      * @param <C> the type of message codec to get
      * @return the provided message codec
      * @throws IllegalArgumentException if no provider is found

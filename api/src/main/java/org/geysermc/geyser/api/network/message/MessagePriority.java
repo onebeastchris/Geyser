@@ -30,7 +30,7 @@ import org.checkerframework.common.value.qual.IntRange;
 /**
  * Represents the priority of a message when being processed.
  *
- * @since 2.9.2
+ * @since 2.12.1
  */
 public enum MessagePriority {
     FIRST(100),

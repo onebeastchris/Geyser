@@ -121,10 +121,10 @@ public interface GeyserConnection extends Connection, CommandSource {
 
     /**
      * Gets the {@link Network} used for handling
-     * network channels and sending messages.
+     * network channels and sending/receiving messages.
      *
      * @return the network
-     * @since 2.9.2
+     * @since 2.12.1
      */
     Network network();
 

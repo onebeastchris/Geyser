@@ -29,11 +29,14 @@ import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
+import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.network.message.ByteBufCodec;
+import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
@@ -140,6 +143,36 @@ public class NetworkExceptionTest {
             assertTrue(ex.getMessage().contains("does-not-exist"), "message should name the missing anchor tag, but was: " + ex.getMessage());
             assertTrue(ex.getMessage().contains("before"), "message should name whether before or after was used, but was: " + ex.getMessage());
         });
+    }
+
+    @Test
+    void bedrockPacketChannelWithProtocolStateThrows() {
+        mockContext(context -> {
+            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            NetworkChannel bedrockPacketChannel = new RawPacketChannelImpl(new IdentifierImpl(Key.key("my_extension", "bedrock_raw_packet_1000")), false, 1000, XuidMessage.class);
+
+            NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
+                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(bedrockPacketChannel, XuidMessage::new, registration))
+                            .protocolState(ProtocolState.GAME)
+                            .clientbound(message -> MessageHandler.State.UNHANDLED)
+                            .register()
+            );
+
+            assertEquals("my_extension", ex.source());
+            assertTrue(ex.getMessage().contains("protocolState"), "message should name the builder call to remove, but was: " + ex.getMessage());
+        });
+    }
+
+    @Test
+    void boundedStringRejectsLongerStrings() {
+        ByteBufMessageBuffer written = ByteBufCodec.INSTANCE.createBuffer();
+        DataType.string(16).write(ByteBufCodec.INSTANCE, written, "geyser");
+        byte[] bytes = written.serialize();
+
+        assertEquals("geyser", DataType.string(6).read(ByteBufCodec.INSTANCE, ByteBufCodec.INSTANCE.createBuffer(bytes)));
+        assertThrows(IllegalArgumentException.class, () -> DataType.string(5).read(ByteBufCodec.INSTANCE, ByteBufCodec.INSTANCE.createBuffer(bytes)));
     }
 
     @Test

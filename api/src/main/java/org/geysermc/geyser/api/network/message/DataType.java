@@ -34,7 +34,7 @@ import java.util.UUID;
  * Represents a data type that can be sent or received over the network.
  *
  * @param <T> the type
- * @since 2.9.2
+ * @since 2.12.1
  */
 public final class DataType<T> {
     /**
@@ -132,6 +132,29 @@ public final class DataType<T> {
      */
     public static <T> DataType<T> of(Reader<T> reader, Writer<T> writer) {
         return new DataType<>(reader, writer);
+    }
+
+    /**
+     * Creates a DataType for strings that fails to read strings longer than {@code maxLength}
+     * characters. Use it for strings that clients send, so a client can't make Geyser read
+     * an arbitrarily long string.
+     * <p>
+     * Note: Strings are encoded in UTF-8 format.
+     *
+     * @param maxLength the maximum number of characters to read
+     * @return a DataType that reads and writes strings of at most {@code maxLength} characters
+     */
+    public static DataType<String> string(int maxLength) {
+        if (maxLength < 0) {
+            throw new IllegalArgumentException("maxLength must not be negative, got " + maxLength);
+        }
+        return new DataType<>(new Reader<String>() {
+
+            @Override
+            public <B extends MessageBuffer, C extends MessageCodec<B>> String read(C codec, B buffer) {
+                return codec.readString(buffer, maxLength);
+            }
+        }, MessageCodec::writeString);
     }
 
     /**

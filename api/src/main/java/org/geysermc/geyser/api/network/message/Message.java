@@ -33,7 +33,7 @@ import java.util.function.Supplier;
 /**
  * Represents a message that can be sent over the network.
  *
- * @since 2.9.2
+ * @since 2.12.1
  */
 public interface Message<T extends MessageBuffer> {
 
@@ -64,7 +64,12 @@ public interface Message<T extends MessageBuffer> {
     interface Packet extends PacketBase<MessageBuffer> {
 
         /**
-         * Creates a new packet message from the given packet object and direction.
+         * Creates a new packet message from the given packet object.
+         * <p>
+         * Supported are the packet classes of the protocol libraries Geyser ships: Bedrock
+         * packets from Cloudburst Protocol ({@code org.cloudburstmc.protocol.bedrock.packet.BedrockPacket})
+         * and Java packets from MCProtocolLib ({@code org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket}).
+         * Any other object throws an {@link IllegalArgumentException}.
          *
          * @param packet the packet object to create the message from
          * @return a new packet message

@@ -57,7 +57,7 @@ import org.geysermc.geyser.api.network.message.Message;
  * {@link org.geysermc.geyser.api.network.message.MessageHandler.State#MODIFIED MODIFIED},
  * re-encodes every matching packet, so avoid it for frequent packets.
  *
- * @since 2.9.2
+ * @since 2.12.1
  */
 public interface RawPacketChannel extends PacketChannel {
 

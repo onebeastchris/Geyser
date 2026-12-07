@@ -34,16 +34,17 @@ import org.geysermc.geyser.api.util.Identifier;
  * <p>
  * A network channel can either be an external channel or a
  * packet channel. External channels are identified by a unique
- * key and are used for custom payloads over the network. Packet
- * channels will represent data from packets, identified by a packet
- * ID and type.
+ * key and are backed by custom payload packets (plugin messages).
+ * They only exist between Geyser and the Java server; Bedrock clients
+ * have no plugin messages. Packet channels represent packets of either
+ * edition, identified by a packet type or ID.
  * <p>
  * For constructing an external NetworkChannel, the following
  * can be done:
  *
  * <pre>
  * {@code
- *     private final NetworkChannel myChannel = NetworkChannel.of("example", "my_channel", MyMessage.class);
+ *     private final NetworkChannel myChannel = NetworkChannel.of(Identifier.of("example", "my_channel"), MyMessage.class);
  * }
  * </pre>
  * Or when inside an extension, with 'this' being the extension instance:
@@ -74,7 +75,7 @@ import org.geysermc.geyser.api.util.Identifier;
  * an example on how to do this, please see the
  * <a href="https://geysermc.org/wiki/geyser/networking-api">Networking API documentation</a>.
  *
- * @since 2.9.2
+ * @since 2.12.1
  */
 public interface NetworkChannel {
 
@@ -105,21 +106,6 @@ public interface NetworkChannel {
      */
     static NetworkChannel of(Extension extension, String channel, Class<?> messageType) {
         return GeyserApi.api().provider(NetworkChannel.class, extension, channel, messageType);
-    }
-
-    /**
-     * Creates a new external {@link NetworkChannel} instance.
-     * <p>
-     * This method is used for external channels provided
-     * by third parties, such as plugins or mods.
-     *
-     * @param id the channel id
-     * @param channel the name of the channel
-     * @param messageType the type of the message sent over this channel
-     * @return a new external {@link NetworkChannel} instance
-     */
-    static NetworkChannel of(String id, String channel, Class<?> messageType) {
-        return of(Identifier.of(id, channel), messageType);
     }
 
     /**

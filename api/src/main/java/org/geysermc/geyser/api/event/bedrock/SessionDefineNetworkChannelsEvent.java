@@ -48,16 +48,11 @@ import java.util.function.Consumer;
  * before registering channels to avoid creating multiple listeners that are only intended
  * to be registered once.
  * <p>
- * It is typically advised to register channels at the {@link State#LOGGED_IN} state unless
- * creating a developer tool, such as a packet logger. This is the latest point at which channels
- * can be registered, and is when clients will be fully established. Registering earlier means
- * certain client information is unavailable or potentially unverified (i.e., Bedrock usernames).
- * <p>
- * Registering at earlier points also increases the intensity of an L7 attack as the client is in a
- * far earlier stage of the connection and therefore more vulnerable to invalid clients early in the
- * connection stage. However, for debug tools that will never be used in a production environment,
- * registering at earlier stages can be useful to capture more information about the connection and
- * the client's behavior during earlier stages of the connection.
+ * It is typically advised to register channels at the {@link State#LOGGED_IN} state, the latest
+ * point at which channels can be registered and when clients are fully established. Registering
+ * earlier means certain client information is unavailable or potentially unverified (i.e., Bedrock
+ * usernames), and handlers are exposed to clients that have not finished logging in. Earlier states are meant for
+ * developer tools, such as packet loggers, that capture the early stages of the connection.
  * <p>
  * Handlers run on the thread that handles their packet: serverbound Bedrock packets on the Bedrock
  * network thread, clientbound Bedrock packets on whichever thread sends them, Java packets on the Java
@@ -65,14 +60,13 @@ import java.util.function.Consumer;
  * to the session's event loop. A handler that throws is logged and skipped; the remaining handlers and
  * Geyser's own handling still run.
  *
- * @since 2.9.2
+ * @since 2.12.1
  */
 public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent {
     private final State state;
 
     public SessionDefineNetworkChannelsEvent(GeyserConnection connection, State state) {
         super(connection);
-
         this.state = state;
     }
 
@@ -99,7 +93,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
      * Defines the registration of a new network channel with a codec and message factory.
      *
      * @param channel the channel to register
-     * @param codec the codec to use to encode/decode the buffer
+     * @param codec the codec used to encode/decode the buffer
      * @param messageFactory the factory used to create messages from the buffer
      * @param <T> the buffer type
      * @param <M> the message type created by the factory
@@ -137,8 +131,10 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
             /**
              * Sets the protocol state for this message.
              * <p>
-             * This is required for any message involving Java Edition
-             * packets that need to be restricted to certain states.
+             * Handlers with a state only run for Java packets and plugin messages
+             * sent or received while the Java connection is in that state; without
+             * one, they run in every state. Raw Java packet channels require a state,
+             * as Java packet IDs differ per state. Bedrock packet channels can't have one.
              *
              * @param state the protocol state
              * @return the initial builder instance
