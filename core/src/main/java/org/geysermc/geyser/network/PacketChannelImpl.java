@@ -46,4 +46,14 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
     public boolean isPacket() {
         return true;
     }
+
+    @Override
+    public boolean equals(Object o) {
+        return super.equals(o) && this.java == ((PacketChannelImpl) o).java;
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * super.hashCode() + Boolean.hashCode(this.java);
+    }
 }
