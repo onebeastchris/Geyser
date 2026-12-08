@@ -1469,6 +1469,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             this.bundleCache.tick();
             this.dialogManager.tick();
             this.waypointCache.tick();
+            this.blockBreakHandler.getDestructionCache().tick();
 
             this.upstream.getSession().getPeer().sendPacketsImmediately(0, 0, queuedImmediatelyPackets.toArray(new BedrockPacket[0]));
             queuedImmediatelyPackets.clear();
