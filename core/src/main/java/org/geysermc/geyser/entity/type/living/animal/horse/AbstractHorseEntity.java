@@ -164,6 +164,9 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
     @NonNull
     protected final InteractiveTag testHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         boolean isBaby = isBaby();
+        if (isBabyHoldingGoldenDandelion()) {
+            return super.testMobInteraction(hand, itemInHand);
+        }
         if (!isBaby) {
             if (getFlag(EntityFlag.TAMED) && session.isSneaking()) {
                 return InteractiveTag.OPENCONTAINER;
@@ -192,7 +195,7 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
                 return InteractiveTag.ATTACHCHEST;
             }
 
-            if (additionalTestForInventoryOpen(itemInHand) || !isBaby && !getFlag(EntityFlag.SADDLED) && itemInHand.is(Items.SADDLE)) {
+            if (!isBaby && (additionalTestForInventoryOpen(itemInHand) || !getFlag(EntityFlag.SADDLED) && itemInHand.is(Items.SADDLE))) {
                 // Will open the inventory to be saddled
                 return InteractiveTag.OPENCONTAINER;
             }
@@ -214,6 +217,9 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
     @NonNull
     protected final InteractionResult mobHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         boolean isBaby = isBaby();
+        if (isBabyHoldingGoldenDandelion()) {
+            return super.mobInteract(hand, itemInHand);
+        }
         if (!isBaby) {
             if (getFlag(EntityFlag.TAMED) && session.isSneaking()) {
                 // Will open the inventory
@@ -250,7 +256,7 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
             }
 
             // Note: yes, this code triggers for llamas too. lol (as of Java Edition 1.18.1)
-            if (additionalTestForInventoryOpen(itemInHand) || (!isBaby && !getFlag(EntityFlag.SADDLED) && itemInHand.is(Items.SADDLE))) {
+            if (!isBaby && (additionalTestForInventoryOpen(itemInHand) || !getFlag(EntityFlag.SADDLED) && itemInHand.is(Items.SADDLE))) {
                 // Will open the inventory to be saddled
                 return InteractionResult.SUCCESS;
             }
@@ -263,6 +269,14 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
             // TODO client-set flags sitting standing?
             return InteractionResult.SUCCESS;
         }
+    }
+
+    /**
+     * Holding a golden dandelion in either hand skips the horse interactions for babies. Zombie and skeleton
+     * horses don't check this, and are the only horses that can't be age locked.
+     */
+    private boolean isBabyHoldingGoldenDandelion() {
+        return isBaby() && canBeAgeLocked() && isHoldingGoldenDandelion();
     }
 
     protected boolean testSaddle(@NonNull GeyserItemStack itemInHand) {

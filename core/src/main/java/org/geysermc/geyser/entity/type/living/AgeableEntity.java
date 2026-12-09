@@ -25,11 +25,17 @@
 
 package org.geysermc.geyser.entity.type.living;
 
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.Items;
+import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class AgeableEntity extends CreatureEntity {
+    private boolean ageLocked;
 
     public AgeableEntity(EntitySpawnContext context) {
         super(context);
@@ -49,6 +55,42 @@ public class AgeableEntity extends CreatureEntity {
 
         setBoundingBoxHeight(javaDefinition.height() * (isBaby ? getBabySize() : getAdultSize()));
         setBoundingBoxWidth(javaDefinition.width() * (isBaby ? getBabySize() : getAdultSize()));
+    }
+
+    public void setAgeLocked(BooleanEntityMetadata entityMetadata) {
+        ageLocked = entityMetadata.getPrimitiveValue();
+    }
+
+    public boolean canAgeUp() {
+        return isBaby() && !ageLocked;
+    }
+
+    /**
+     * MojMap EntityTypeTags#CANNOT_BE_AGE_LOCKED
+     */
+    protected boolean canBeAgeLocked() {
+        return true;
+    }
+
+    protected final boolean canUseGoldenDandelion(GeyserItemStack itemInHand) {
+        return itemInHand.is(Items.GOLDEN_DANDELION) && isBaby() && canBeAgeLocked();
+    }
+
+    /**
+     * MojMap Player#isHolding, which checks both hands
+     */
+    protected final boolean isHoldingGoldenDandelion() {
+        return session.getPlayerInventory().getItemInHand(Hand.MAIN_HAND).is(Items.GOLDEN_DANDELION)
+            || session.getPlayerInventory().getItemInHand(Hand.OFF_HAND).is(Items.GOLDEN_DANDELION);
+    }
+
+    @NonNull
+    @Override
+    protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+        if (canUseGoldenDandelion(itemInHand)) {
+            return InteractionResult.SUCCESS;
+        }
+        return super.mobInteract(hand, itemInHand);
     }
 
     /**

@@ -101,17 +101,24 @@ public class MobEntity extends LivingEntity implements Leashable {
         } else {
             GeyserItemStack itemInHand = session.getPlayerInventory().getItemInHand(hand);
             InteractionResult result = checkPriorityInteractions(itemInHand);
-            if (result.consumesAction()) {
-                return result;
-            } else {
-                InteractionResult mobResult = mobInteract(hand, itemInHand);
-                return mobResult.consumesAction() ? mobResult : super.interact(hand);
-            }
+            return result.consumesAction() ? result : super.interact(hand);
         }
     }
 
+    @Override
+    protected final InteractionResult interactBeforeItem(Hand hand) {
+        return mobInteract(hand, session.getPlayerInventory().getItemInHand(hand));
+    }
+
+    /**
+     * MojMap Mob#canShearEquipment
+     */
+    protected boolean canPlayerShearEquipment() {
+        return passengers.isEmpty();
+    }
+
     public boolean canShearEquipment() {
-        if (!passengers.isEmpty()) {
+        if (!canPlayerShearEquipment()) {
             return false;
         }
 

@@ -942,7 +942,7 @@ public final class VanillaEntities {
             TADPOLE = VanillaEntityType.inherited(TadpoleEntity::new, abstractFishEntityBase)
                     .type(EntityType.TADPOLE)
                     .height(0.3f).width(0.4f)
-                    .addTranslator(null) // Age locked
+                    .addTranslator(MetadataTypes.BOOLEAN, TadpoleEntity::setAgeLocked)
                     .build();
             TROPICAL_FISH = VanillaEntityType.inherited(TropicalFishEntity::new, abstractFishEntityBase)
                     .type(EntityType.TROPICAL_FISH)
@@ -1004,7 +1004,7 @@ public final class VanillaEntities {
 
         EntityTypeBase<AgeableEntity> ageableEntityBase = EntityTypeBase.baseInherited(AgeableEntity.class, mobEntityBase)
                 .addTranslator(MetadataTypes.BOOLEAN, AgeableEntity::setBaby)
-                .addTranslator(null) // Age locked
+                .addTranslator(MetadataTypes.BOOLEAN, AgeableEntity::setAgeLocked)
                 .build();
 
         // Extends ageable

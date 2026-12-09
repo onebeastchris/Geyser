@@ -28,20 +28,28 @@ package org.geysermc.geyser.entity.type.living;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.inventory.GeyserItemStack;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class TadpoleEntity extends AbstractFishEntity {
+    private boolean ageLocked;
+
     public TadpoleEntity(EntitySpawnContext context) {
         super(context);
+    }
+
+    public void setAgeLocked(BooleanEntityMetadata entityMetadata) {
+        ageLocked = entityMetadata.getPrimitiveValue();
     }
 
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (isFood(itemInHand)) {
+        if (isFood(itemInHand) && !ageLocked) {
             return InteractiveTag.FEED;
         }
         return super.testMobInteraction(hand, itemInHand);
@@ -50,8 +58,10 @@ public class TadpoleEntity extends AbstractFishEntity {
     @NonNull
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (isFood(itemInHand)) {
+        if (isFood(itemInHand) && !ageLocked) {
             //TODO particles
+            return InteractionResult.SUCCESS;
+        } else if (itemInHand.is(Items.GOLDEN_DANDELION)) {
             return InteractionResult.SUCCESS;
         }
         return super.mobInteract(hand, itemInHand);
