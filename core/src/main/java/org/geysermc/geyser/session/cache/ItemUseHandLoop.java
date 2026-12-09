@@ -371,7 +371,7 @@ public final class ItemUseHandLoop {
             aimedViewRotation = viewRotation;
         } else if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
                 || Math.abs(viewRotation.getX() - aimedViewRotation.getX()) > MAX_AIMED_VIEW_TURN
-                || Math.abs(MathUtils.wrapDegrees(viewRotation.getY() - aimedViewRotation.getY())) > MAX_AIMED_VIEW_TURN) {
+                || Math.abs(MathUtils.wrapDegrees(viewRotation.getZ() - aimedViewRotation.getZ())) > MAX_AIMED_VIEW_TURN) {
             aimedBlock = null;
             aimedEntity = null;
         }

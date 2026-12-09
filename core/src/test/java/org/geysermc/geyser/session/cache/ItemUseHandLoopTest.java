@@ -311,7 +311,8 @@ class ItemUseHandLoopTest {
         loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(20, 90, 90)));
         loop.next(HandSlot.MAINHAND);
         loop.blockClicked(HandSlot.MAINHAND, block, Direction.UP, 0.5f, 1f, 0.5f);
-        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        // The body yaw follows the head yaw a tick later; only the head yaw is the view
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 80, 90)));
         loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
         when(session.getClientTicks()).thenReturn(14L);
         loop.next(HandSlot.MAINHAND);
