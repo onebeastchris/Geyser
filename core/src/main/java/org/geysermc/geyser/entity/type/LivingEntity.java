@@ -238,19 +238,6 @@ public class LivingEntity extends Entity implements Tickable {
         return true;
     }
 
-    /**
-     * Plays the shield's blocked-hit animation on 26.70+ clients. They react to BLOCKED_USING_SHIELD turning on while
-     * the entity is blocking, so it is set for one tick.
-     */
-    public void playShieldBlock() {
-        setFlag(EntityFlag.BLOCKED_USING_SHIELD, true);
-        updateBedrockMetadata();
-        session.scheduleInEventLoop(() -> {
-            setFlag(EntityFlag.BLOCKED_USING_SHIELD, false);
-            updateBedrockMetadata();
-        }, (long) session.getMillisecondsPerTick(), TimeUnit.MILLISECONDS);
-    }
-
     public void setLivingEntityFlags(ByteEntityMetadata entityMetadata) {
         byte xd = entityMetadata.getPrimitiveValue();
 

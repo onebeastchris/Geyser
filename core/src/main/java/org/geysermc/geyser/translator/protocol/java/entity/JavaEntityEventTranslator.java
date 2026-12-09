@@ -50,7 +50,6 @@ import org.geysermc.geyser.entity.type.living.monster.CreakingEntity;
 import org.geysermc.geyser.entity.type.living.monster.WardenEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.item.Items;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
@@ -248,21 +247,6 @@ public class JavaEntityEventTranslator extends PacketTranslator<ClientboundEntit
                     return;
                 }
                 break;
-            case LIVING_SHIELD_BLOCK:
-                // Java clients play the sound themselves
-                LevelSoundEventPacket shieldBlockPacket = new LevelSoundEventPacket();
-                shieldBlockPacket.setSound(SoundEvent.SHIELD_BLOCK);
-                shieldBlockPacket.setPosition(entity.bedrockPosition());
-                shieldBlockPacket.setExtraData(-1);
-                shieldBlockPacket.setIdentifier("");
-                session.sendUpstreamPacket(shieldBlockPacket);
-
-                if (entity instanceof LivingEntity livingEntity && GameProtocol.is26_70orHigher(session.protocolVersion())) {
-                    livingEntity.playShieldBlock();
-                }
-                return;
-            // Shield disabled, e.g. by an axe. The cooldown and the end of the item use are sent separately.
-            case LIVING_SHIELD_BREAK:
             case LIVING_EQUIPMENT_BREAK_HEAD:
             case LIVING_EQUIPMENT_BREAK_CHEST:
             case LIVING_EQUIPMENT_BREAK_LEGS:
