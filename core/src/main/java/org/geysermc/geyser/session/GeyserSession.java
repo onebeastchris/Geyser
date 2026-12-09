@@ -1584,6 +1584,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         boolean currentlySpectator = this.gameMode == GameMode.SPECTATOR;
         this.gameMode = newGamemode;
         this.cameraData.handleGameModeChange(currentlySpectator, newGamemode);
+        if (mouseoverEntity != null) {
+            mouseoverEntity.updateInteractiveTag();
+        }
+    }
+
+    /**
+     * Updates what the player can do with the entity they look at, if that is the given entity.
+     */
+    public void updateInteractiveTag(Entity entity) {
+        if (mouseoverEntity != null && mouseoverEntity == entity) {
+            mouseoverEntity.updateInteractiveTag();
+        }
     }
 
     public void setClientData(BedrockClientData data) {
