@@ -59,11 +59,13 @@ public class JavaSetEntityLinkTranslator extends PacketTranslator<ClientboundSet
             eventPacket.setType(EntityEventType.REMOVE_LEASH);
             eventPacket.setData(0);
             session.sendUpstreamPacket(eventPacket);
+            session.updateInteractiveTag(holderId);
             return;
         }
 
         holderId.setFlag(EntityFlag.LEASHED, true);
         asLeashable.setLeashHolderBedrockId(attachedToId.geyserId());
         holderId.updateBedrockMetadata();
+        session.updateInteractiveTag(holderId);
     }
 }
