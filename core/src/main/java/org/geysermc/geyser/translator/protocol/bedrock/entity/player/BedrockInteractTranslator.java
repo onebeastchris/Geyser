@@ -115,16 +115,14 @@ public class BedrockInteractTranslator extends PacketTranslator<InteractPacket> 
 
                     interactEntity.updateInteractiveTag();
                 } else {
-                    if (session.getMouseoverEntity() != null) {
+                    // 26.70+ clients set the interactive tag and the interaction hand themselves while they aim at
+                    // nothing. They also send this when another player's held item changes, while still aiming
+                    // at an entity, so the entity is kept to keep its interactive tag and hand up to date.
+                    if (session.getMouseoverEntity() != null && !GameProtocol.is26_70orHigher(session.protocolVersion())) {
                         session.setMouseoverEntity(null);
-                        // 26.70+ clients set the interactive tag and the interaction hand themselves while they aim at
-                        // nothing. They also send this when another player's held item changes, while still aiming
-                        // at an entity, so clearing them here could hide the hand of an interaction that is possible.
-                        if (!GameProtocol.is26_70orHigher(session.protocolVersion())) {
-                            // No interactive tag should be sent
-                            session.getPlayerEntity().getMetadata().put(EntityDataTypes.INTERACT_TEXT, "");
-                            session.getPlayerEntity().updateBedrockMetadata();
-                        }
+                        // No interactive tag should be sent
+                        session.getPlayerEntity().getMetadata().put(EntityDataTypes.INTERACT_TEXT, "");
+                        session.getPlayerEntity().updateBedrockMetadata();
                     }
                 }
                 break;

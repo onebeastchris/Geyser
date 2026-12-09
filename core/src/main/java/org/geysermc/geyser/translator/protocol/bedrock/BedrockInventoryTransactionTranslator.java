@@ -225,7 +225,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
                             if (packet.getTriggerType() == ItemUseTransaction.TriggerType.SIMULATION_TICK
                                 && packet.getHand() == HandSlot.OFFHAND) {
-                                if (!session.isOffhandPressed()) {
+                                if (!session.isOffhandPressed() && session.getItemUseHandLoop().followsJavaRules()) {
                                     // A Java client repeats the whole press, which stops at the main hand again
                                     BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                                     return;
@@ -580,7 +580,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
                         // Checked before the use, since the server may put the item on cooldown because of it
                         boolean onCooldown = session.getWorldCache().hasCooldown(usedItem);
-                        JavaClickRules.Step javaUse = handLoopTracked && !offhand ? JavaClickRules.itemUse(session, usedItem) : JavaClickRules.Step.UNKNOWN;
+                        JavaClickRules.Step javaUse = handLoop.followsJavaRules() && !offhand ? JavaClickRules.itemUse(session, usedItem) : JavaClickRules.Step.UNKNOWN;
                         session.useItem(hand);
                         if (!onCooldown && usedItem.getComponent(DataComponentTypes.CONSUMABLE) == null) {
                             // Items that are used over time start their cooldown when they are finished
@@ -780,7 +780,7 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
      * nearby, while both hands hold nothing or a lead.
      */
     private static boolean isLeashTransferPrediction(GeyserSession session, InventoryTransactionPacket packet, BlockState blockState) {
-        if (!GameProtocol.is26_70orHigher(session.protocolVersion()) || packet.getHand() != HandSlot.MAINHAND
+        if (!session.getItemUseHandLoop().followsJavaRules() || packet.getHand() != HandSlot.MAINHAND
             || packet.getClientInteractPrediction() != ItemUseTransaction.PredictedResult.SUCCESS
             || session.getGameMode() == GameMode.SPECTATOR || !blockState.block().is(session, BlockTag.FENCES)) {
             return false;
@@ -814,7 +814,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
     /**
      * Whether a Java client's click stops at the block before the item's use, which the client may have taken along
-     * with the click, such as a bucket on a cake that the player eats.
+     * with the click, such as a bucket on a cake that the player eats. This item use is sent by Geyser, not the client,
+     * so it is skipped in every mode.
      */
     private static boolean javaBlockStepStops(GeyserSession session, InventoryTransactionPacket packet, BlockState state) {
         GeyserItemStack item = packet.getHand() == HandSlot.OFFHAND ? session.getPlayerInventory().getOffhand() : session.getPlayerInventory().getItemInHand();

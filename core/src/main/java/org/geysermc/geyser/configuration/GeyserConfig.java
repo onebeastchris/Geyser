@@ -435,6 +435,16 @@ public interface GeyserConfig {
         boolean disableBedrockScaffolding();
 
         @Comment("""
+            Bedrock clients 26.70 and newer with an offhand try the main hand, then the offhand, on each click, using Bedrock's rules.
+            "bedrock": every step is sent as the client sends it. Client and server agree, but some offhand actions differ from Java Edition.
+            "java": the Java client's rules are followed. Steps the Java client wouldn't take are dropped, and steps it would take are sent,
+            except for items used over time, which are never started this way.
+            Older Bedrock clients are not affected. This setting can be set to "bedrock" or "java".""")
+        default HandInteractions handInteractions() {
+            return HandInteractions.BEDROCK;
+        }
+
+        @Comment("""
             Bedrock prevents building and displaying blocks above Y127 in the Nether.
             This config option works around that by changing the Nether dimension ID to the End ID.
             The main downside to this is that the entire Nether will have the same red fog rather than having different fog for each biome.""")
@@ -506,6 +516,11 @@ public interface GeyserConfig {
         @Comment("The radius in blocks around the player in which custom skulls are displayed.")
         @DefaultNumeric(32)
         int customSkullRenderDistance();
+
+        enum HandInteractions {
+            BEDROCK,
+            JAVA
+        }
     }
 
     @ConfigSerializable
