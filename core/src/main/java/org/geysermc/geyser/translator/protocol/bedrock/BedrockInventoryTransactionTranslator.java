@@ -588,6 +588,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             session.sendDownstreamGamePacket(new ServerboundInteractPacket(entity.getEntityId(),
                 hand, Vector3d.from(clickPosition.getX(), clickPosition.getY(), clickPosition.getZ()),
                 session.isSneaking()));
+
+            if (!isSpectator && !entity.interactAt(hand).consumesAction()) {
+                // Client-side effects of the interaction, such as sounds
+                entity.interact(hand);
+            }
             return;
         }
 

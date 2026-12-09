@@ -35,6 +35,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.living.animal.horse.AbstractHorseEntity;
 import org.geysermc.geyser.entity.type.living.animal.nautilus.AbstractNautilusEntity;
 import org.geysermc.geyser.item.Items;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -118,6 +119,10 @@ public class BedrockInteractTranslator extends PacketTranslator<InteractPacket> 
                         // No interactive tag should be sent
                         session.setMouseoverEntity(null);
                         session.getPlayerEntity().getMetadata().put(EntityDataTypes.INTERACT_TEXT, "");
+                        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                            // No hand to interact with
+                            session.getPlayerEntity().getMetadata().put(EntityDataTypes.UNKNOWN_141, (byte) 2);
+                        }
                         session.getPlayerEntity().updateBedrockMetadata();
                     }
                 }
