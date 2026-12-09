@@ -557,6 +557,13 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private boolean predictingInteraction;
 
     /**
+     * Whether the last right-click press of a 26.70+ client reached the offhand. The client repeats a held press with
+     * the hand that last placed a block, even when this press never tried the offhand.
+     */
+    @Setter
+    private boolean offhandPressed;
+
+    /**
      * Stores all Java recipes by ID, and matches them to all possible Bedrock recipe identifiers.
      */
     private final Int2ObjectMap<List<String>> javaToBedrockRecipeIds = new Int2ObjectOpenHashMap<>();

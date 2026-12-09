@@ -40,13 +40,16 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryActionData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventorySource;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetItemSlotData;
+import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
+import org.geysermc.geyser.entity.type.InteractionEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -211,6 +214,17 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 default -> false;
                             };
                             if (isGodBridging) {
+                                BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
+                                return;
+                            }
+                        }
+
+                        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                            if (packet.getTriggerType() == ItemUseTransaction.TriggerType.PLAYER_INPUT) {
+                                session.setOffhandPressed(packet.getHand() == HandSlot.OFFHAND);
+                            } else if (packet.getTriggerType() == ItemUseTransaction.TriggerType.SIMULATION_TICK
+                                && packet.getHand() == HandSlot.OFFHAND && !session.isOffhandPressed()) {
+                                // A Java client repeats the whole press, which stops at the main hand again
                                 BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot(), packet.getHand());
                                 return;
                             }
@@ -422,6 +436,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                     case 1 -> {
                         PlayerInventory inventory = session.getPlayerInventory();
                         boolean offhand = packet.getHand() == HandSlot.OFFHAND;
+                        if (!offhand && packet.getTriggerType() == ItemUseTransaction.TriggerType.PLAYER_INPUT) {
+                            // A new press, which may start on air
+                            session.setOffhandPressed(false);
+                        }
                         GeyserItemStack usedItem = offhand ? inventory.getOffhand() : inventory.getItemInHand();
 
                         // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
@@ -601,9 +619,22 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 hand, Vector3d.from(clickPosition.getX(), clickPosition.getY(), clickPosition.getZ()),
                 session.isSneaking()));
 
-            if (!isSpectator && !entity.interactAt(hand).consumesAction()) {
+            if (!isSpectator) {
                 // Client-side effects of the interaction, such as sounds
-                entity.interact(hand);
+                InteractionResult result = entity.interactAt(hand);
+                if (!result.consumesAction()) {
+                    result = entity.interact(hand);
+                }
+
+                // Java leaves this swing to the client, which 26.70 clients don't play for entities.
+                // Interaction entities send their own.
+                if (result.shouldSwing() && !(entity instanceof InteractionEntity)) {
+                    AnimatePacket animatePacket = new AnimatePacket();
+                    animatePacket.setRuntimeEntityId(session.getPlayerEntity().geyserId());
+                    animatePacket.setAction(AnimatePacket.Action.SWING_ARM);
+                    animatePacket.setHand(packet.getHand());
+                    session.sendUpstreamPacket(animatePacket);
+                }
             }
             return;
         }
