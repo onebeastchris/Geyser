@@ -301,6 +301,33 @@ class ItemUseHandLoopTest {
     }
 
     @Test
+    void heldRetryTakesTheViewAfterTheClickAndForgetsABrokenBlock() {
+        GeyserSession session = handLoopSession();
+        ItemUseHandLoop loop = new ItemUseHandLoop(session);
+        Vector3i block = Vector3i.from(1, 2, 3);
+        when(session.getGeyser().getWorldManager().blockAt(session, block)).thenReturn(Blocks.STONE.defaultBlockState());
+
+        // Clicked while still turning: the view of the click's tick arrives after the click
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(20, 90, 90)));
+        loop.next(HandSlot.MAINHAND);
+        loop.blockClicked(HandSlot.MAINHAND, block, Direction.UP, 0.5f, 1f, 0.5f);
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        when(session.getClientTicks()).thenReturn(14L);
+        loop.next(HandSlot.MAINHAND);
+        assertTrue(loop.clickAimedTarget());
+        verify(session).sendDownstreamGamePacket(any(ServerboundUseItemOnPacket.class));
+
+        // The block is gone: a Java client hits nothing, so nothing is clicked
+        when(session.getGeyser().getWorldManager().blockAt(session, block)).thenReturn(Blocks.AIR.defaultBlockState());
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        when(session.getClientTicks()).thenReturn(18L);
+        loop.next(HandSlot.MAINHAND);
+        assertTrue(loop.clickAimedTarget());
+        verify(session).sendDownstreamGamePacket(any(ServerboundUseItemOnPacket.class));
+    }
+
+    @Test
     void bedrockRulesClickNothingOnHeldRetries() {
         GeyserSession session = handLoopSession(HandInteractions.BEDROCK);
         Vector3i block = Vector3i.from(1, 2, 3);

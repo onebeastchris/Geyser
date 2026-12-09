@@ -38,6 +38,7 @@ import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.BlockItem;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
+import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.DoorBlock;
 import org.geysermc.geyser.level.physics.Direction;
@@ -105,6 +106,7 @@ public final class ItemUseHandLoop {
      * amounts even when the player keeps still, so it isn't compared exactly.
      */
     private @Nullable Vector3i aimedBlock;
+    private @Nullable Block aimedBlockType;
     private Direction aimedBlockFace = Direction.DOWN;
     private float aimedCursorX, aimedCursorY, aimedCursorZ;
     private @Nullable Entity aimedEntity;
@@ -114,6 +116,10 @@ public final class ItemUseHandLoop {
     private Vector3f viewRotation = Vector3f.ZERO;
     private Vector3f aimedViewPosition = Vector3f.ZERO;
     private Vector3f aimedViewRotation = Vector3f.ZERO;
+    /**
+     * The view of the click's own tick arrives after the click, so the aimed view is taken from the next input.
+     */
+    private boolean aimedViewPending;
 
     public ItemUseHandLoop(GeyserSession session) {
         this.session = session;
@@ -225,13 +231,13 @@ public final class ItemUseHandLoop {
             this.cursorY = cursorY;
             this.cursorZ = cursorZ;
             this.aimedBlock = position;
+            this.aimedBlockType = followsJavaRules() ? session.getGeyser().getWorldManager().blockAt(session, position).block() : null;
             this.aimedBlockFace = face;
             this.aimedCursorX = cursorX;
             this.aimedCursorY = cursorY;
             this.aimedCursorZ = cursorZ;
             this.aimedEntity = null;
-            this.aimedViewPosition = viewPosition;
-            this.aimedViewRotation = viewRotation;
+            this.aimedViewPending = true;
         }
     }
 
@@ -243,8 +249,7 @@ public final class ItemUseHandLoop {
             this.aimedEntityPosition = entity.position();
             this.aimedEntityClickPosition = clickPosition;
             this.aimedBlock = null;
-            this.aimedViewPosition = viewPosition;
-            this.aimedViewRotation = viewRotation;
+            this.aimedViewPending = true;
         }
     }
 
@@ -360,7 +365,11 @@ public final class ItemUseHandLoop {
 
         viewPosition = packet.getPosition();
         viewRotation = packet.getRotation();
-        if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
+        if (aimedViewPending) {
+            aimedViewPending = false;
+            aimedViewPosition = viewPosition;
+            aimedViewRotation = viewRotation;
+        } else if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
                 || Math.abs(viewRotation.getX() - aimedViewRotation.getX()) > MAX_AIMED_VIEW_TURN
                 || Math.abs(MathUtils.wrapDegrees(viewRotation.getY() - aimedViewRotation.getY())) > MAX_AIMED_VIEW_TURN) {
             aimedBlock = null;
@@ -388,6 +397,10 @@ public final class ItemUseHandLoop {
                 }
             }
             return true;
+        }
+        if (aimedBlock != null && session.getGeyser().getWorldManager().blockAt(session, aimedBlock).block() != aimedBlockType) {
+            // A Java client would hit something else now, or nothing
+            aimedBlock = null;
         }
         if (aimedBlock != null) {
             blockPosition = aimedBlock;
