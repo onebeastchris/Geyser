@@ -949,7 +949,7 @@ public class Entity implements GeyserEntity {
             if (session.getPlayerInventory().getItemInHand(hand).is(Items.LEAD)
                 && !(session.getEntityCache().getEntityByGeyserId(leashable.leashHolderBedrockId()) instanceof PlayerEntity)) {
                 // We shall leash
-                return InteractionResult.SUCCESS;
+                return InteractionResult.CONSUME;
             }
         }
 
