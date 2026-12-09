@@ -38,14 +38,17 @@ import org.geysermc.geyser.item.type.BlockItem;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.BlockState;
+import org.geysermc.geyser.level.block.type.DoorBlock;
 import org.geysermc.geyser.level.physics.Direction;
+import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
 import org.geysermc.geyser.util.BlockUtils;
-import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.geyser.util.ChunkUtils;
+import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
-import org.geysermc.mcprotocollib.protocol.data.game.item.component.AdventureModePredicate;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundUseItemOnPacket;
 
 /**
@@ -66,9 +69,18 @@ public final class ItemUseHandLoop {
      */
     private boolean mainItemUsed;
     private boolean mainItemOnCooldown;
+    private JavaClickRules.Step mainItemJavaUse = JavaClickRules.Step.UNKNOWN;
     private @Nullable GeyserItemStack mainItem;
     private boolean mainItemUsedByBlockClick;
     private boolean offhandItemUsedByBlockClick;
+    /**
+     * The client sent the main hand's item use, or dropped it after its block click.
+     */
+    private boolean mainItemStepTaken;
+    /**
+     * What a Java client does after the main hand's block click.
+     */
+    private JavaClickRules.Step mainBlockClick = JavaClickRules.Step.UNKNOWN;
 
     private @Nullable Vector3i blockPosition;
     private Direction blockFace = Direction.DOWN;
@@ -76,11 +88,18 @@ public final class ItemUseHandLoop {
     private @Nullable Entity entity;
     private Vector3f entityClickPosition = Vector3f.ZERO;
 
+    /**
+     * How far, in blocks and degrees, the view may move from the one of the last click before its target is forgotten.
+     */
+    private static final float MAX_AIMED_VIEW_MOVE = 0.01f;
+    private static final float MAX_AIMED_VIEW_TURN = 0.5f;
+
     /*
-     * What the last main hand click hit, kept while the player neither moves nor turns. When the use button is held,
-     * a Java client picks its target again for every retry and clicks it first. The client instead retries only the
-     * item use after it used a thrown item, and does not say what it looks at. With the same view, the Java client
-     * would hit the same target, unless the target itself moved or changed shape.
+     * What the last main hand click hit, kept while the view stays close to the one of that click. When the use button
+     * is held, a Java client picks its target again for every retry and clicks it first. The client instead retries
+     * only the item use after it used a thrown item, and does not say what it looks at. With nearly the same view, the
+     * Java client would hit the same target, unless the target itself moved or changed shape. The view drifts by tiny
+     * amounts even when the player keeps still, so it isn't compared exactly.
      */
     private @Nullable Vector3i aimedBlock;
     private Direction aimedBlockFace = Direction.DOWN;
@@ -90,6 +109,8 @@ public final class ItemUseHandLoop {
     private Vector3f aimedEntityClickPosition = Vector3f.ZERO;
     private Vector3f viewPosition = Vector3f.ZERO;
     private Vector3f viewRotation = Vector3f.ZERO;
+    private Vector3f aimedViewPosition = Vector3f.ZERO;
+    private Vector3f aimedViewRotation = Vector3f.ZERO;
 
     public ItemUseHandLoop(GeyserSession session) {
         this.session = session;
@@ -101,19 +122,74 @@ public final class ItemUseHandLoop {
      * @return false if a Java client would not have taken this step
      */
     public boolean next(HandSlot hand) {
+        startTick();
+        if (hand == HandSlot.OFFHAND) {
+            mainItemUsed = false;
+            if (!ended && !mainItemStepTaken && javaStopsAtMainItemUse()) {
+                // The client skips the main hand's item use after a failed click on a block it considers interactive,
+                // after an entity click with an item it doesn't consider usable, and for a shield with touch controls.
+                // A Java client uses the item, and stops if that succeeds. The use itself isn't sent, since the client
+                // shows none.
+                end();
+            }
+        }
+        return !ended;
+    }
+
+    private void startTick() {
         if (session.getClientTicks() != clientTick) {
             clientTick = session.getClientTicks();
             ended = false;
             mainItemUsed = false;
             mainItemUsedByBlockClick = false;
             offhandItemUsedByBlockClick = false;
+            mainItemStepTaken = false;
+            mainBlockClick = JavaClickRules.Step.UNKNOWN;
             blockPosition = null;
             entity = null;
         }
-        if (hand == HandSlot.OFFHAND) {
-            mainItemUsed = false;
+    }
+
+    /**
+     * Called before {@link #next(HandSlot)} for a held repeat that the client only takes with the offhand. A Java client
+     * repeats the whole click, so the main hand's steps on this block decide whether the offhand is reached.
+     */
+    public void offhandRepeatClicked(Vector3i position, Direction face) {
+        startTick();
+        blockPosition = position;
+        blockFace = face;
+        BlockState state = session.getGeyser().getWorldManager().blockAt(session, position);
+        mainBlockClick = JavaClickRules.blockClick(session, HandSlot.MAINHAND, session.getPlayerInventory().getItemInHand(), state, face);
+        if (mainBlockClick == JavaClickRules.Step.STOPS) {
+            end();
         }
-        return !ended;
+    }
+
+    /**
+     * Called after the offhand's block click was sent. Ends the click where a Java client stops at it, such as a block
+     * item that fails to be placed; the client then goes on with the item's use.
+     */
+    public void offhandBlockClicked(BlockState state, Direction face) {
+        if (JavaClickRules.blockClick(session, HandSlot.OFFHAND, session.getPlayerInventory().getOffhand(), state, face) == JavaClickRules.Step.STOPS) {
+            end();
+        }
+    }
+
+    /**
+     * The client sent the item use of this hand.
+     */
+    public void itemStepTaken(HandSlot hand) {
+        if (hand == HandSlot.MAINHAND) {
+            mainItemStepTaken = true;
+        }
+    }
+
+    private boolean javaStopsAtMainItemUse() {
+        GeyserItemStack mainHand = session.getPlayerInventory().getItemInHand();
+        if (mainHand.isEmpty() || (blockPosition != null && mainBlockClick != JavaClickRules.Step.GOES_ON)) {
+            return false;
+        }
+        return JavaClickRules.itemUse(session, mainHand) == JavaClickRules.Step.STOPS;
     }
 
     /**
@@ -137,6 +213,8 @@ public final class ItemUseHandLoop {
             this.aimedCursorY = cursorY;
             this.aimedCursorZ = cursorZ;
             this.aimedEntity = null;
+            this.aimedViewPosition = viewPosition;
+            this.aimedViewRotation = viewRotation;
         }
     }
 
@@ -148,6 +226,74 @@ public final class ItemUseHandLoop {
             this.aimedEntityPosition = entity.position();
             this.aimedEntityClickPosition = clickPosition;
             this.aimedBlock = null;
+            this.aimedViewPosition = viewPosition;
+            this.aimedViewRotation = viewRotation;
+        }
+    }
+
+    /**
+     * Called after the main hand's block click, and the item use it may have sent along, were sent. Ends the click where
+     * a Java client stops; where the client stopped but a Java client goes on, takes the rest of its steps.
+     *
+     * @param predictedSuccess whether the client predicted the click to succeed, after which it tries no more steps
+     */
+    public void mainBlockClicked(BlockState state, boolean predictedSuccess) {
+        if (blockPosition == null) {
+            return;
+        }
+        GeyserItemStack mainHand = session.getPlayerInventory().getItemInHand();
+        JavaClickRules.Step blockStep = JavaClickRules.blockStep(session, HandSlot.MAINHAND, mainHand, state, blockFace);
+        mainBlockClick = JavaClickRules.blockClick(session, HandSlot.MAINHAND, mainHand, state, blockFace);
+        if (mainBlockClick == JavaClickRules.Step.STOPS) {
+            end();
+            if (blockStep == JavaClickRules.Step.STOPS && mainHand.asItem() instanceof BlockItem
+                && !BlockRegistries.INTERACTIVE.get().get(state.javaId())) {
+                // The client may have placed the item where a Java client uses the block instead, such as a statue
+                BlockUtils.restoreCorrectBlock(session, BlockUtils.getBlockPosition(blockPosition, blockFace),
+                    session.getPlayerInventory().getHeldItemSlot());
+            } else if (predictedSuccess && blockStep == JavaClickRules.Step.GOES_ON && BlockRegistries.INTERACTIVE.get().get(state.javaId())) {
+                // The client may have used the block while sneaking with a tool, where a Java client uses the tool instead
+                restoreClickedBlock();
+            }
+            return;
+        }
+        if (!predictedSuccess) {
+            return;
+        }
+        if (JavaClickRules.toolYieldsToShield(session, HandSlot.MAINHAND, mainHand)) {
+            // A Java client's tool leaves the block alone and raises the offhand shield instead. Only the block the
+            // client changed is restored; the shield isn't raised, since the client shows no blocking.
+            restoreClickedBlock();
+            return;
+        }
+        if (mainBlockClick != JavaClickRules.Step.GOES_ON) {
+            return;
+        }
+
+        // The client stopped where a Java client goes on with the main hand's item use and the offhand. What the
+        // client changed by using the block or the item isn't changed by a Java client.
+        restoreClickedBlock();
+        end();
+        if (!mainHand.isEmpty()) {
+            if (mainItemUsedByBlockClick) {
+                return;
+            }
+            JavaClickRules.Step use = JavaClickRules.itemUse(session, mainHand);
+            useSkippedItem(Hand.MAIN_HAND, mainHand, use);
+            if (use != JavaClickRules.Step.GOES_ON) {
+                return;
+            }
+        }
+        takeOffhandBlockSteps();
+    }
+
+    private void restoreClickedBlock() {
+        BlockState state = session.getGeyser().getWorldManager().blockAt(session, blockPosition);
+        ChunkUtils.updateBlockClientSide(session, state, blockPosition);
+        if (state.block() instanceof DoorBlock && "lower".equals(state.getValue(Properties.DOUBLE_BLOCK_HALF))) {
+            // The client opens both halves; restoring the upper half restores the lower one too
+            Vector3i upperHalf = blockPosition.up();
+            ChunkUtils.updateBlockClientSide(session, session.getGeyser().getWorldManager().blockAt(session, upperHalf), upperHalf);
         }
     }
 
@@ -169,11 +315,17 @@ public final class ItemUseHandLoop {
     /**
      * @param item the item as it was when it was used
      * @param onCooldown whether the item was on cooldown when it was used
+     * @param javaUse what a Java client's use of the item did, from the state before the use
      */
-    public void mainItemUsed(GeyserItemStack item, boolean onCooldown) {
+    public void mainItemUsed(GeyserItemStack item, boolean onCooldown, JavaClickRules.Step javaUse) {
         mainItemUsed = true;
         mainItem = item;
         mainItemOnCooldown = onCooldown;
+        mainItemJavaUse = javaUse;
+        if (javaUse == JavaClickRules.Step.STOPS) {
+            // The client may go on with the offhand, for items it uses differently or not at all
+            end();
+        }
     }
 
     /**
@@ -183,9 +335,11 @@ public final class ItemUseHandLoop {
     public void onAuthInput(PlayerAuthInputPacket packet) {
         takeOffhandSteps(packet);
 
-        if (!packet.getPosition().equals(viewPosition) || !packet.getRotation().equals(viewRotation)) {
-            viewPosition = packet.getPosition();
-            viewRotation = packet.getRotation();
+        viewPosition = packet.getPosition();
+        viewRotation = packet.getRotation();
+        if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
+                || Math.abs(viewRotation.getX() - aimedViewRotation.getX()) > MAX_AIMED_VIEW_TURN
+                || Math.abs(MathUtils.wrapDegrees(viewRotation.getY() - aimedViewRotation.getY())) > MAX_AIMED_VIEW_TURN) {
             aimedBlock = null;
             aimedEntity = null;
         }
@@ -218,9 +372,14 @@ public final class ItemUseHandLoop {
             cursorX = aimedCursorX;
             cursorY = aimedCursorY;
             cursorZ = aimedCursorZ;
-            // The block was not used by the click that the client turned into item uses only, so it passes again
             session.sendDownstreamGamePacket(new ServerboundUseItemOnPacket(aimedBlock, aimedBlockFace.mcpl(), Hand.MAIN_HAND,
                 cursorX, cursorY, cursorZ, false, false, session.getWorldCache().nextPredictionSequence()));
+            BlockState state = session.getGeyser().getWorldManager().blockAt(session, aimedBlock);
+            mainBlockClick = JavaClickRules.blockClick(session, HandSlot.MAINHAND, session.getPlayerInventory().getItemInHand(), state, blockFace);
+            if (mainBlockClick == JavaClickRules.Step.STOPS) {
+                end();
+                return false;
+            }
         }
         return true;
     }
@@ -247,14 +406,34 @@ public final class ItemUseHandLoop {
                 return;
             }
         } else if (blockPosition != null) {
-            session.sendDownstreamGamePacket(new ServerboundUseItemOnPacket(blockPosition, blockFace.mcpl(), Hand.OFF_HAND,
-                cursorX, cursorY, cursorZ, false, false, session.getWorldCache().nextPredictionSequence()));
-            if (endsAtBlockClick(session, offhand, blockPosition)) {
-                return;
-            }
+            takeOffhandBlockSteps();
+            return;
         }
         if (!offhand.isEmpty()) {
-            session.useItem(Hand.OFF_HAND);
+            useSkippedItem(Hand.OFF_HAND, offhand, JavaClickRules.itemUse(session, offhand));
+        }
+    }
+
+    private void takeOffhandBlockSteps() {
+        session.sendDownstreamGamePacket(new ServerboundUseItemOnPacket(blockPosition, blockFace.mcpl(), Hand.OFF_HAND,
+            cursorX, cursorY, cursorZ, false, false, session.getWorldCache().nextPredictionSequence()));
+        GeyserItemStack offhand = session.getPlayerInventory().getOffhand();
+        BlockState state = session.getGeyser().getWorldManager().blockAt(session, blockPosition);
+        if (JavaClickRules.blockClick(session, HandSlot.OFFHAND, offhand, state, blockFace) == JavaClickRules.Step.STOPS) {
+            return;
+        }
+        if (!offhand.isEmpty()) {
+            useSkippedItem(Hand.OFF_HAND, offhand, JavaClickRules.itemUse(session, offhand));
+        }
+    }
+
+    /**
+     * Sends the use of an item the client didn't use. An item a Java client would start using over time isn't used,
+     * since the client never releases it; one whose use fails is, as a Java client sends that use too.
+     */
+    private void useSkippedItem(Hand hand, GeyserItemStack item, JavaClickRules.Step javaUse) {
+        if (javaUse == JavaClickRules.Step.GOES_ON || !JavaClickRules.usesOverTime(session, item)) {
+            session.useItem(hand);
         }
     }
 
@@ -277,31 +456,13 @@ public final class ItemUseHandLoop {
             BlockState state = session.getGeyser().getWorldManager().blockAt(session, blockPosition);
             return state.is(Blocks.END_PORTAL_FRAME) && state.getValue(Properties.EYE);
         }
+        Equippable equippable = item.getComponent(DataComponentTypes.EQUIPPABLE);
+        if (item.has(DataComponentTypes.CONSUMABLE) || (equippable != null && equippable.swappable())
+            || item.is(Items.CARROT_ON_A_STICK) || item.is(Items.WARPED_FUNGUS_ON_A_STICK)) {
+            // The client also eats when full in peaceful, swaps armor for an identical piece, and boosts the mob it
+            // rides with an item on a stick. Java's eating and equipping fail there, and its client never boosts.
+            return mainItemJavaUse == JavaClickRules.Step.GOES_ON;
+        }
         return false;
-    }
-
-    /**
-     * @return whether a Java client stops after clicking a block with this item, because placing it either works or fails.
-     * In adventure mode, the item is only placed where its can_place_on allows.
-     */
-    public static boolean endsAtBlockClick(GeyserSession session, GeyserItemStack item, Vector3i position) {
-        if (!(item.asItem() instanceof BlockItem) || item.is(Items.LILY_PAD) || item.is(Items.FROGSPAWN)
-            || session.getWorldCache().hasCooldown(item)) {
-            return false;
-        }
-        if (session.getGameMode() == GameMode.ADVENTURE) {
-            AdventureModePredicate canPlaceOn = item.getComponent(DataComponentTypes.CAN_PLACE_ON);
-            if (canPlaceOn == null) {
-                return false;
-            }
-            BlockState state = session.getGeyser().getWorldManager().blockAt(session, position);
-            for (AdventureModePredicate.BlockPredicate predicate : canPlaceOn.getPredicates()) {
-                if (BlockUtils.blockMatchesPredicate(session, state, predicate)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return true;
     }
 }
