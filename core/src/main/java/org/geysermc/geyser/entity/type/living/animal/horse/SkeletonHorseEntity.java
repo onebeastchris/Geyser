@@ -37,6 +37,11 @@ public class SkeletonHorseEntity extends AbstractHorseEntity {
         super(context);
     }
 
+    @Override
+    protected boolean canBeAgeLocked() {
+        return false;
+    }
+
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {

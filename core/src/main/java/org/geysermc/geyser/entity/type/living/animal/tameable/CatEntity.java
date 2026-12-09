@@ -114,25 +114,26 @@ public class CatEntity extends TameableEntity implements VariantIntHolder {
     @NonNull
     @Override
     protected InteractiveTag testMobInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        boolean tamed = getFlag(EntityFlag.TAMED);
-        if (tamed && ownerBedrockId == session.getPlayerEntity().geyserId()) {
+        if (getFlag(EntityFlag.TAMED) && isOwnedBy()) {
             // Toggle sitting
             return getFlag(EntityFlag.SITTING) ? InteractiveTag.STAND : InteractiveTag.SIT;
-        } else {
-            return !canEat(itemInHand) || health >= maxHealth && tamed ? InteractiveTag.NONE : InteractiveTag.FEED;
         }
+        return super.testMobInteraction(hand, itemInHand);
     }
 
     @NonNull
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        boolean tamed = getFlag(EntityFlag.TAMED);
-        if (tamed && ownerBedrockId == session.getPlayerEntity().geyserId()) {
+        if (getFlag(EntityFlag.TAMED)) {
+            if (isOwnedBy()) {
+                // Dyeing the collar, healing or toggling sitting
+                return InteractionResult.SUCCESS;
+            }
+        } else if (canEat(itemInHand)) {
+            // Taming
             return InteractionResult.SUCCESS;
-        } else {
-            // Attempt to feed
-            return !canEat(itemInHand) || health >= maxHealth && tamed ? InteractionResult.PASS : InteractionResult.SUCCESS;
         }
+        return super.mobInteract(hand, itemInHand);
     }
 
     // Ordered by bedrock id
