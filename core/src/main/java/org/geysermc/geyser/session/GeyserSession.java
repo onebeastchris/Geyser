@@ -184,6 +184,7 @@ import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.EntityEffectCache;
 import org.geysermc.geyser.session.cache.FormCache;
 import org.geysermc.geyser.session.cache.InputCache;
+import org.geysermc.geyser.session.cache.ItemUseHandLoop;
 import org.geysermc.geyser.session.cache.LodestoneCache;
 import org.geysermc.geyser.session.cache.PistonCache;
 import org.geysermc.geyser.session.cache.PreferencesCache;
@@ -313,6 +314,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final FormCache formCache;
     private final GameRuleHandler gameRuleHandler;
     private final InputCache inputCache;
+    private final ItemUseHandLoop itemUseHandLoop;
     private final LodestoneCache lodestoneCache;
     private final PistonCache pistonCache;
     private final PreferencesCache preferencesCache;
@@ -555,6 +557,13 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     @Setter
     private boolean predictingInteraction;
+
+    /**
+     * Whether the last right-click press of a 26.70+ client reached the offhand. The client repeats a held press with
+     * the hand that last placed a block, even when this press never tried the offhand.
+     */
+    @Setter
+    private boolean offhandPressed;
 
     /**
      * Stores all Java recipes by ID, and matches them to all possible Bedrock recipe identifiers.
@@ -902,6 +911,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.effectCache = new EntityEffectCache();
         this.formCache = new FormCache(this);
         this.inputCache = new InputCache(this);
+        this.itemUseHandLoop = new ItemUseHandLoop(this);
         this.lodestoneCache = new LodestoneCache();
         this.pistonCache = new PistonCache(this);
         this.preferencesCache = new PreferencesCache(this);
