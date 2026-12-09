@@ -86,6 +86,11 @@ import java.util.concurrent.TimeUnit;
 @Getter
 @Setter
 public class LivingEntity extends Entity implements Tickable {
+    /**
+     * Flag 131 (using the item in the offhand) as a bit of the third flag word, data 139.
+     */
+    private static final long OFFHAND_USE_FLAG_BIT = 1L << (131 - 128);
+
     protected EnumMap<EquipmentSlot, GeyserItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
 
     @Getter(value = AccessLevel.NONE)
@@ -232,6 +237,19 @@ public class LivingEntity extends Entity implements Tickable {
         return true;
     }
 
+    /**
+     * Plays the shield's blocked-hit animation on 26.70+ clients. They react to BLOCKED_USING_SHIELD turning on while
+     * the entity is blocking, so it is set for one tick.
+     */
+    public void playShieldBlock() {
+        setFlag(EntityFlag.BLOCKED_USING_SHIELD, true);
+        updateBedrockMetadata();
+        session.scheduleInEventLoop(() -> {
+            setFlag(EntityFlag.BLOCKED_USING_SHIELD, false);
+            updateBedrockMetadata();
+        }, (long) session.getMillisecondsPerTick(), TimeUnit.MILLISECONDS);
+    }
+
     public void setLivingEntityFlags(ByteEntityMetadata entityMetadata) {
         byte xd = entityMetadata.getPrimitiveValue();
 
@@ -262,8 +280,10 @@ public class LivingEntity extends Entity implements Tickable {
             }
             setFlag(EntityFlag.BLOCKING, blockingFlag);
             setFlag(EntityFlag.USING_ITEM, usingItemFlag);
-            // Tells clients which hand to animate the item use in (flag 131, misnamed in the protocol library)
-            setFlag(EntityFlag.TODO_NAME_HIDE_ARMOR, usingItemFlag && isUsingOffhand);
+            // Flag 131 tells clients that the item in use is in the offhand. Clients read it when the use starts, so it
+            // must be in the same update as USING_ITEM. It lies in the third flag word (data 139), which the protocol
+            // library does not serialize as flags, so the word is written directly.
+            metadata.put(EntityDataTypes.RESERVED_139, usingItemFlag && isUsingOffhand ? OFFHAND_USE_FLAG_BIT : 0L);
         } else {
             setFlag(EntityFlag.BLOCKING, blockingFlag);
             setFlag(EntityFlag.USING_ITEM, usingItemFlag && !isUsingShield);
