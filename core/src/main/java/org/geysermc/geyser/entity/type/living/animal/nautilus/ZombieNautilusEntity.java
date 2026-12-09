@@ -29,6 +29,7 @@ import net.kyori.adventure.key.Key;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.type.EnumProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.living.MobEntity;
 import org.geysermc.geyser.entity.type.living.animal.VariantHolder;
 import org.geysermc.geyser.registry.java.reader.KeyDependentJavaRegistryReader;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -74,5 +75,11 @@ public class ZombieNautilusEntity extends AbstractNautilusEntity implements Vari
         public Key javaIdentifier() {
             return MinecraftKey.key(javaId);
         }
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        // MojMap ZombieNautilus#canBeLeashed: not while a mob rides it; its anger is not sent to clients
+        return passengers.isEmpty() || !(passengers.getFirst() instanceof MobEntity);
     }
 }
