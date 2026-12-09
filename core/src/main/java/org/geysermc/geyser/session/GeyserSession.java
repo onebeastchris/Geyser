@@ -1535,7 +1535,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public void stopSneaking(boolean updateMetaData) {
-        disableBlocking();
+        // 26.70+ clients block with the shield itself, which sneaking does not affect
+        if (!GameProtocol.is26_70orHigher(protocolVersion())) {
+            disableBlocking();
+        }
         setSneaking(false, updateMetaData);
     }
 
@@ -1646,16 +1649,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     /**
      * Same as useItem but always default to useTouchRotation false.
      */
-    public void useItem(Hand hand) {
-        useItem(hand, false);
+    public boolean useItem(Hand hand) {
+        return useItem(hand, false);
     }
 
     /**
      * Convenience method to reduce amount of duplicate code. Sends ServerboundUseItemPacket.
+     *
+     * @return whether the packet was sent
      */
-    public void useItem(Hand hand, boolean useTouchRotation) {
+    public boolean useItem(Hand hand, boolean useTouchRotation) {
         if (playerEntity.getFlag(EntityFlag.USING_ITEM)) {
-            return;
+            return false;
         }
 
         // When the player is using something else, they stop using the shield.
@@ -1665,7 +1670,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 disableBlocking();
             }
         } else if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
-            return;
+            return false;
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
@@ -1675,6 +1680,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         sendDownstreamGamePacket(new ServerboundUseItemPacket(hand, worldCache.nextPredictionSequence(), yaw, pitch));
+        return true;
     }
 
     public void releaseItem() {
