@@ -31,6 +31,7 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
+import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
@@ -40,6 +41,7 @@ import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.DoorBlock;
 import org.geysermc.geyser.level.physics.Direction;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
@@ -55,6 +57,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.Serv
  * Follows one right click of a 26.70+ client. The client tries the main hand, then the offhand, and sends one
  * transaction per step it tries, all before its next tick. Where its loop stops at a different step than a Java
  * client's would, this drops the steps Java would not take, or takes the offhand steps Java would take.
+ * With {@link GeyserConfig.GameplayConfig#handInteractions()} set to Bedrock, every step is forwarded as the client sends it.
  */
 public final class ItemUseHandLoop {
     private final GeyserSession session;
@@ -117,12 +120,23 @@ public final class ItemUseHandLoop {
     }
 
     /**
+     * Whether clicks follow the Java client's rules. Otherwise each step the client takes is forwarded as is.
+     */
+    public boolean followsJavaRules() {
+        return GameProtocol.is26_70orHigher(session.protocolVersion())
+            && session.getGeyser().config().gameplay().handInteractions() == GeyserConfig.GameplayConfig.HandInteractions.JAVA;
+    }
+
+    /**
      * Called for each item use transaction of a click.
      *
      * @return false if a Java client would not have taken this step
      */
     public boolean next(HandSlot hand) {
         startTick();
+        if (!followsJavaRules()) {
+            return true;
+        }
         if (hand == HandSlot.OFFHAND) {
             mainItemUsed = false;
             if (!ended && !mainItemStepTaken && javaStopsAtMainItemUse()) {
@@ -156,6 +170,9 @@ public final class ItemUseHandLoop {
      */
     public void offhandRepeatClicked(Vector3i position, Direction face) {
         startTick();
+        if (!followsJavaRules()) {
+            return;
+        }
         blockPosition = position;
         blockFace = face;
         BlockState state = session.getGeyser().getWorldManager().blockAt(session, position);
@@ -170,7 +187,7 @@ public final class ItemUseHandLoop {
      * item that fails to be placed; the client then goes on with the item's use.
      */
     public void offhandBlockClicked(BlockState state, Direction face) {
-        if (JavaClickRules.blockClick(session, HandSlot.OFFHAND, session.getPlayerInventory().getOffhand(), state, face) == JavaClickRules.Step.STOPS) {
+        if (followsJavaRules() && JavaClickRules.blockClick(session, HandSlot.OFFHAND, session.getPlayerInventory().getOffhand(), state, face) == JavaClickRules.Step.STOPS) {
             end();
         }
     }
@@ -238,7 +255,7 @@ public final class ItemUseHandLoop {
      * @param predictedSuccess whether the client predicted the click to succeed, after which it tries no more steps
      */
     public void mainBlockClicked(BlockState state, boolean predictedSuccess) {
-        if (blockPosition == null) {
+        if (blockPosition == null || !followsJavaRules()) {
             return;
         }
         GeyserItemStack mainHand = session.getPlayerInventory().getItemInHand();
@@ -318,6 +335,9 @@ public final class ItemUseHandLoop {
      * @param javaUse what a Java client's use of the item did, from the state before the use
      */
     public void mainItemUsed(GeyserItemStack item, boolean onCooldown, JavaClickRules.Step javaUse) {
+        if (!followsJavaRules()) {
+            return;
+        }
         mainItemUsed = true;
         mainItem = item;
         mainItemOnCooldown = onCooldown;
@@ -333,6 +353,9 @@ public final class ItemUseHandLoop {
      * main hand use does not succeed, so the offhand steps are taken here, before the movement of the next tick.
      */
     public void onAuthInput(PlayerAuthInputPacket packet) {
+        if (!followsJavaRules()) {
+            return;
+        }
         takeOffhandSteps(packet);
 
         viewPosition = packet.getPosition();
@@ -352,7 +375,7 @@ public final class ItemUseHandLoop {
      * @return false if a Java client stops at that target, before the item use
      */
     public boolean clickAimedTarget() {
-        if (blockPosition != null || entity != null) {
+        if (blockPosition != null || entity != null || !followsJavaRules()) {
             return true;
         }
         if (aimedEntity != null) {

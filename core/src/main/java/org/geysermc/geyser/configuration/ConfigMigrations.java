@@ -279,6 +279,8 @@ public class ConfigMigrations {
                     return null;
                 })
                 .build()))
+            // Addition of hand-interactions option
+            .addVersion(13, ConfigurationTransformation.empty())
         .build();
 
     /**

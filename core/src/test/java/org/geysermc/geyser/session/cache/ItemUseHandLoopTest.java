@@ -27,8 +27,10 @@ package org.geysermc.geyser.session.cache;
 
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
+import org.geysermc.geyser.configuration.GeyserConfig.GameplayConfig.HandInteractions;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.PlayerInventory;
 import org.geysermc.geyser.item.Items;
@@ -253,8 +255,106 @@ class ItemUseHandLoopTest {
         assertTrue(loop.next(HandSlot.OFFHAND));
     }
 
+    @Test
+    void bedrockRulesForwardEveryStep() {
+        GeyserSession session = handLoopSession(HandInteractions.BEDROCK);
+        ItemUseHandLoop loop = new ItemUseHandLoop(session);
+
+        assertTrue(loop.next(HandSlot.MAINHAND));
+        loop.end();
+        assertTrue(loop.next(HandSlot.MAINHAND));
+        assertTrue(loop.next(HandSlot.OFFHAND));
+
+        // The client skipped the main hand's shield; a Java client would have raised it and stopped
+        when(session.getClientTicks()).thenReturn(11L);
+        GeyserItemStack shield = JavaClickRulesTest.stack(Items.SHIELD, Map.of(DataComponentTypes.BLOCKS_ATTACKS, mock(Object.class)));
+        when(session.getPlayerInventory().getItemInHand()).thenReturn(shield);
+        assertTrue(loop.next(HandSlot.OFFHAND));
+
+        // A Java client's repeat would open the chest with the main hand
+        when(session.getClientTicks()).thenReturn(12L);
+        Vector3i chest = Vector3i.from(1, 2, 3);
+        when(session.getGeyser().getWorldManager().blockAt(session, chest)).thenReturn(Blocks.CHEST.defaultBlockState());
+        loop.offhandRepeatClicked(chest, Direction.UP);
+        assertTrue(loop.next(HandSlot.OFFHAND));
+    }
+
+    @Test
+    void bedrockRulesSynthesizeNothing() {
+        GeyserSession session = handLoopSession(HandInteractions.BEDROCK);
+        when(session.isSneaking()).thenReturn(true);
+        GeyserItemStack dirt = JavaClickRulesTest.stack(Items.DIRT);
+        when(session.getPlayerInventory().getOffhand()).thenReturn(dirt);
+        Vector3i door = Vector3i.from(17, -60, 25);
+        BlockState state = Blocks.OAK_DOOR.defaultBlockState();
+        when(session.getGeyser().getWorldManager().blockAt(session, door)).thenReturn(state);
+        ItemUseHandLoop loop = new ItemUseHandLoop(session);
+
+        // The client opened the door with its empty main hand; only that is sent
+        loop.next(HandSlot.MAINHAND);
+        loop.blockClicked(HandSlot.MAINHAND, door, Direction.NORTH, 0.5f, 0.3f, 0.8125f);
+        loop.mainBlockClicked(state, true);
+        loop.offhandBlockClicked(state, Direction.NORTH);
+        assertTrue(loop.next(HandSlot.OFFHAND));
+        verify(session, never()).sendDownstreamGamePacket(any());
+        verify(session, never()).useItem(any());
+    }
+
+    @Test
+    void bedrockRulesClickNothingOnHeldRetries() {
+        GeyserSession session = handLoopSession(HandInteractions.BEDROCK);
+        Vector3i block = Vector3i.from(1, 2, 3);
+        when(session.getGeyser().getWorldManager().blockAt(session, block)).thenReturn(Blocks.STONE.defaultBlockState());
+        ItemUseHandLoop loop = new ItemUseHandLoop(session);
+        Vector3f position = Vector3f.from(0, 1, 0);
+        Vector3f rotation = Vector3f.from(30, 90, 90);
+
+        loop.onAuthInput(authInput(position, rotation));
+        loop.next(HandSlot.MAINHAND);
+        loop.blockClicked(HandSlot.MAINHAND, block, Direction.UP, 0.5f, 1f, 0.5f);
+
+        loop.onAuthInput(authInput(position, rotation));
+        when(session.getClientTicks()).thenReturn(14L);
+        loop.next(HandSlot.MAINHAND);
+        assertTrue(loop.clickAimedTarget());
+        verify(session, never()).sendDownstreamGamePacket(any());
+    }
+
+    @Test
+    void onlyJavaRulesTakeOffhandStepsOnAuthInput() {
+        for (HandInteractions mode : HandInteractions.values()) {
+            GeyserSession session = handLoopSession(mode);
+            GeyserItemStack snowball = JavaClickRulesTest.stack(Items.SNOWBALL);
+            when(session.getPlayerInventory().getItemInHand()).thenReturn(snowball);
+            Vector3i block = Vector3i.from(1, 2, 3);
+            when(session.getGeyser().getWorldManager().blockAt(session, block)).thenReturn(Blocks.STONE.defaultBlockState());
+            ItemUseHandLoop loop = new ItemUseHandLoop(session);
+
+            // A snowball on cooldown: a Java client goes on with the offhand's block click
+            loop.next(HandSlot.MAINHAND);
+            loop.blockClicked(HandSlot.MAINHAND, block, Direction.UP, 0.5f, 1f, 0.5f);
+            loop.mainItemUsed(snowball, true, JavaClickRules.Step.GOES_ON);
+            loop.onAuthInput(authInput(Vector3f.ZERO, Vector3f.ZERO));
+
+            if (mode == HandInteractions.JAVA) {
+                ArgumentCaptor<ServerboundUseItemOnPacket> packet = ArgumentCaptor.forClass(ServerboundUseItemOnPacket.class);
+                verify(session).sendDownstreamGamePacket(packet.capture());
+                assertEquals(Hand.OFF_HAND, packet.getValue().getHand());
+            } else {
+                verify(session, never()).sendDownstreamGamePacket(any());
+                verify(session, never()).useItem(any());
+            }
+        }
+    }
+
     private static GeyserSession handLoopSession() {
+        return handLoopSession(HandInteractions.JAVA);
+    }
+
+    private static GeyserSession handLoopSession(HandInteractions handInteractions) {
         GeyserSession session = mock(GeyserSession.class, RETURNS_DEEP_STUBS);
+        when(session.protocolVersion()).thenReturn(Bedrock_v2259.CODEC.getProtocolVersion());
+        when(session.getGeyser().config().gameplay().handInteractions()).thenReturn(handInteractions);
         when(session.getClientTicks()).thenReturn(10L);
         when(session.isSneaking()).thenReturn(false);
         when(session.getGameMode()).thenReturn(GameMode.SURVIVAL);

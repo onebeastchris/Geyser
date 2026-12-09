@@ -163,6 +163,7 @@ public class ConfigLoaderTest {
         assertEquals("Gayser", config.gameplay().serverName());
         assertFalse(config.gameplay().showCoordinates());
         assertTrue(config.gameplay().disableBedrockScaffolding());
+        assertEquals(GeyserConfig.GameplayConfig.HandInteractions.BEDROCK, config.gameplay().handInteractions());
         assertEquals(19, config.gameplay().customSkullRenderDistance());
         assertEquals(111, config.gameplay().maxVisibleCustomSkulls());
         assertFalse(config.gameplay().enableCustomContent());
