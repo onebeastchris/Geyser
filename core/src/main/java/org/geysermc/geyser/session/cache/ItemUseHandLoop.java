@@ -45,6 +45,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
 import org.geysermc.geyser.util.BlockUtils;
 import org.geysermc.geyser.util.ChunkUtils;
+import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
@@ -87,11 +88,18 @@ public final class ItemUseHandLoop {
     private @Nullable Entity entity;
     private Vector3f entityClickPosition = Vector3f.ZERO;
 
+    /**
+     * How far, in blocks and degrees, the view may move from the one of the last click before its target is forgotten.
+     */
+    private static final float MAX_AIMED_VIEW_MOVE = 0.01f;
+    private static final float MAX_AIMED_VIEW_TURN = 0.5f;
+
     /*
-     * What the last main hand click hit, kept while the player neither moves nor turns. When the use button is held,
-     * a Java client picks its target again for every retry and clicks it first. The client instead retries only the
-     * item use after it used a thrown item, and does not say what it looks at. With the same view, the Java client
-     * would hit the same target, unless the target itself moved or changed shape.
+     * What the last main hand click hit, kept while the view stays close to the one of that click. When the use button
+     * is held, a Java client picks its target again for every retry and clicks it first. The client instead retries
+     * only the item use after it used a thrown item, and does not say what it looks at. With nearly the same view, the
+     * Java client would hit the same target, unless the target itself moved or changed shape. The view drifts by tiny
+     * amounts even when the player keeps still, so it isn't compared exactly.
      */
     private @Nullable Vector3i aimedBlock;
     private Direction aimedBlockFace = Direction.DOWN;
@@ -101,6 +109,8 @@ public final class ItemUseHandLoop {
     private Vector3f aimedEntityClickPosition = Vector3f.ZERO;
     private Vector3f viewPosition = Vector3f.ZERO;
     private Vector3f viewRotation = Vector3f.ZERO;
+    private Vector3f aimedViewPosition = Vector3f.ZERO;
+    private Vector3f aimedViewRotation = Vector3f.ZERO;
 
     public ItemUseHandLoop(GeyserSession session) {
         this.session = session;
@@ -203,6 +213,8 @@ public final class ItemUseHandLoop {
             this.aimedCursorY = cursorY;
             this.aimedCursorZ = cursorZ;
             this.aimedEntity = null;
+            this.aimedViewPosition = viewPosition;
+            this.aimedViewRotation = viewRotation;
         }
     }
 
@@ -214,6 +226,8 @@ public final class ItemUseHandLoop {
             this.aimedEntityPosition = entity.position();
             this.aimedEntityClickPosition = clickPosition;
             this.aimedBlock = null;
+            this.aimedViewPosition = viewPosition;
+            this.aimedViewRotation = viewRotation;
         }
     }
 
@@ -321,9 +335,11 @@ public final class ItemUseHandLoop {
     public void onAuthInput(PlayerAuthInputPacket packet) {
         takeOffhandSteps(packet);
 
-        if (!packet.getPosition().equals(viewPosition) || !packet.getRotation().equals(viewRotation)) {
-            viewPosition = packet.getPosition();
-            viewRotation = packet.getRotation();
+        viewPosition = packet.getPosition();
+        viewRotation = packet.getRotation();
+        if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
+                || Math.abs(viewRotation.getX() - aimedViewRotation.getX()) > MAX_AIMED_VIEW_TURN
+                || Math.abs(MathUtils.wrapDegrees(viewRotation.getY() - aimedViewRotation.getY())) > MAX_AIMED_VIEW_TURN) {
             aimedBlock = null;
             aimedEntity = null;
         }

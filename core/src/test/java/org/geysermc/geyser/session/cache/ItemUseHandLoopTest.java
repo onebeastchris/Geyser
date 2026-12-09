@@ -108,8 +108,8 @@ class ItemUseHandLoopTest {
         loop.next(HandSlot.MAINHAND);
         loop.blockClicked(HandSlot.MAINHAND, block, Direction.UP, 0.5f, 1f, 0.5f);
 
-        // The retry a few ticks later carries no block, and the player has not moved or turned
-        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        // The retry a few ticks later carries no block; the view drifted a little, as it does when keeping still
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30.004f, 89.99f, 90)));
         when(session.getClientTicks()).thenReturn(14L);
         loop.next(HandSlot.MAINHAND);
         assertTrue(loop.clickAimedTarget());
