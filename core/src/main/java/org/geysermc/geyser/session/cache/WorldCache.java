@@ -261,14 +261,26 @@ public final class WorldCache {
     }
 
     public boolean hasCooldown(GeyserItemStack item) {
+        return this.activeCooldowns.containsKey(cooldownGroup(item));
+    }
+
+    /**
+     * Starts the item's use cooldown, as the Java client does itself when it uses an item that is used instantly.
+     * The server's cooldown packet follows.
+     */
+    public void applyUseCooldown(GeyserItemStack item) {
         UseCooldown cooldown = item.getComponent(DataComponentTypes.USE_COOLDOWN);
-        Key cooldownGroup;
-        if (cooldown != null && cooldown.cooldownGroup() != null) {
-            cooldownGroup = cooldown.cooldownGroup();
-        } else {
-            cooldownGroup = item.asItem().javaKey();
+        if (cooldown != null) {
+            setCooldown(cooldownGroup(item), (int) (cooldown.seconds() * 20.0F));
         }
-        return this.activeCooldowns.containsKey(cooldownGroup);
+    }
+
+    private static Key cooldownGroup(GeyserItemStack item) {
+        UseCooldown cooldown = item.getComponent(DataComponentTypes.USE_COOLDOWN);
+        if (cooldown != null && cooldown.cooldownGroup() != null) {
+            return cooldown.cooldownGroup();
+        }
+        return item.asItem().javaKey();
     }
 
     public void tick() {
