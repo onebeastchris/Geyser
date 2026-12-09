@@ -1541,7 +1541,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public void stopSneaking(boolean updateMetaData) {
-        disableBlocking();
+        // 26.70+ clients block with the shield itself, which sneaking does not affect
+        if (!GameProtocol.is26_70orHigher(protocolVersion())) {
+            disableBlocking();
+        }
         setSneaking(false, updateMetaData);
     }
 
