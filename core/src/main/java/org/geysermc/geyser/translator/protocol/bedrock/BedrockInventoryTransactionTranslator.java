@@ -503,6 +503,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             break;
                         }
 
+                        if (handLoopTracked && !offhand && !handLoop.clickAimedTarget()) {
+                            session.getPlayerInventoryHolder().updateSlot(inventory.getOffsetForHotbar(packet.getHotbarSlot()));
+                            break;
+                        }
+
                         // Handled when sneaking, but 26.70+ gets offhand benefits
                         if (!GameProtocol.is26_70orHigher(session.protocolVersion())) {
                             if (session.getPlayerInventory().getItemInHand().is(Items.SHIELD)) {

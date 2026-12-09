@@ -66,7 +66,7 @@ public final class ItemUseHandLoop {
      */
     private boolean mainItemUsed;
     private boolean mainItemOnCooldown;
-    private GeyserItemStack mainItem = GeyserItemStack.EMPTY;
+    private @Nullable GeyserItemStack mainItem;
     private boolean mainItemUsedByBlockClick;
     private boolean offhandItemUsedByBlockClick;
 
@@ -75,6 +75,21 @@ public final class ItemUseHandLoop {
     private float cursorX, cursorY, cursorZ;
     private @Nullable Entity entity;
     private Vector3f entityClickPosition = Vector3f.ZERO;
+
+    /*
+     * What the last main hand click hit, kept while the player neither moves nor turns. When the use button is held,
+     * a Java client picks its target again for every retry and clicks it first. The client instead retries only the
+     * item use after it used a thrown item, and does not say what it looks at. With the same view, the Java client
+     * would hit the same target, unless the target itself moved or changed shape.
+     */
+    private @Nullable Vector3i aimedBlock;
+    private Direction aimedBlockFace = Direction.DOWN;
+    private float aimedCursorX, aimedCursorY, aimedCursorZ;
+    private @Nullable Entity aimedEntity;
+    private Vector3f aimedEntityPosition = Vector3f.ZERO;
+    private Vector3f aimedEntityClickPosition = Vector3f.ZERO;
+    private Vector3f viewPosition = Vector3f.ZERO;
+    private Vector3f viewRotation = Vector3f.ZERO;
 
     public ItemUseHandLoop(GeyserSession session) {
         this.session = session;
@@ -116,6 +131,12 @@ public final class ItemUseHandLoop {
             this.cursorX = cursorX;
             this.cursorY = cursorY;
             this.cursorZ = cursorZ;
+            this.aimedBlock = position;
+            this.aimedBlockFace = face;
+            this.aimedCursorX = cursorX;
+            this.aimedCursorY = cursorY;
+            this.aimedCursorZ = cursorZ;
+            this.aimedEntity = null;
         }
     }
 
@@ -123,6 +144,10 @@ public final class ItemUseHandLoop {
         if (hand == HandSlot.MAINHAND) {
             this.entity = entity;
             this.entityClickPosition = clickPosition;
+            this.aimedEntity = entity;
+            this.aimedEntityPosition = entity.position();
+            this.aimedEntityClickPosition = clickPosition;
+            this.aimedBlock = null;
         }
     }
 
@@ -156,13 +181,61 @@ public final class ItemUseHandLoop {
      * main hand use does not succeed, so the offhand steps are taken here, before the movement of the next tick.
      */
     public void onAuthInput(PlayerAuthInputPacket packet) {
+        takeOffhandSteps(packet);
+
+        if (!packet.getPosition().equals(viewPosition) || !packet.getRotation().equals(viewRotation)) {
+            viewPosition = packet.getPosition();
+            viewRotation = packet.getRotation();
+            aimedBlock = null;
+            aimedEntity = null;
+        }
+    }
+
+    /**
+     * A main hand item use without a block or entity click this tick is a retry of a held button. Clicks what the last
+     * click hit first, as a Java client would, if the player has not moved or turned since.
+     *
+     * @return false if a Java client stops at that target, before the item use
+     */
+    public boolean clickAimedTarget() {
+        if (blockPosition != null || entity != null) {
+            return true;
+        }
+        if (aimedEntity != null) {
+            if (aimedEntity.isValid() && aimedEntity.position().equals(aimedEntityPosition)) {
+                entity = aimedEntity;
+                entityClickPosition = aimedEntityClickPosition;
+                if (BedrockInventoryTransactionTranslator.interactWithEntity(session, aimedEntity, HandSlot.MAINHAND, aimedEntityClickPosition).consumesAction()) {
+                    end();
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (aimedBlock != null) {
+            blockPosition = aimedBlock;
+            blockFace = aimedBlockFace;
+            cursorX = aimedCursorX;
+            cursorY = aimedCursorY;
+            cursorZ = aimedCursorZ;
+            // The block was not used by the click that the client turned into item uses only, so it passes again
+            session.sendDownstreamGamePacket(new ServerboundUseItemOnPacket(aimedBlock, aimedBlockFace.mcpl(), Hand.MAIN_HAND,
+                cursorX, cursorY, cursorZ, false, false, session.getWorldCache().nextPredictionSequence()));
+        }
+        return true;
+    }
+
+    private void takeOffhandSteps(PlayerAuthInputPacket packet) {
         if (!mainItemUsed) {
             return;
         }
         mainItemUsed = false;
 
         GeyserItemStack mainHand = mainItem;
-        mainItem = GeyserItemStack.EMPTY;
+        mainItem = null;
+        if (mainHand == null) {
+            return;
+        }
         boolean startedUsing = packet.getInputData().contains(PlayerAuthInputData.START_USING_ITEM);
         if (!javaUseFails(mainHand, startedUsing)) {
             return;

@@ -25,13 +25,22 @@
 
 package org.geysermc.geyser.session.cache;
 
+import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
+import org.geysermc.geyser.level.physics.Direction;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundUseItemOnPacket;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ItemUseHandLoopTest {
@@ -66,5 +75,43 @@ class ItemUseHandLoopTest {
         when(session.getClientTicks()).thenReturn(11L);
         loop.next(HandSlot.MAINHAND);
         assertFalse(loop.wasItemUsedByBlockClick(HandSlot.MAINHAND));
+    }
+
+    @Test
+    void heldRetryClicksTheAimedBlockWhileTheViewIsUnchanged() {
+        GeyserSession session = mock(GeyserSession.class);
+        when(session.getWorldCache()).thenReturn(mock(WorldCache.class));
+        when(session.getClientTicks()).thenReturn(10L);
+        ItemUseHandLoop loop = new ItemUseHandLoop(session);
+        Vector3i block = Vector3i.from(1, 2, 3);
+
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        loop.next(HandSlot.MAINHAND);
+        loop.blockClicked(HandSlot.MAINHAND, block, Direction.UP, 0.5f, 1f, 0.5f);
+
+        // The retry a few ticks later carries no block, and the player has not moved or turned
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(30, 90, 90)));
+        when(session.getClientTicks()).thenReturn(14L);
+        loop.next(HandSlot.MAINHAND);
+        assertTrue(loop.clickAimedTarget());
+        ArgumentCaptor<ServerboundUseItemOnPacket> packet = ArgumentCaptor.forClass(ServerboundUseItemOnPacket.class);
+        verify(session).sendDownstreamGamePacket(packet.capture());
+        assertEquals(block, packet.getValue().getPosition());
+        assertEquals(Hand.MAIN_HAND, packet.getValue().getHand());
+
+        // Turning forgets the block
+        loop.onAuthInput(authInput(Vector3f.from(0, 1, 0), Vector3f.from(31, 90, 90)));
+        when(session.getClientTicks()).thenReturn(18L);
+        loop.next(HandSlot.MAINHAND);
+        assertTrue(loop.clickAimedTarget());
+        // Still only the first retry's packet
+        verify(session).sendDownstreamGamePacket(packet.capture());
+    }
+
+    private static PlayerAuthInputPacket authInput(Vector3f position, Vector3f rotation) {
+        PlayerAuthInputPacket packet = new PlayerAuthInputPacket();
+        packet.setPosition(position);
+        packet.setRotation(rotation);
+        return packet;
     }
 }
