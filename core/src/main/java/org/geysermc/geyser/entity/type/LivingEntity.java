@@ -248,29 +248,31 @@ public class LivingEntity extends Entity implements Tickable {
         // For charged projectiles items (like crossbows), Java is okay with the player continuing using a charged crossbow, but Bedrock is not.
 
         boolean usingItemFlag = isUsingItem && !isUsingEnderEye && !isChargedProjectilesItem;
-        if (!GameProtocol.is26_70orHigher(session.protocolVersion())) {
-            usingItemFlag &= !isUsingShield;
-        }
-
         boolean blockingFlag = isUsingItem && isUsingShield;
 
-        if (getFlag(EntityFlag.BLOCKING) != blockingFlag) {
-            setFlag(EntityFlag.TRANSITION_BLOCKING, true);
+        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+            // With offhand parity the client raises the shield by using it, like Java, and only counts it as blocking
+            // after 5 ticks of use. TRANSITION_BLOCKING is set for one tick when blocking starts; it restarts that delay.
+            if (blockingFlag && !getFlag(EntityFlag.BLOCKING)) {
+                setFlag(EntityFlag.TRANSITION_BLOCKING, true);
+                session.scheduleInEventLoop(() -> {
+                    setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+                    updateBedrockMetadata();
+                }, (long) session.getMillisecondsPerTick(), TimeUnit.MILLISECONDS);
+            }
             setFlag(EntityFlag.BLOCKING, blockingFlag);
-            session.scheduleInEventLoop(() -> {
-                setFlag(EntityFlag.TRANSITION_BLOCKING, false);
-            }, 50, TimeUnit.MILLISECONDS);
+            setFlag(EntityFlag.USING_ITEM, usingItemFlag);
+            // Tells clients which hand to animate the item use in (flag 131, misnamed in the protocol library)
+            setFlag(EntityFlag.TODO_NAME_HIDE_ARMOR, usingItemFlag && isUsingOffhand);
         } else {
             setFlag(EntityFlag.BLOCKING, blockingFlag);
+            setFlag(EntityFlag.USING_ITEM, usingItemFlag && !isUsingShield);
+            // OptionalPack usage
+            setFlag(EntityFlag.EMERGING, isUsingItem && isUsingOffhand);
         }
-
-        setFlag(EntityFlag.USING_ITEM, usingItemFlag);
 
         // Riptide spin attack
         setSpinAttack((xd & 0x04) == 0x04);
-
-        // OptionalPack usage
-        setFlag(EntityFlag.EMERGING, isUsingItem && isUsingOffhand);
     }
 
     protected void setSpinAttack(boolean value) {
