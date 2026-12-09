@@ -43,6 +43,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.Boolea
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 
 public class CatEntity extends TameableEntity implements VariantIntHolder {
 
@@ -126,8 +127,17 @@ public class CatEntity extends TameableEntity implements VariantIntHolder {
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (getFlag(EntityFlag.TAMED)) {
             if (isOwnedBy()) {
-                // Dyeing the collar, healing or toggling sitting
-                return InteractionResult.SUCCESS;
+                if (itemInHand.is(session, ItemTag.CAT_COLLAR_DYES)) {
+                    Integer dye = itemInHand.getComponent(DataComponentTypes.DYE);
+                    if (dye != null && dye != collarColor) {
+                        return InteractionResult.SUCCESS;
+                    }
+                } else if (canEat(itemInHand) && health < maxHealth) {
+                    return InteractionResult.SUCCESS;
+                }
+                InteractionResult result = super.mobInteract(hand, itemInHand);
+                // Toggles sitting
+                return result.consumesAction() ? result : InteractionResult.SUCCESS;
             }
         } else if (canEat(itemInHand)) {
             // Taming
