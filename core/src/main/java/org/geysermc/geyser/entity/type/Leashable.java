@@ -70,5 +70,6 @@ public interface Leashable {
             setLeashHolderBedrockId(holder.geyserId());
             self.updateBedrockMetadata();
         }
+        self.getSession().updateInteractiveTag(self);
     }
 }
