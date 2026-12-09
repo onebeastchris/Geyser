@@ -31,15 +31,18 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
+import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.BlockItem;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
+import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.DoorBlock;
 import org.geysermc.geyser.level.physics.Direction;
+import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransactionTranslator;
@@ -55,6 +58,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.Serv
  * Follows one right click of a 26.70+ client. The client tries the main hand, then the offhand, and sends one
  * transaction per step it tries, all before its next tick. Where its loop stops at a different step than a Java
  * client's would, this drops the steps Java would not take, or takes the offhand steps Java would take.
+ * With {@link GeyserConfig.GameplayConfig#handInteractions()} set to Bedrock, every step is forwarded as the client sends it.
  */
 public final class ItemUseHandLoop {
     private final GeyserSession session;
@@ -102,6 +106,7 @@ public final class ItemUseHandLoop {
      * amounts even when the player keeps still, so it isn't compared exactly.
      */
     private @Nullable Vector3i aimedBlock;
+    private @Nullable Block aimedBlockType;
     private Direction aimedBlockFace = Direction.DOWN;
     private float aimedCursorX, aimedCursorY, aimedCursorZ;
     private @Nullable Entity aimedEntity;
@@ -111,9 +116,21 @@ public final class ItemUseHandLoop {
     private Vector3f viewRotation = Vector3f.ZERO;
     private Vector3f aimedViewPosition = Vector3f.ZERO;
     private Vector3f aimedViewRotation = Vector3f.ZERO;
+    /**
+     * The view of the click's own tick arrives after the click, so the aimed view is taken from the next input.
+     */
+    private boolean aimedViewPending;
 
     public ItemUseHandLoop(GeyserSession session) {
         this.session = session;
+    }
+
+    /**
+     * Whether clicks follow the Java client's rules. Otherwise each step the client takes is forwarded as is.
+     */
+    public boolean followsJavaRules() {
+        return GameProtocol.is26_70orHigher(session.protocolVersion())
+            && session.getGeyser().config().gameplay().handInteractions() == GeyserConfig.GameplayConfig.HandInteractions.JAVA;
     }
 
     /**
@@ -123,6 +140,9 @@ public final class ItemUseHandLoop {
      */
     public boolean next(HandSlot hand) {
         startTick();
+        if (!followsJavaRules()) {
+            return true;
+        }
         if (hand == HandSlot.OFFHAND) {
             mainItemUsed = false;
             if (!ended && !mainItemStepTaken && javaStopsAtMainItemUse()) {
@@ -156,6 +176,9 @@ public final class ItemUseHandLoop {
      */
     public void offhandRepeatClicked(Vector3i position, Direction face) {
         startTick();
+        if (!followsJavaRules()) {
+            return;
+        }
         blockPosition = position;
         blockFace = face;
         BlockState state = session.getGeyser().getWorldManager().blockAt(session, position);
@@ -170,7 +193,7 @@ public final class ItemUseHandLoop {
      * item that fails to be placed; the client then goes on with the item's use.
      */
     public void offhandBlockClicked(BlockState state, Direction face) {
-        if (JavaClickRules.blockClick(session, HandSlot.OFFHAND, session.getPlayerInventory().getOffhand(), state, face) == JavaClickRules.Step.STOPS) {
+        if (followsJavaRules() && JavaClickRules.blockClick(session, HandSlot.OFFHAND, session.getPlayerInventory().getOffhand(), state, face) == JavaClickRules.Step.STOPS) {
             end();
         }
     }
@@ -208,13 +231,13 @@ public final class ItemUseHandLoop {
             this.cursorY = cursorY;
             this.cursorZ = cursorZ;
             this.aimedBlock = position;
+            this.aimedBlockType = followsJavaRules() ? session.getGeyser().getWorldManager().blockAt(session, position).block() : null;
             this.aimedBlockFace = face;
             this.aimedCursorX = cursorX;
             this.aimedCursorY = cursorY;
             this.aimedCursorZ = cursorZ;
             this.aimedEntity = null;
-            this.aimedViewPosition = viewPosition;
-            this.aimedViewRotation = viewRotation;
+            this.aimedViewPending = true;
         }
     }
 
@@ -226,8 +249,7 @@ public final class ItemUseHandLoop {
             this.aimedEntityPosition = entity.position();
             this.aimedEntityClickPosition = clickPosition;
             this.aimedBlock = null;
-            this.aimedViewPosition = viewPosition;
-            this.aimedViewRotation = viewRotation;
+            this.aimedViewPending = true;
         }
     }
 
@@ -238,7 +260,7 @@ public final class ItemUseHandLoop {
      * @param predictedSuccess whether the client predicted the click to succeed, after which it tries no more steps
      */
     public void mainBlockClicked(BlockState state, boolean predictedSuccess) {
-        if (blockPosition == null) {
+        if (blockPosition == null || !followsJavaRules()) {
             return;
         }
         GeyserItemStack mainHand = session.getPlayerInventory().getItemInHand();
@@ -318,6 +340,9 @@ public final class ItemUseHandLoop {
      * @param javaUse what a Java client's use of the item did, from the state before the use
      */
     public void mainItemUsed(GeyserItemStack item, boolean onCooldown, JavaClickRules.Step javaUse) {
+        if (!followsJavaRules()) {
+            return;
+        }
         mainItemUsed = true;
         mainItem = item;
         mainItemOnCooldown = onCooldown;
@@ -333,13 +358,20 @@ public final class ItemUseHandLoop {
      * main hand use does not succeed, so the offhand steps are taken here, before the movement of the next tick.
      */
     public void onAuthInput(PlayerAuthInputPacket packet) {
+        if (!followsJavaRules()) {
+            return;
+        }
         takeOffhandSteps(packet);
 
         viewPosition = packet.getPosition();
         viewRotation = packet.getRotation();
-        if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
+        if (aimedViewPending) {
+            aimedViewPending = false;
+            aimedViewPosition = viewPosition;
+            aimedViewRotation = viewRotation;
+        } else if (viewPosition.distanceSquared(aimedViewPosition) > MAX_AIMED_VIEW_MOVE * MAX_AIMED_VIEW_MOVE
                 || Math.abs(viewRotation.getX() - aimedViewRotation.getX()) > MAX_AIMED_VIEW_TURN
-                || Math.abs(MathUtils.wrapDegrees(viewRotation.getY() - aimedViewRotation.getY())) > MAX_AIMED_VIEW_TURN) {
+                || Math.abs(MathUtils.wrapDegrees(viewRotation.getZ() - aimedViewRotation.getZ())) > MAX_AIMED_VIEW_TURN) {
             aimedBlock = null;
             aimedEntity = null;
         }
@@ -352,7 +384,7 @@ public final class ItemUseHandLoop {
      * @return false if a Java client stops at that target, before the item use
      */
     public boolean clickAimedTarget() {
-        if (blockPosition != null || entity != null) {
+        if (blockPosition != null || entity != null || !followsJavaRules()) {
             return true;
         }
         if (aimedEntity != null) {
@@ -365,6 +397,10 @@ public final class ItemUseHandLoop {
                 }
             }
             return true;
+        }
+        if (aimedBlock != null && session.getGeyser().getWorldManager().blockAt(session, aimedBlock).block() != aimedBlockType) {
+            // A Java client would hit something else now, or nothing
+            aimedBlock = null;
         }
         if (aimedBlock != null) {
             blockPosition = aimedBlock;
