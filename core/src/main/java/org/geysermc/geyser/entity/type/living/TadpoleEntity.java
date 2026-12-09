@@ -26,6 +26,7 @@
 package org.geysermc.geyser.entity.type.living;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
@@ -37,6 +38,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class TadpoleEntity extends AbstractFishEntity {
     private boolean ageLocked;
+    private int ageLockCooldown;
 
     public TadpoleEntity(EntitySpawnContext context) {
         super(context);
@@ -59,12 +61,27 @@ public class TadpoleEntity extends AbstractFishEntity {
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (isFood(itemInHand) && !ageLocked) {
-            //TODO particles
+            if (!session.isPredictingInteraction()) {
+                playEntityEvent(EntityEventType.BABY_ANIMAL_FEED);
+            }
             return InteractionResult.SUCCESS;
-        } else if (itemInHand.is(Items.GOLDEN_DANDELION)) {
+        } else if (itemInHand.is(Items.GOLDEN_DANDELION) && ageLockCooldown == 0) {
+            if (!session.isPredictingInteraction()) {
+                // The Java client blocks the next golden dandelion for 40 ticks
+                ageLockCooldown = AgeableEntity.AGE_LOCK_COOLDOWN;
+                session.updateInteractiveTag(this);
+            }
             return InteractionResult.SUCCESS;
         }
         return super.mobInteract(hand, itemInHand);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (ageLockCooldown > 0 && --ageLockCooldown == 0) {
+            session.updateInteractiveTag(this);
+        }
     }
 
     private boolean isFood(GeyserItemStack itemStack) {

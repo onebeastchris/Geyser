@@ -35,7 +35,13 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.Boolea
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
 public class AgeableEntity extends CreatureEntity {
+    /**
+     * MojMap AgeableMob#ageLockParticleTimer after a golden dandelion is used
+     */
+    public static final int AGE_LOCK_COOLDOWN = 40;
+
     private boolean ageLocked;
+    private int ageLockCooldown;
 
     public AgeableEntity(EntitySpawnContext context) {
         super(context);
@@ -73,7 +79,7 @@ public class AgeableEntity extends CreatureEntity {
     }
 
     protected final boolean canUseGoldenDandelion(GeyserItemStack itemInHand) {
-        return itemInHand.is(Items.GOLDEN_DANDELION) && isBaby() && canBeAgeLocked();
+        return itemInHand.is(Items.GOLDEN_DANDELION) && isBaby() && ageLockCooldown == 0 && canBeAgeLocked();
     }
 
     /**
@@ -88,9 +94,22 @@ public class AgeableEntity extends CreatureEntity {
     @Override
     protected InteractionResult mobInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (canUseGoldenDandelion(itemInHand)) {
+            if (!session.isPredictingInteraction()) {
+                // The Java client blocks the next golden dandelion for 40 ticks
+                ageLockCooldown = AGE_LOCK_COOLDOWN;
+                session.updateInteractiveTag(this);
+            }
             return InteractionResult.SUCCESS;
         }
         return super.mobInteract(hand, itemInHand);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (ageLockCooldown > 0 && --ageLockCooldown == 0) {
+            session.updateInteractiveTag(this);
+        }
     }
 
     /**

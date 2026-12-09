@@ -134,7 +134,7 @@ public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
         } else if (passengers.size() < 2 && !isBaby()) {
             return InteractionResult.CONSUME;
         }
-        return canUseGoldenDandelion(itemInHand) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        return isBaby() && isHoldingGoldenDandelion() ? super.mobInteract(hand, itemInHand) : InteractionResult.PASS;
     }
 
     @Override

@@ -77,19 +77,20 @@ public class MobEntity extends LivingEntity implements Leashable {
         if (!isAlive()) {
             // dead lol
             return InteractiveTag.NONE;
-        } else if (leashHolderBedrockId == session.getPlayerEntity().geyserId()) {
-            return InteractiveTag.UNLEASH;
         } else {
+            // Same order as interact: name tag and spawn egg, then leash, then the mob's own interaction
             GeyserItemStack itemStack = session.getPlayerInventory().getItemInHand(hand);
             if (itemStack.is(Items.NAME_TAG)) {
                 InteractionResult result = checkInteractWithNameTag(itemStack);
                 if (result.consumesAction()) {
                     return InteractiveTag.NAME;
                 }
+            } else if (itemStack.asItem() instanceof SpawnEggItem) {
+                return InteractiveTag.NONE;
             }
 
-            InteractiveTag tag = testMobInteraction(hand, itemStack);
-            return tag != InteractiveTag.NONE ? tag : super.testInteraction(hand);
+            InteractiveTag tag = super.testInteraction(hand);
+            return tag != InteractiveTag.NONE ? tag : testMobInteraction(hand, itemStack);
         }
     }
 

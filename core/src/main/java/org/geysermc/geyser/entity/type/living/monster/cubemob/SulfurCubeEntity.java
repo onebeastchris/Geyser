@@ -28,9 +28,8 @@ package org.geysermc.geyser.entity.type.living.monster.cubemob;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
-import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
-import org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.properties.type.StringEnumProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
@@ -39,7 +38,6 @@ import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
-import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
@@ -70,14 +68,7 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
     @Override
     public void setBody(GeyserItemStack stack) {
         super.setBody(stack);
-        MobEquipmentPacket handPacket = new MobEquipmentPacket();
-        handPacket.setRuntimeEntityId(geyserId);
-        handPacket.setItem(ItemTranslator.translateToBedrock(session, stack));
-        handPacket.setHotbarSlot(0);
-        handPacket.setInventorySlot(0);
-        handPacket.setContainerId(ContainerId.INVENTORY);
-
-        session.sendUpstreamPacket(handPacket);
+        updateMainHand();
 
         LevelSoundEventPacket levelSoundEventPacket = new LevelSoundEventPacket();
 
@@ -109,6 +100,19 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
 
             this.updateProperty(SULFUR_CUBE_ARCHETYPE_PROPERTY, archetype);
         }
+    }
+
+    /**
+     * Bedrock sulfur cubes hold the swallowed item in their main hand, which their resource pack renders inside the cube,
+     * and leave the body slot empty.
+     */
+    @Override
+    protected ItemData translateEquipment(GeyserItemStack stack, EquipmentSlot slot) {
+        return switch (slot) {
+            case MAIN_HAND -> super.translateEquipment(getItemInSlot(EquipmentSlot.BODY), slot);
+            case BODY -> ItemData.AIR;
+            default -> super.translateEquipment(stack, slot);
+        };
     }
 
     @Override
@@ -207,5 +211,11 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
 
         BEDROCK_ARCHETYPES.add("none");
         BEDROCK_ARCHETYPES.addAll(ARCHETYPE_MAPPING.values());
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        // MojMap SulfurCube#canBeLeashed: only with a body item
+        return !getItemInSlot(EquipmentSlot.BODY).isEmpty();
     }
 }

@@ -108,8 +108,7 @@ public class PandaEntity extends AnimalEntity {
             // Huh!
             return InteractionResult.PASS;
         } else if (getFlag(EntityFlag.LAYING_DOWN)) {
-            // Stop the panda from laying down
-            // TODO laying up is client-side?
+            // Rolls the panda off its back
             return InteractionResult.SUCCESS;
         } else if (canEat(itemInHand)) {
             // Adults only eat or breed on the server
