@@ -175,4 +175,9 @@ public class VillagerEntity extends AbstractMerchantEntity {
     public static int getBedrockRegion(int javaRegion) {
         return javaRegion >= 0 && javaRegion < VILLAGER_REGIONS.length ? VILLAGER_REGIONS[javaRegion] : 0;
     }
+
+    @Override
+    protected boolean canPlayerShearEquipment() {
+        return false;
+    }
 }
