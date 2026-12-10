@@ -559,13 +559,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private boolean predictingInteraction;
 
     /**
-     * Whether the last right-click press of a 26.70+ client reached the offhand. The client repeats a held press with
-     * the hand that last placed a block, even when this press never tried the offhand.
-     */
-    @Setter
-    private boolean offhandPressed;
-
-    /**
      * Stores all Java recipes by ID, and matches them to all possible Bedrock recipe identifiers.
      */
     private final Int2ObjectMap<List<String>> javaToBedrockRecipeIds = new Int2ObjectOpenHashMap<>();
@@ -1677,16 +1670,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     /**
      * Same as useItem but always default to useTouchRotation false.
      */
-    public void useItem(Hand hand) {
-        useItem(hand, false);
+    public boolean useItem(Hand hand) {
+        return useItem(hand, false);
     }
 
     /**
      * Convenience method to reduce amount of duplicate code. Sends ServerboundUseItemPacket.
+     *
+     * @return whether the packet was sent
      */
-    public void useItem(Hand hand, boolean useTouchRotation) {
+    public boolean useItem(Hand hand, boolean useTouchRotation) {
         if (playerEntity.getFlag(EntityFlag.USING_ITEM)) {
-            return;
+            return false;
         }
 
         // When the player is using something else, they stop using the shield.
@@ -1696,7 +1691,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
                 disableBlocking();
             }
         } else if (playerEntity.getFlag(EntityFlag.BLOCKING)) {
-            return;
+            return false;
         }
 
         float yaw = playerEntity.getJavaYaw(), pitch = playerEntity.getPitch();
@@ -1706,6 +1701,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         sendDownstreamGamePacket(new ServerboundUseItemPacket(hand, worldCache.nextPredictionSequence(), yaw, pitch));
+        return true;
     }
 
     public void releaseItem() {

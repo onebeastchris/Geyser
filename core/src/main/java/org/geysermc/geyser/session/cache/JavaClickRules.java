@@ -397,9 +397,6 @@ public final class JavaClickRules {
         return Step.GOES_ON;
     }
 
-    /**
-     * A tool in the main hand leaves the block alone when the offhand holds a shield to raise, unless sneaking.
-     */
     private static @Nullable DataComponents componentPatch(GeyserItemStack item) {
         DataComponents components = item.getComponents();
         return components == null || components.getDataComponents().isEmpty() ? null : components;
@@ -424,6 +421,9 @@ public final class JavaClickRules {
             || item.is(Items.BRUSH) || item.is(session, ItemTag.BUNDLES);
     }
 
+    /**
+     * A tool in the main hand leaves the block alone when the offhand holds a shield to raise, unless sneaking.
+     */
     public static boolean toolYieldsToShield(GeyserSession session, HandSlot hand, GeyserItemStack item) {
         return hand == HandSlot.MAINHAND && item.has(DataComponentTypes.BLOCK_TRANSFORMER) && !session.isSneaking()
             && session.getPlayerInventory().getOffhand().has(DataComponentTypes.BLOCKS_ATTACKS);

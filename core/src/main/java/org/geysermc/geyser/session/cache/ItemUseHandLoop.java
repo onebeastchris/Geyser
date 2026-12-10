@@ -30,6 +30,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.entity.type.Entity;
@@ -49,6 +50,7 @@ import org.geysermc.geyser.translator.protocol.bedrock.BedrockInventoryTransacti
 import org.geysermc.geyser.util.BlockUtils;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.MathUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.Equippable;
@@ -59,11 +61,17 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.Serv
  * transaction per step it tries, all before its next tick. Where its loop stops at a different step than a Java
  * client's would, this drops the steps Java would not take, or takes the offhand steps Java would take.
  * With {@link GeyserConfig.GameplayConfig#handInteractions()} set to Bedrock, every step is forwarded as the client sends it.
+ * Older clients send only main hand steps, and every hook lets them through unchanged.
  */
 public final class ItemUseHandLoop {
     private final GeyserSession session;
 
     private long clientTick = -1;
+    /**
+     * Whether the last press reached the offhand. The client repeats a held press with the hand that last placed a
+     * block, even when this press never tried the offhand.
+     */
+    private boolean offhandPressed;
     /**
      * A Java client would have stopped this click already.
      */
@@ -125,12 +133,88 @@ public final class ItemUseHandLoop {
         this.session = session;
     }
 
+    private boolean tracksClicks() {
+        return GameProtocol.is26_70orHigher(session.protocolVersion());
+    }
+
     /**
      * Whether clicks follow the Java client's rules. Otherwise each step the client takes is forwarded as is.
      */
     public boolean followsJavaRules() {
-        return GameProtocol.is26_70orHigher(session.protocolVersion())
+        return tracksClicks()
             && session.getGeyser().config().gameplay().handInteractions() == GeyserConfig.GameplayConfig.HandInteractions.JAVA;
+    }
+
+    /**
+     * Called for a click on a block, before it is sent.
+     *
+     * @return false if a Java client would not have taken this step
+     */
+    public boolean blockClickStep(HandSlot hand, ItemUseTransaction.@Nullable TriggerType trigger, Vector3i position, Direction face) {
+        if (!tracksClicks()) {
+            return true;
+        }
+        if (trigger == ItemUseTransaction.TriggerType.SIMULATION_TICK && hand == HandSlot.OFFHAND) {
+            if (!offhandPressed && followsJavaRules()) {
+                // A Java client repeats the whole press, which stops at the main hand again
+                return false;
+            }
+            offhandRepeatClicked(position, face);
+        }
+        if (!next(hand)) {
+            return false;
+        }
+        if (trigger == ItemUseTransaction.TriggerType.PLAYER_INPUT) {
+            offhandPressed = hand == HandSlot.OFFHAND;
+        }
+        return true;
+    }
+
+    /**
+     * Called for a use of the held item without a block, before it is sent.
+     *
+     * @return false if this use is not to be sent
+     */
+    public boolean itemUseStep(HandSlot hand) {
+        if (hand == HandSlot.MAINHAND) {
+            // A new press, which may start on air. The client sends no trigger type for air clicks.
+            offhandPressed = false;
+        }
+        if (!tracksClicks()) {
+            return true;
+        }
+        boolean next = next(hand);
+        itemStepTaken(hand);
+        return next && !wasItemUsedByBlockClick(hand);
+    }
+
+    /**
+     * Called for a click on an entity, before it is sent.
+     *
+     * @return false if a Java client would not have taken this step
+     */
+    public boolean entityClickStep(HandSlot hand) {
+        if (hand == HandSlot.MAINHAND) {
+            offhandPressed = false;
+        }
+        return next(hand);
+    }
+
+    /**
+     * Called after a block click, and the item use it may have sent along, were sent.
+     *
+     * @param predictedSuccess whether the client predicted the click to succeed, after which it tries no more steps
+     * @param leashTransfer whether the click was a leash transfer, whose steps the translator already sent
+     */
+    public void afterBlockClick(HandSlot hand, BlockState state, Direction face, boolean predictedSuccess, boolean leashTransfer) {
+        if (!tracksClicks() || session.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        if (hand == HandSlot.OFFHAND) {
+            offhandBlockClicked(state, face);
+        } else if (!leashTransfer) {
+            mainBlockClicked(state, predictedSuccess);
+        }
     }
 
     /**
@@ -138,7 +222,10 @@ public final class ItemUseHandLoop {
      *
      * @return false if a Java client would not have taken this step
      */
-    public boolean next(HandSlot hand) {
+    boolean next(HandSlot hand) {
+        if (!tracksClicks()) {
+            return true;
+        }
         startTick();
         if (!followsJavaRules()) {
             return true;
@@ -174,7 +261,7 @@ public final class ItemUseHandLoop {
      * Called before {@link #next(HandSlot)} for a held repeat that the client only takes with the offhand. A Java client
      * repeats the whole click, so the main hand's steps on this block decide whether the offhand is reached.
      */
-    public void offhandRepeatClicked(Vector3i position, Direction face) {
+    void offhandRepeatClicked(Vector3i position, Direction face) {
         startTick();
         if (!followsJavaRules()) {
             return;
@@ -192,7 +279,7 @@ public final class ItemUseHandLoop {
      * Called after the offhand's block click was sent. Ends the click where a Java client stops at it, such as a block
      * item that fails to be placed; the client then goes on with the item's use.
      */
-    public void offhandBlockClicked(BlockState state, Direction face) {
+    void offhandBlockClicked(BlockState state, Direction face) {
         if (followsJavaRules() && JavaClickRules.blockClick(session, HandSlot.OFFHAND, session.getPlayerInventory().getOffhand(), state, face) == JavaClickRules.Step.STOPS) {
             end();
         }
@@ -201,7 +288,7 @@ public final class ItemUseHandLoop {
     /**
      * The client sent the item use of this hand.
      */
-    public void itemStepTaken(HandSlot hand) {
+    void itemStepTaken(HandSlot hand) {
         if (hand == HandSlot.MAINHAND) {
             mainItemStepTaken = true;
         }
@@ -259,7 +346,7 @@ public final class ItemUseHandLoop {
      *
      * @param predictedSuccess whether the client predicted the click to succeed, after which it tries no more steps
      */
-    public void mainBlockClicked(BlockState state, boolean predictedSuccess) {
+    void mainBlockClicked(BlockState state, boolean predictedSuccess) {
         if (blockPosition == null || !followsJavaRules()) {
             return;
         }
@@ -330,7 +417,7 @@ public final class ItemUseHandLoop {
         }
     }
 
-    public boolean wasItemUsedByBlockClick(HandSlot hand) {
+    boolean wasItemUsedByBlockClick(HandSlot hand) {
         return hand == HandSlot.MAINHAND ? mainItemUsedByBlockClick : offhandItemUsedByBlockClick;
     }
 

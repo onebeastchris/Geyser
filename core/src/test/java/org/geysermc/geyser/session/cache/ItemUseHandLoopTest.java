@@ -83,9 +83,25 @@ class ItemUseHandLoopTest {
     }
 
     @Test
+    void olderClientsAreNotChangedInJavaMode() {
+        GeyserSession session = handLoopSession();
+        when(session.protocolVersion()).thenReturn(Bedrock_v2259.CODEC.getProtocolVersion() - 1);
+        ItemUseHandLoop loop = new ItemUseHandLoop(session);
+
+        loop.end();
+        assertTrue(loop.next(HandSlot.MAINHAND));
+        assertTrue(loop.blockClickStep(HandSlot.MAINHAND, null, Vector3i.ZERO, Direction.UP));
+        assertTrue(loop.itemUseStep(HandSlot.MAINHAND));
+        assertTrue(loop.entityClickStep(HandSlot.MAINHAND));
+        loop.afterBlockClick(HandSlot.MAINHAND, Blocks.STONE.defaultBlockState(), Direction.UP, true, false);
+        assertTrue(loop.clickAimedTarget());
+        verify(session, never()).useItem(any());
+        verify(session, never()).sendDownstreamGamePacket(any());
+    }
+
+    @Test
     void itemUseByBlockClickIsPerHandAndClick() {
-        GeyserSession session = mock(GeyserSession.class);
-        when(session.getClientTicks()).thenReturn(10L);
+        GeyserSession session = handLoopSession(HandInteractions.BEDROCK);
         ItemUseHandLoop loop = new ItemUseHandLoop(session);
 
         loop.next(HandSlot.MAINHAND);
