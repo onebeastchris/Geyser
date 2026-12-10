@@ -359,6 +359,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             // This is not an issue on 1.21.8, as there the Java server matches the client prediction
                             // However, plugins might change that, so, let's always stop Bedrock shenanigans
                             if (blockState.block() instanceof FlowerPotBlock flowerPotBlock && flowerPotBlock.flower() != Blocks.AIR) {
+                                // Java puts the flower into the selected slot or the offhand before the rest
+                                session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(session.getPlayerInventory().getHeldItemSlot()));
+                                session.getPlayerInventoryHolder().updateSlot(45); // offhand
                                 Item mightStackHere = flowerPotBlock.flower().asItem();
                                 for (int i = 0; i < 36; i++) {
                                     int slot = i;
@@ -456,6 +459,11 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         }
 
                         session.useItem(Hand.MAIN_HAND);
+                        if (session.getPlayerInventory().getItemInHand().is(Items.GOAT_HORN)) {
+                            // Java holds a goat horn's use until the button is released; Bedrock uses it instantly and
+                            // sends no release, which would block every other use for the instrument's duration
+                            session.releaseItem();
+                        }
 
                         session.getBundleCache().awaitRelease();
 
@@ -501,8 +509,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 }
                 break;
             case ITEM_USE_ON_ENTITY:
-                // The player can only stab in this case, not attack!
-                if (session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
+                // The player can only stab in this case, not attack! Interactions still go through
+                if (packet.getActionType() == 1 && session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
                     return;
                 }
 
