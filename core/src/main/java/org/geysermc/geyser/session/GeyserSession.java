@@ -646,6 +646,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private long lastInteractionTime;
 
     /**
+     * The client tick of the last block click, to limit how fast a held click repeats.
+     */
+    @Setter
+    private long lastBlockClickTick;
+
+    /**
      * Stores whether the player intended to place a bucket.
      */
     @Setter

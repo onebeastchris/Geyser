@@ -27,10 +27,13 @@ package org.geysermc.geyser.translator.protocol.bedrock;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.protocol.bedrock.data.InputMode;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
@@ -39,6 +42,7 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryActionData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventorySource;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetItemSlotData;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
@@ -194,18 +198,25 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 switch (packet.getActionType()) {
                     case 0 -> {
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
-                        Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace));
+                        Direction face = Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace);
+                        Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, face);
 
+                        // Bedrock repeats a held click every 3 to 4 ticks, but every frame once its own prediction fails,
+                        // which lets it place far faster than Java's one use per 4 ticks
+                        if (packet.getTriggerType() == ItemUseTransaction.TriggerType.SIMULATION_TICK
+                            && session.getClientTicks() - session.getLastBlockClickTick() < 3) {
+                            BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
+                            return;
+                        }
+                        session.setLastBlockClickTick(session.getClientTicks());
+
+                        // Bedrock can click faces the player cannot see, which allows bridging that Java can't do
                         if (session.getGeyser().config().gameplay().disableBedrockScaffolding()) {
-                            float yaw = session.getPlayerEntity().getYaw();
-                            boolean isGodBridging = switch (packet.getBlockFace()) {
-                                case 2 -> yaw <= -135f || yaw > 135f;
-                                case 3 -> yaw <= 45f && yaw > -45f;
-                                case 4 -> yaw > 45f && yaw <= 135f;
-                                case 5 -> yaw <= -45f && yaw > -135f;
-                                default -> false;
-                            };
-                            if (isGodBridging) {
+                            Vector3f eyePosition = session.getPlayerEntity().position().up(session.getEyeHeight());
+                            // Touch input sends the rotation of a tap only after the placement, so only the look of other input is known here
+                            Vector2f rotation = session.getInputCache().getInputMode() == InputMode.TOUCH ? null
+                                : Vector2f.from(session.getPlayerEntity().getPitch(), session.getPlayerEntity().getYaw());
+                            if (!canClickFace(eyePosition, rotation, packetBlockPosition, face, 0.1f)) {
                                 BlockUtils.restoreCorrectBlock(session, blockPos, packet.getHotbarSlot());
                                 return;
                             }
@@ -664,6 +675,48 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
         session.useItem(Hand.MAIN_HAND, useTouchRotation);
         return true;
+    }
+
+    /**
+     * Whether a Java player could click this face: the eye has to be in front of the face, and the look ray has to
+     * hit the block. Bedrock touch controls and its hold-to-place assist can click faces that neither is true for.
+     * The block is treated as a full cube, so a ray needs to pass within {@code tolerance} of it.
+     *
+     * @param rotation the look rotation as (pitch, yaw), or null to skip the ray check
+     */
+    static boolean canClickFace(Vector3f eyePosition, @Nullable Vector2f rotation, Vector3i blockPosition, Direction face, float tolerance) {
+        Vector3f eye = eyePosition.sub(blockPosition.toFloat());
+        boolean inFront = switch (face) {
+            case DOWN -> eye.getY() < 0;
+            case UP -> eye.getY() > 1;
+            case NORTH -> eye.getZ() < 0;
+            case SOUTH -> eye.getZ() > 1;
+            case WEST -> eye.getX() < 0;
+            case EAST -> eye.getX() > 1;
+        };
+        if (!inFront || rotation == null) {
+            return inFront;
+        }
+
+        double pitch = Math.toRadians(rotation.getX());
+        double yaw = Math.toRadians(rotation.getY());
+        double[] origin = {eye.getX(), eye.getY(), eye.getZ()};
+        double[] direction = {-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)};
+        // Slab test against the block's cube
+        double near = 0, far = Double.MAX_VALUE;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(direction[axis]) < 1e-9) {
+                if (origin[axis] < -tolerance || origin[axis] > 1 + tolerance) {
+                    return false;
+                }
+                continue;
+            }
+            double t1 = (-tolerance - origin[axis]) / direction[axis];
+            double t2 = (1 + tolerance - origin[axis]) / direction[axis];
+            near = Math.max(near, Math.min(t1, t2));
+            far = Math.min(far, Math.max(t1, t2));
+        }
+        return near <= far;
     }
 
     /*
