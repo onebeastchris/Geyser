@@ -34,6 +34,7 @@ import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
 import org.geysermc.geyser.gametest.tests.ComponentHashTestInstance;
 import org.geysermc.geyser.gametest.tests.EnderDragonPartsTestInstance;
+import org.geysermc.geyser.gametest.tests.EntityInteractionTestInstance;
 import org.geysermc.geyser.gametest.tests.EntityMetadataTest;
 import org.geysermc.geyser.gametest.tests.GeyserHolderSetTestInstance;
 import org.geysermc.geyser.gametest.tests.JavaClickRulesTestInstance;
@@ -54,6 +55,7 @@ public interface GeyserGameTestTypes {
     Identifier PACKET_TRANSLATOR_EXISTENCE = createKey("java_packet_translator_existence");
     Identifier HOLDER_SET = createKey("holder_set");
     SingletonTestType JAVA_CLICK_RULES = createSingleton("java_click_rules", JavaClickRulesTestInstance::new);
+    SingletonTestType ENTITY_INTERACTION = createSingleton("entity_interaction", EntityInteractionTestInstance::new);
 
     private static Identifier createKey(String name) {
         return Identifier.fromNamespaceAndPath("geyser", name);
@@ -82,6 +84,7 @@ public interface GeyserGameTestTypes {
         register(PACKET_TRANSLATOR_EXISTENCE, JavaPacketTranslatorExistenceTest.MAP_CODEC);
         register(HOLDER_SET, GeyserHolderSetTestInstance.MAP_CODEC);
         register(JAVA_CLICK_RULES, JavaClickRulesTestInstance.MAP_CODEC);
+        register(ENTITY_INTERACTION, EntityInteractionTestInstance.MAP_CODEC);
     }
 
     record SingletonTestType(Identifier type, Constructor constructor) {

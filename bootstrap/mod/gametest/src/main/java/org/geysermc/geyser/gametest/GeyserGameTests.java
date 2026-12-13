@@ -162,6 +162,7 @@ public final  class GeyserGameTests {
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.MINECRAFT_VERSION);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.PLAYER_INVENTORY_SLOTS);
         registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.JAVA_CLICK_RULES);
+        registerSingletonTest(testEnvironments, entries, GeyserGameTestTypes.ENTITY_INTERACTION);
         registerResolvableComponentLoadingTests(testEnvironments, platform, entries);
 
         registerPacketTranslatorTests(testEnvironments, entries, ConfigurationProtocols.CLIENTBOUND_TEMPLATE);
