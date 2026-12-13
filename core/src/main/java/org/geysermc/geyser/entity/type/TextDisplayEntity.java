@@ -52,6 +52,7 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.Color;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 // Note: 1.19.4 requires that the billboard is set to something in order to show, on Java Edition
 @Getter
@@ -76,6 +77,13 @@ public class TextDisplayEntity extends DisplayBaseEntity {
      * 10% of its height below the top and scales from there.
      */
     private static final float BEDROCK_ANCHOR_OFFSET = JAVA_LINE_HEIGHT * 0.1f;
+
+    /**
+     * How far up Bedrock moves primitive text for every line after the first, in blocks.
+     */
+    private static final float BEDROCK_EXTRA_LINE_OFFSET = 0.125f;
+
+    private static final Pattern EMPTY_LINE = Pattern.compile("^$", Pattern.MULTILINE);
 
     private static final Color DEFAULT_BACKGROUND = new Color(0, 0, 0, 64);
 
@@ -218,7 +226,9 @@ public class TextDisplayEntity extends DisplayBaseEntity {
     }
 
     private void processText() {
-        this.text = MessageTranslator.wrapLines(this.unprocessedText, this.lineWidth);
+        String wrapped = MessageTranslator.wrapLines(this.unprocessedText, this.lineWidth);
+        // Bedrock drops empty lines, so give them a space to keep Java's layout
+        this.text = wrapped.indexOf('\n') < 0 ? wrapped : EMPTY_LINE.matcher(wrapped).replaceAll(" ");
         setDisplayDataDirty();
     }
 
@@ -435,11 +445,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         Vector4f anchor = matrix.transform(0, JAVA_LINE_HEIGHT * lines - BEDROCK_ANCHOR_OFFSET, 0, 1);
         Vector3f translation = Vector3f.from(anchor.getX(), anchor.getY(), anchor.getZ());
 
-        // Bedrock moves the text up by half of an unscaled line for every extra line, so undo that along the text's up axis
-        if (lines > 1 && sy != 0) {
-            Vector4f up = matrix.transform(0, 1, 0, 0).normalize().mul(BEDROCK_LINE_HEIGHT * (lines - 1) / 2);
-            translation = translation.sub(up.getX(), up.getY(), up.getZ());
-        }
+        // Bedrock moves the text straight up for every extra line, ignoring scale and rotation
+        translation = translation.sub(0, BEDROCK_EXTRA_LINE_OFFSET * (lines - 1), 0);
 
         text.setPosition(translation.add(getBaseTranslation()));
     }
