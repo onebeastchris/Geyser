@@ -68,6 +68,7 @@ import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.JavaClickRules;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.EntityUtils;
@@ -901,6 +902,10 @@ public class Entity implements GeyserEntity {
                 if (result.consumesAction()) {
                     return hand;
                 }
+                if (hand == Hand.MAIN_HAND && JavaClickRules.itemUse(session, session.getPlayerInventory().getItemInHand()) == JavaClickRules.Step.STOPS) {
+                    // A Java client uses the main hand's item before it tries the offhand (Minecraft#startUseItem)
+                    return null;
+                }
             }
             return null;
         } finally {
@@ -914,8 +919,13 @@ public class Entity implements GeyserEntity {
      */
     protected InteractiveTag testInteraction(Hand hand) {
         GeyserItemStack itemInHand = session.getPlayerInventory().getItemInHand(hand);
-        if (itemInHand.is(Items.SHEARS) && hasLeashesToDrop()) {
-            return InteractiveTag.CUT;
+        if (itemInHand.is(Items.SHEARS)) {
+            if (hasLeashesToDrop()) {
+                return InteractiveTag.CUT;
+            }
+            if (this instanceof MobEntity mob && !session.isSneaking() && mob.canShearEquipment()) {
+                return InteractiveTag.SHEAR;
+            }
         }
 
         if (isAlive() && this instanceof Leashable leashable) {

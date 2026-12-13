@@ -199,6 +199,15 @@ class ItemUseHandLoopTest {
         GeyserItemStack stick = JavaClickRulesTest.stack(Items.STICK);
         when(session.getPlayerInventory().getItemInHand()).thenReturn(stick);
         assertTrue(loop.next(HandSlot.OFFHAND));
+        // Items used over time aren't started
+        verify(session, never()).useItem(any());
+
+        // An instant use the client skipped is sent, like a Java client's
+        when(session.getClientTicks()).thenReturn(12L);
+        GeyserItemStack snowball = JavaClickRulesTest.stack(Items.SNOWBALL);
+        when(session.getPlayerInventory().getItemInHand()).thenReturn(snowball);
+        assertFalse(loop.next(HandSlot.OFFHAND));
+        verify(session).useItem(Hand.MAIN_HAND);
     }
 
     @Test
@@ -280,6 +289,8 @@ class ItemUseHandLoopTest {
         loop.end();
         assertTrue(loop.next(HandSlot.MAINHAND));
         assertTrue(loop.next(HandSlot.OFFHAND));
+        // Except an entity the main hand already interacted with
+        assertFalse(loop.entityClickStep(HandSlot.OFFHAND));
 
         // The client skipped the main hand's shield; a Java client would have raised it and stopped
         when(session.getClientTicks()).thenReturn(11L);
