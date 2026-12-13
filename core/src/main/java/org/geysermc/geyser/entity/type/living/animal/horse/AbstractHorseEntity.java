@@ -228,7 +228,7 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
     /**
      * MojMap AbstractHorse#mobInteract
      */
-    private InteractionResult abstractHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+    protected final InteractionResult abstractHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (!passengers.isEmpty() || isBaby()) {
             return super.mobInteract(hand, itemInHand);
         }
@@ -236,7 +236,7 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
         return InteractionResult.SUCCESS;
     }
 
-    private InteractiveTag testAbstractHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
+    protected final InteractiveTag testAbstractHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
         if (!passengers.isEmpty() || isBaby()) {
             return super.testMobInteraction(hand, itemInHand);
         }
@@ -257,22 +257,6 @@ public class AbstractHorseEntity extends AnimalEntity implements ClientVehicle {
 
     protected boolean testForChest(@NonNull GeyserItemStack itemInHand) {
         return false;
-    }
-
-    /* Skeleton horses only interact when tamed, and don't check the held item first (MojMap SkeletonHorse#mobInteract) */
-
-    protected final InteractiveTag testUndeadHorseInteraction(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (!getFlag(EntityFlag.TAMED)) {
-            return InteractiveTag.NONE;
-        }
-        return testAbstractHorseInteraction(hand, itemInHand);
-    }
-
-    protected final InteractionResult undeadHorseInteract(@NonNull Hand hand, @NonNull GeyserItemStack itemInHand) {
-        if (!getFlag(EntityFlag.TAMED)) {
-            return InteractionResult.PASS;
-        }
-        return abstractHorseInteract(hand, itemInHand);
     }
 
     @Override

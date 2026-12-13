@@ -49,6 +49,7 @@ public class SquidEntity extends AgeableWaterEntity implements Tickable {
 
     @Override
     public void tick() {
+        super.tick();
         float oldPitch = pitch;
         if (inWater.join()) {
             float oldYaw = yaw;

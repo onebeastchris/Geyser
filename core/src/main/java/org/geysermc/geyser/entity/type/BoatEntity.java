@@ -241,7 +241,10 @@ public class BoatEntity extends Entity implements Tickable, Leashable, ClientVeh
     @Override
     public void tick() {
         boolean wasOutOfControl = isOutOfControl();
-        outOfControlTicks = isTopUnderWater() ? outOfControlTicks + 1 : 0;
+        // shortcut: a boat that sank far away only starts its 60 ticks once the player is within 16 blocks; count for
+        // all boats if that ever shows up as a wrong "Ride" button
+        boolean nearby = position.distanceSquared(session.getPlayerEntity().position()) < 16 * 16;
+        outOfControlTicks = nearby && isTopUnderWater() ? outOfControlTicks + 1 : 0;
         if (wasOutOfControl != isOutOfControl()) {
             session.updateInteractiveTag(this);
         }

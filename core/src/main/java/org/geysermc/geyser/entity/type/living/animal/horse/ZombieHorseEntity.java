@@ -32,6 +32,7 @@ import org.geysermc.geyser.entity.type.living.MobEntity;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.session.cache.tags.ItemTag;
 import org.geysermc.geyser.session.cache.tags.Tag;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.EquipmentSlot;
 
 public class ZombieHorseEntity extends AbstractHorseEntity {
     public ZombieHorseEntity(EntitySpawnContext context) {
@@ -46,6 +47,12 @@ public class ZombieHorseEntity extends AbstractHorseEntity {
     @Override
     protected boolean canBeAgeLocked() {
         return false;
+    }
+
+    @Override
+    protected boolean canUseSlot(EquipmentSlot slot) {
+        // MojMap ZombieHorse#canUseSlot: also untamed and baby zombie horses
+        return true;
     }
 
     @Override
