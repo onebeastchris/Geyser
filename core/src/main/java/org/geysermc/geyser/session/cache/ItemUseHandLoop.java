@@ -29,6 +29,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.HandSlot;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
@@ -67,11 +68,6 @@ public final class ItemUseHandLoop {
     private final GeyserSession session;
 
     private long clientTick = -1;
-    /**
-     * Whether the last press reached the offhand. The client repeats a held press with the hand that last placed a
-     * block, even when this press never tried the offhand.
-     */
-    private boolean offhandPressed;
     /**
      * A Java client would have stopped this click already.
      */
@@ -155,19 +151,10 @@ public final class ItemUseHandLoop {
             return true;
         }
         if (trigger == ItemUseTransaction.TriggerType.SIMULATION_TICK && hand == HandSlot.OFFHAND) {
-            if (!offhandPressed && followsJavaRules()) {
-                // A Java client repeats the whole press, which stops at the main hand again
-                return false;
-            }
+            // The client repeats a held press with the hand that last placed a block
             offhandRepeatClicked(position, face);
         }
-        if (!next(hand)) {
-            return false;
-        }
-        if (trigger == ItemUseTransaction.TriggerType.PLAYER_INPUT) {
-            offhandPressed = hand == HandSlot.OFFHAND;
-        }
-        return true;
+        return next(hand);
     }
 
     /**
@@ -176,10 +163,6 @@ public final class ItemUseHandLoop {
      * @return false if this use is not to be sent
      */
     public boolean itemUseStep(HandSlot hand) {
-        if (hand == HandSlot.MAINHAND) {
-            // A new press, which may start on air. The client sends no trigger type for air clicks.
-            offhandPressed = false;
-        }
         if (!tracksClicks()) {
             return true;
         }
@@ -194,10 +177,9 @@ public final class ItemUseHandLoop {
      * @return false if a Java client would not have taken this step
      */
     public boolean entityClickStep(HandSlot hand) {
-        if (hand == HandSlot.MAINHAND) {
-            offhandPressed = false;
-        }
-        return next(hand);
+        // Also when every step is forwarded: a click whose main hand interaction succeeded server-side but not
+        // client-side (an outdated interaction hand) would otherwise act on the entity twice
+        return next(hand) && (!tracksClicks() || !ended);
     }
 
     /**
@@ -235,8 +217,9 @@ public final class ItemUseHandLoop {
             if (!ended && !mainItemStepTaken && javaStopsAtMainItemUse()) {
                 // The client skips the main hand's item use after a failed click on a block it considers interactive,
                 // after an entity click with an item it doesn't consider usable, and for a shield with touch controls.
-                // A Java client uses the item, and stops if that succeeds. The use itself isn't sent, since the client
-                // shows none.
+                // A Java client uses the item, and stops since that succeeds.
+                GeyserItemStack mainHand = session.getPlayerInventory().getItemInHand();
+                useSkippedItem(Hand.MAIN_HAND, mainHand, JavaClickRules.Step.STOPS);
                 end();
             }
         }
@@ -472,6 +455,10 @@ public final class ItemUseHandLoop {
      */
     public boolean clickAimedTarget() {
         if (blockPosition != null || entity != null || !followsJavaRules()) {
+            return true;
+        }
+        if (session.getPlayerEntity().getFlag(EntityFlag.USING_ITEM) || session.getPlayerEntity().getFlag(EntityFlag.BLOCKING)) {
+            // A Java client doesn't retry clicks while using an item (Minecraft#handleKeybinds)
             return true;
         }
         if (aimedEntity != null) {

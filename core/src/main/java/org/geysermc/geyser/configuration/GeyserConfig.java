@@ -436,7 +436,7 @@ public interface GeyserConfig {
 
         @Comment("""
             Bedrock clients 26.70 and newer with an offhand try the main hand, then the offhand, on each click, using Bedrock's rules.
-            "bedrock": every step is sent as the client sends it. Client and server agree, but some offhand actions differ from Java Edition.
+            "bedrock": every step is sent as the client sends it. Some offhand actions differ from Java Edition, and the client may briefly show a result the server undoes.
             "java": the Java client's rules are followed. Steps the Java client wouldn't take are dropped, and steps it would take are sent,
             except for items used over time, which are never started this way.
             Older Bedrock clients are not affected. This setting can be set to "bedrock" or "java".""")

@@ -314,8 +314,9 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         session.getPlayerEntity().setPendingBedInteraction(null);
 
                         // Buttons on Java Edition cannot be interacted with when they are powered
-                        if (blockState.block() instanceof ButtonBlock && blockState.getValue(Properties.POWERED)) {
-                            // A Java client's click is consumed by the powered button
+                        if (blockState.block() instanceof ButtonBlock && blockState.getValue(Properties.POWERED)
+                            && !JavaClickRules.blockStepSkipped(session)) {
+                            // A Java client's click is consumed by the powered button, unless sneaking skips the button
                             handLoop.end();
                             return;
                         } else if (blockState.block() instanceof DoorBlock) {
@@ -353,6 +354,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         // Storing the block position allows inconsistencies in block place checking from post-1.19 - pre-1.20.5 to be resolved.
                         int sequence = session.getWorldCache().nextPredictionSequence();
                         session.getWorldCache().markPositionInSequence(blockPos);
+                        if (JavaClickRules.blockStepSkipped(session) && BlockRegistries.INTERACTIVE.get().get(blockState.javaId())) {
+                            // The client may use the block itself, such as a door, where Java uses the held item
+                            session.getWorldCache().markPositionInSequence(packet.getBlockPosition());
+                        }
                         ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
                             packet.getBlockPosition(),
                             face.mcpl(),
@@ -552,13 +557,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
                         // Checked before the use, since the server may put the item on cooldown because of it
                         boolean onCooldown = session.getWorldCache().hasCooldown(usedItem);
-                        JavaClickRules.Step javaUse = handLoop.followsJavaRules() && !offhand ? JavaClickRules.itemUse(session, usedItem) : JavaClickRules.Step.UNKNOWN;
+                        JavaClickRules.Step javaUse = JavaClickRules.itemUse(session, usedItem);
                         boolean used = session.useItem(hand);
-                        if (used && !onCooldown && !JavaClickRules.usesOverTime(session, usedItem)) {
-                            // Like Java, only instant uses start the cooldown here; the rest start it when finished
+                        if (used && !onCooldown && javaUse != JavaClickRules.Step.GOES_ON && !JavaClickRules.usesOverTime(session, usedItem)) {
+                            // Like Java, only successful instant uses start the cooldown here; the rest start it when finished
                             session.getWorldCache().applyUseCooldown(usedItem);
                         }
-                        if (!offhand) {
+                        if (used && !offhand) {
                             handLoop.mainItemUsed(usedItem.copy(), onCooldown, javaUse);
                         }
                         if (used && usedItem.is(Items.GOAT_HORN)) {
