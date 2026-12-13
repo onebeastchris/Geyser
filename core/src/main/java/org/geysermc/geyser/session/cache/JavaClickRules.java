@@ -166,8 +166,13 @@ public final class JavaClickRules {
             return item.asItem() instanceof BlockItem ? Step.GOES_ON : Step.STOPS;
         }
         if (block.is(session, BlockTag.COPPER_GOLEM_STATUES)) {
-            // Anything but an axe changes the statue's pose
-            return item.is(session, ItemTag.AXES) ? Step.GOES_ON : Step.STOPS;
+            boolean waxed = block.javaIdentifier().value().startsWith("waxed_");
+            if (item.is(session, ItemTag.AXES)) {
+                // An axe turns an unaffected, unwaxed statue back into a golem; otherwise it scrapes or unwaxes
+                return block == Blocks.COPPER_GOLEM_STATUE ? Step.STOPS : Step.GOES_ON;
+            }
+            // Honeycomb waxes an unwaxed statue in its own use; anything else changes the statue's pose
+            return !waxed && item.is(Items.HONEYCOMB) ? Step.GOES_ON : Step.STOPS;
         }
         if (block == Blocks.COMPOSTER) {
             int level = state.getValue(Properties.LEVEL_COMPOSTER);
@@ -272,9 +277,9 @@ public final class JavaClickRules {
         if (BlockRegistries.INTERACTIVE.get().get(state.javaId())) {
             return main ? Step.STOPS : Step.UNKNOWN;
         }
-        if (item.is(Items.FIREWORK_ROCKET) && block != Blocks.BELL && block != Blocks.CHISELED_BOOKSHELF) {
+        if (item.is(Items.FIREWORK_ROCKET) && block != Blocks.BELL && block != Blocks.CHISELED_BOOKSHELF && block != Blocks.LIGHT) {
             // No block reacts to a firework rocket, other than the blocks above that react to any item. A bell rings
-            // when hit on its side, and a chiseled bookshelf hands out the book in the clicked slot.
+            // when hit on its side, a chiseled bookshelf hands out the book in the clicked slot, and a light changes its level.
             return Step.GOES_ON;
         }
         return Step.UNKNOWN;

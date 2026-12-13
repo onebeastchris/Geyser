@@ -99,18 +99,7 @@ public class EntityInteractionTestInstance extends GeyserTestInstance {
     /**
      * Disagreements where Geyser is wrong, until its entity interactions are fixed.
      */
-    private static final List<KnownMismatch> KNOWN_MISMATCHES = List.of(
-        // Minecraft#startUseItem tries the main hand item's use (MultiPlayerGameMode#useItem) before the offhand's entity
-        // click, and a successful use ends the click. Entity#predictInteractionHand only looks at the entity clicks.
-        new KnownMismatch("predictInteractionHand after main item use", ".*", ".*",
-            "Entity#predictInteractionHand ignores the main hand item's use"),
-        // SkeletonHorse#canUseSlot allows every slot, so even an untamed or baby skeleton horse takes a saddle
-        // (Equippable#equipOnTarget). SkeletonHorseEntity inherits AbstractHorseEntity#canUseSlot, which needs a tamed adult.
-        new KnownMismatch("interact", "minecraft:skeleton_horse.*", "minecraft:saddle.*",
-            "SkeletonHorseEntity doesn't override canUseSlot"),
-        new KnownMismatch("predictInteractionHand", "minecraft:skeleton_horse.*", ".*minecraft:saddle.*",
-            "SkeletonHorseEntity doesn't override canUseSlot")
-    );
+    private static final List<KnownMismatch> KNOWN_MISMATCHES = List.of();
 
     public EntityInteractionTestInstance(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, boolean required) {
         super(testEnvironments, required, 20 * 60 * 20);

@@ -97,18 +97,7 @@ public class JavaClickRulesTestInstance extends GeyserTestInstance {
     /**
      * Disagreements where Geyser is wrong, until JavaClickRules is fixed.
      */
-    private static final List<KnownMismatch> KNOWN_MISMATCHES = List.of(
-        // WeatheringCopperGolemStatueBlock#useItemOn (the unwaxed statues): an axe turns an unaffected statue back into a
-        // copper golem, and honeycomb passes to HoneycombItem#useOn. JavaClickRules treats them like waxed statues.
-        new KnownMismatch("block(Step|Click)", "minecraft:copper_golem_statue", "minecraft:iron_axe",
-            "an axe consumes the click on an unaffected statue"),
-        new KnownMismatch("block(Step|Click)", "minecraft:(exposed_|weathered_|oxidized_)?copper_golem_statue", "minecraft:honeycomb",
-            "an unwaxed statue passes honeycomb on"),
-        // LightBlock#useWithoutItem consumes every main hand click; JavaClickRules lets a firework rocket go on. Only
-        // reachable when the light block can be targeted at all, which LightBlock#getShape allows only while holding a light.
-        new KnownMismatch("block(Step|Click)", "minecraft:light", "minecraft:firework_rocket",
-            "a light block consumes main hand clicks")
-    );
+    private static final List<KnownMismatch> KNOWN_MISMATCHES = List.of();
 
     public JavaClickRulesTestInstance(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, boolean required) {
         super(testEnvironments, required, 20 * 60 * 20);
