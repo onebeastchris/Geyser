@@ -177,6 +177,7 @@ import org.geysermc.geyser.session.cache.BlockBreakHandler;
 import org.geysermc.geyser.session.cache.BookEditCache;
 import org.geysermc.geyser.session.cache.BundleCache;
 import org.geysermc.geyser.session.cache.ChunkCache;
+import org.geysermc.geyser.session.cache.ChunkLoadingTracker;
 import org.geysermc.geyser.session.cache.ComponentCache;
 import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.EntityEffectCache;
@@ -312,6 +313,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final FormCache formCache;
     private final GameRuleHandler gameRuleHandler;
     private final HeldChunkCache heldChunkCache;
+    private final ChunkLoadingTracker chunkLoadingTracker;
     private final ChunkBatchSizeCalculator chunkBatchSizeCalculator = new ChunkBatchSizeCalculator();
     private final InputCache inputCache;
     private final LodestoneCache lodestoneCache;
@@ -913,6 +915,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.effectCache = new EntityEffectCache();
         this.formCache = new FormCache(this);
         this.heldChunkCache = new HeldChunkCache(this);
+        this.chunkLoadingTracker = new ChunkLoadingTracker(this);
         this.inputCache = new InputCache(this);
         this.lodestoneCache = new LodestoneCache();
         this.pistonCache = new PistonCache(this);
@@ -1419,6 +1422,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             pistonCache.tick();
             heldChunkCache.prune();
             tickChunkRadius();
+            chunkLoadingTracker.tick();
 
             worldBorder.tick();
 
@@ -2335,6 +2339,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * @param packet the bedrock packet from the Cloudburst protocol lib
      */
     public void sendUpstreamPacket(BedrockPacket packet) {
+        if (chunkLoadingTracker.hold(packet)) {
+            return;
+        }
         upstream.sendPacket(packet);
     }
 

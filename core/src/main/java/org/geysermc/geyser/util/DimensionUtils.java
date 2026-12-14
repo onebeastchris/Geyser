@@ -131,6 +131,7 @@ public class DimensionUtils {
         session.setLastChunkPosition(null);
         // Nothing held in the old dimension carries over
         session.getHeldChunkCache().clear();
+        session.getChunkLoadingTracker().clear();
     }
 
     private static void finalizeDimensionSwitch(GeyserSession session, Entity player) {

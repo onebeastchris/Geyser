@@ -37,6 +37,7 @@ public class JavaForgetLevelChunkTranslator extends PacketTranslator<Clientbound
     @Override
     public void translate(GeyserSession session, ClientboundForgetLevelChunkPacket packet) {
         session.getChunkCache().removeChunk(packet.getX(), packet.getZ());
+        session.getChunkLoadingTracker().onChunkForgotten(packet.getX(), packet.getZ());
 
         boolean clear = session.getHeldChunkCache().clearOnForget(packet.getX(), packet.getZ());
         if (!session.getHeldChunkCache().isHeld(packet.getX(), packet.getZ())) {

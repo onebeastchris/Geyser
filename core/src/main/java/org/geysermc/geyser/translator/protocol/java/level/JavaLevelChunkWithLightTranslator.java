@@ -377,6 +377,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
             levelChunkPacket.setData(byteBuf.retainedSlice());
             levelChunkPacket.setDimension(session.getBedrockDimension().bedrockId());
             session.sendUpstreamPacket(levelChunkPacket);
+            session.getChunkLoadingTracker().onChunkSent(packet.getX(), packet.getZ());
         } catch (IOException e) {
             session.getGeyser().getLogger().error("IO error while encoding chunk", e);
             return;

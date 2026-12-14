@@ -49,7 +49,8 @@ public class JavaBlockUpdateTranslator extends PacketTranslator<ClientboundBlock
         // hence why those platforms deal with sounds for block placements differently
         boolean updatePlacement = !worldManager.hasOwnChunkCache() &&
                 !session.getErosionHandler().isActive() && worldManager.getBlockAt(session, pos) != packet.getEntry().getBlock();
-        session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock());
+        session.getChunkLoadingTracker().holdFor(pos.getX() >> 4, pos.getZ() >> 4,
+            () -> session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock()));
         if (updatePlacement) {
             this.checkPlaceSound(session, packet);
         }

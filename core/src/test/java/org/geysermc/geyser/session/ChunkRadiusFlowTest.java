@@ -11,6 +11,7 @@ import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.session.auth.BedrockClientData;
+import org.geysermc.geyser.session.cache.ChunkLoadingTracker;
 import org.geysermc.geyser.session.cache.HeldChunkCache;
 import org.geysermc.geyser.translator.protocol.java.level.JavaSetChunkCacheCenterTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
@@ -52,6 +53,7 @@ public class ChunkRadiusFlowTest {
         set("upstream", upstream);
         set("playerEntity", player);
         set("heldChunkCache", chunks);
+        set("chunkLoadingTracker", new ChunkLoadingTracker(session));
         set("clientRenderDistance", -1);
         set("serverRenderDistance", -1);
         set("bedrockChunkRadius", -1);
