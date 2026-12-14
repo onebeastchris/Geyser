@@ -37,7 +37,7 @@ import org.geysermc.geyser.translator.collision.BlockCollision;
 import org.geysermc.geyser.translator.collision.CollisionRemapper;
 
 @EqualsAndHashCode(callSuper = true)
-@CollisionRemapper(regex = "^chest$", passDefaultBoxes = true)
+@CollisionRemapper(regex = "chest$", passDefaultBoxes = true)
 public class ChestCollision extends BlockCollision {
     public ChestCollision(BlockState state, BoundingBox[] boxes) {
         super(boxes);
@@ -84,7 +84,12 @@ public class ChestCollision extends BlockCollision {
         }
 
         previous.translate(0, yVelocity, 0);
-        playerCollision.setMiddleY(previous.getMiddleY());
+        // The sweep can stop on a neighbouring block above the client's position (e.g. while pressing into a wall).
+        // Never move the player up; put them on the Java chest top instead.
+        double newMinY = Math.min(previous.getMin(Axis.Y), y + boundingBoxes[0].getMax(Axis.Y));
+        if (newMinY < playerCollision.getMin(Axis.Y)) {
+            playerCollision.setMiddleY(newMinY + playerCollision.getSizeY() / 2);
+        }
     }
 
     @Override
