@@ -8,6 +8,8 @@ dependencies {
     annotationProcessor(libs.velocity.api)
     api(projects.core)
 
+    compileOnly(libs.viaversion)
+
     compileOnly(libs.velocity.proxy)
     compileOnly(libs.netty.transport.native.io.uring)
     compileOnly(libs.netty.transport.native.kqueue)

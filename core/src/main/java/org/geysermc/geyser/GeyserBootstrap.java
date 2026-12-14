@@ -35,12 +35,14 @@ import org.geysermc.geyser.dump.BootstrapDumpInfo;
 import org.geysermc.geyser.level.GeyserWorldManager;
 import org.geysermc.geyser.level.WorldManager;
 import org.geysermc.geyser.ping.IGeyserPingPassthrough;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
 import org.geysermc.geyser.util.metrics.ProvidedMetricsPlatform;
 
 import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.OptionalInt;
 
 public interface GeyserBootstrap extends GeyserResources {
 
@@ -193,5 +195,13 @@ public interface GeyserBootstrap extends GeyserResources {
 
     default <T extends GeyserConfig> T loadConfig(Class<T> configClass) {
         return new ConfigLoader(this).createFolder().load(configClass);
+    }
+
+    /**
+     * The Java protocol version of the server a session plays on, if this platform knows it: the server this platform
+     * runs on, or the proxied server as ViaVersion detected it. Versions before 1.7 are 0.
+     */
+    default OptionalInt backendProtocolVersion(GeyserSession session) {
+        return OptionalInt.empty();
     }
 }

@@ -28,6 +28,7 @@ package org.geysermc.geyser.platform.mod;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import net.minecraft.SharedConstants;
 import net.minecraft.server.MinecraftServer;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
@@ -44,11 +45,13 @@ import org.geysermc.geyser.ping.GeyserLegacyPingPassthrough;
 import org.geysermc.geyser.ping.IGeyserPingPassthrough;
 import org.geysermc.geyser.platform.mod.platform.GeyserModPlatform;
 import org.geysermc.geyser.platform.mod.world.GeyserModWorldManager;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
 
 import java.io.InputStream;
 import java.net.SocketAddress;
 import java.nio.file.Path;
+import java.util.OptionalInt;
 
 @RequiredArgsConstructor
 public abstract class GeyserModBootstrap implements GeyserBootstrap {
@@ -173,6 +176,12 @@ public abstract class GeyserModBootstrap implements GeyserBootstrap {
     @Override
     public Path getConfigFolder() {
         return dataFolder;
+    }
+
+    @Override
+    public OptionalInt backendProtocolVersion(GeyserSession session) {
+        // The server's own version; ViaFabric only translates connections
+        return OptionalInt.of(SharedConstants.getCurrentVersion().protocolVersion());
     }
 
     @Override
