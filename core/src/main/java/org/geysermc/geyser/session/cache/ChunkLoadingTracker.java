@@ -57,6 +57,10 @@ public class ChunkLoadingTracker {
      * Held packets go out after this even without an answer, so none is ever lost.
      */
     static final long MAX_HOLD_NANOS = TimeUnit.SECONDS.toNanos(5);
+    /**
+     * A Java chunk batch is acknowledged after this even without an answer: a Java server sends nothing more until it is.
+     */
+    static final long ACK_TIMEOUT_MILLIS = 2000;
 
     private final GeyserSession session;
     private final LongSupplier nanoTime;
@@ -114,11 +118,31 @@ public class ChunkLoadingTracker {
     }
 
     /**
+     * Runs the action once the client has handled everything sent so far, or after a timeout.
+     * Used to acknowledge Java chunk batches at the pace the client takes them in, as the Java client does.
+     */
+    public void runWhenHandled(Runnable action) {
+        Runnable once = new Runnable() {
+            private boolean done;
+
+            @Override
+            public void run() {
+                if (!done) {
+                    done = true;
+                    action.run();
+                }
+            }
+        };
+        sendLatencyPacket(once);
+        session.scheduleInEventLoop(once, ACK_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+    }
+
+    /**
      * Called every tick: asks the client to confirm new chunks, and sends packets whose chunk is loaded by now.
      */
     public void tick() {
         if (!unconfirmed.isEmpty()) {
-            sendLatencyPacket();
+            sendLatencyPacket(null);
         }
         if (loading.isEmpty()) {
             return;
@@ -153,13 +177,16 @@ public class ChunkLoadingTracker {
         unconfirmed.clear();
     }
 
-    private void sendLatencyPacket() {
+    private void sendLatencyPacket(Runnable afterHandled) {
         List<LoadingChunk> chunks = new ObjectArrayList<>(unconfirmed);
         unconfirmed.clear();
         session.sendNetworkLatencyStackPacket(System.currentTimeMillis(), true, () -> {
             long now = nanoTime.getAsLong();
             for (LoadingChunk chunk : chunks) {
                 chunk.handledAt = now;
+            }
+            if (afterHandled != null) {
+                afterHandled.run();
             }
         });
     }

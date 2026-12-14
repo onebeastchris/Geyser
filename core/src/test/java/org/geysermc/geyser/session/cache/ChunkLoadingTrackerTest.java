@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -65,6 +66,7 @@ public class ChunkLoadingTrackerTest {
      * Callbacks of latency packets the client has not answered yet, in order.
      */
     private final Queue<Runnable> unanswered = new ArrayDeque<>();
+    private final List<Runnable> timeouts = new ArrayList<>();
     private ChunkLoadingTracker tracker;
 
     @BeforeEach
@@ -73,6 +75,10 @@ public class ChunkLoadingTrackerTest {
         doAnswer(invocation -> sent.add(invocation.getArgument(0))).when(session).sendUpstreamPacket(any());
         doAnswer(invocation -> unanswered.add(invocation.getArgument(2)))
             .when(session).sendNetworkLatencyStackPacket(anyLong(), anyBoolean(), any());
+        doAnswer(invocation -> {
+            timeouts.add(invocation.getArgument(0));
+            return null;
+        }).when(session).scheduleInEventLoop(any(), eq(ChunkLoadingTracker.ACK_TIMEOUT_MILLIS), eq(TimeUnit.MILLISECONDS));
         tracker = new ChunkLoadingTracker(session, () -> now);
     }
 
@@ -216,6 +222,27 @@ public class ChunkLoadingTrackerTest {
         tracker.clear();
         advance(ChunkLoadingTracker.MAX_HOLD_NANOS / MS);
         assertTrue(sent.isEmpty(), "changes of the old dimension must not reach chunks of the new one");
+    }
+
+    @Test
+    void batchAckRunsOnceWhenTheClientAnswers() {
+        int[] acks = new int[1];
+        tracker.runWhenHandled(() -> acks[0]++);
+        assertEquals(0, acks[0]);
+        answerAll();
+        assertEquals(1, acks[0]);
+        timeouts.forEach(Runnable::run);
+        assertEquals(1, acks[0]);
+    }
+
+    @Test
+    void batchAckRunsOnTimeoutWithoutAnAnswer() {
+        int[] acks = new int[1];
+        tracker.runWhenHandled(() -> acks[0]++);
+        timeouts.forEach(Runnable::run);
+        assertEquals(1, acks[0], "a Java server sends nothing more until the batch is acknowledged");
+        answerAll();
+        assertEquals(1, acks[0]);
     }
 
     /**

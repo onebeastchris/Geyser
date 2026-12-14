@@ -40,6 +40,9 @@ public class JavaChunkBatchFinishedTranslator extends PacketTranslator<Clientbou
         // The batch's chunks were translated between the start and this packet; pace the server by how long that took
         ChunkBatchSizeCalculator calculator = session.getChunkBatchSizeCalculator();
         calculator.onBatchFinished(packet.getBatchSize());
-        session.sendDownstreamGamePacket(new ServerboundChunkBatchReceivedPacket(calculator.desiredChunksPerTick()));
+        float desiredChunksPerTick = calculator.desiredChunksPerTick();
+        // Like the Java client, acknowledge once the client has taken the batch in, so a stalled client is not flooded
+        session.getChunkLoadingTracker().runWhenHandled(
+            () -> session.sendDownstreamGamePacket(new ServerboundChunkBatchReceivedPacket(desiredChunksPerTick)));
     }
 }
