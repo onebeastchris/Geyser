@@ -53,6 +53,7 @@ import org.geysermc.geyser.level.chunk.bitarray.BitArrayVersion;
 import org.geysermc.geyser.level.chunk.bitarray.SingletonBitArray;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.ChunkBlobCache;
 import org.geysermc.geyser.session.cache.HeldChunkCache;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.translator.level.BiomeTranslator;
@@ -334,6 +335,8 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
 
             // Allocate output buffer
             byteBuf = Unpooled.buffer(size);
+            // Where each sub-chunk, then the biomes, end: the blobs of the chunk cache
+            int[] blobEnds = new int[sectionCount + 1];
             for (int i = 0; i < sectionCount; i++) {
                 GeyserChunkSection section = sections[i];
                 if (section != null) {
@@ -342,6 +345,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                     int subChunkIndex = (i + (bedrockDimension.minY() >> 4));
                     new GeyserChunkSection(EMPTY_BLOCK_STORAGE, subChunkIndex).writeToNetwork(byteBuf);
                 }
+                blobEnds[i] = byteBuf.writerIndex();
             }
 
             int dimensionOffset = bedrockDimension.minY() >> 4;
@@ -362,6 +366,8 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 BiomeTranslator.toNewBedrockBiome(session, javaBiomes[i + (dimensionOffset - yOffset)]).writeToNetwork(byteBuf);
             }
 
+            blobEnds[sectionCount] = byteBuf.writerIndex();
+
             byteBuf.writeByte(0); // Border blocks - Edu edition only
 
             // Encode tile entities into buffer
@@ -371,10 +377,18 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
             }
             LevelChunkPacket levelChunkPacket = new LevelChunkPacket();
             levelChunkPacket.setSubChunksLength(sectionCount);
-            levelChunkPacket.setCachingEnabled(false);
+            ChunkBlobCache blobCache = session.getChunkBlobCache();
+            if (blobCache.isEnabled() && blobCache.add(byteBuf, blobEnds, levelChunkPacket.getBlobIds())) {
+                // Only the border blocks and block entities stay in the packet
+                levelChunkPacket.setCachingEnabled(true);
+                int dataStart = blobEnds[sectionCount];
+                levelChunkPacket.setData(byteBuf.retainedSlice(dataStart, byteBuf.writerIndex() - dataStart));
+            } else {
+                levelChunkPacket.setCachingEnabled(false);
+                levelChunkPacket.setData(byteBuf.retainedSlice());
+            }
             levelChunkPacket.setChunkX(packet.getX());
             levelChunkPacket.setChunkZ(packet.getZ());
-            levelChunkPacket.setData(byteBuf.retainedSlice());
             levelChunkPacket.setDimension(session.getBedrockDimension().bedrockId());
             session.sendUpstreamPacket(levelChunkPacket);
         } catch (IOException e) {
