@@ -30,6 +30,8 @@ import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.Util;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.config.ListenerInfo;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.protocol.ProtocolConstants;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -47,6 +49,7 @@ import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.ping.GeyserLegacyPingPassthrough;
 import org.geysermc.geyser.ping.IGeyserPingPassthrough;
 import org.geysermc.geyser.platform.bungeecord.command.BungeeCommandSource;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
 import org.incendo.cloud.CommandManager;
@@ -62,6 +65,8 @@ import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 public class GeyserBungeePlugin extends Plugin implements GeyserBootstrap {
@@ -257,6 +262,18 @@ public class GeyserBungeePlugin extends Plugin implements GeyserBootstrap {
     @Override
     public Path getConfigFolder() {
         return getDataFolder().toPath();
+    }
+
+    @Override
+    public OptionalInt backendProtocolVersion(GeyserSession session) {
+        UUID uuid = session.javaUuid();
+        // Without ViaVersion here, a server version that differs from the client's is ViaVersion on that server, which the proxy can't see
+        if (uuid == null || getProxy().getPluginManager().getPlugin("ViaVersion") == null) {
+            return OptionalInt.empty();
+        }
+        ProxiedPlayer player = getProxy().getPlayer(uuid);
+        Server server = player == null ? null : player.getServer();
+        return server == null ? OptionalInt.empty() : ViaBackendVersion.of(server.getInfo().getName());
     }
 
     @Override
