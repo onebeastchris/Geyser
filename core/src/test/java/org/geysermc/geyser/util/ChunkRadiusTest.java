@@ -42,35 +42,35 @@ public class ChunkRadiusTest {
      */
     enum JavaView {
         /** Before 1.14, behind ViaVersion, which reports a view distance of 64 instead */
-        SQUARE(false, false) {
+        SQUARE(47, false, false) {
             @Override
             boolean sends(int dx, int dz, int view) {
                 return Math.max(Math.abs(dx), Math.abs(dz)) <= view;
             }
         },
         /** 1.14 to 1.17.1: checkerboard distance up to view + 1 */
-        SQUARE_PLUS_ONE(true, false) {
+        SQUARE_PLUS_ONE(498, true, false) {
             @Override
             boolean sends(int dx, int dz, int view) {
                 return Math.max(Math.abs(dx), Math.abs(dz)) <= view + 1;
             }
         },
         /** 1.18 to 1.19.4 */
-        ROUNDED_1_18(true, true) {
+        ROUNDED_1_18(757, true, true) {
             @Override
             boolean sends(int dx, int dz, int view) {
                 return rounded(dx, dz) <= view * view;
             }
         },
         /** 1.20.1 */
-        ROUNDED_1_20_1(true, true) {
+        ROUNDED_1_20_1(763, true, true) {
             @Override
             boolean sends(int dx, int dz, int view) {
                 return rounded(dx, dz) < view * view;
             }
         },
         /** 1.20.2 and later, and Paper: ChunkTrackingView */
-        CIRCLE(true, true) {
+        CIRCLE(764, true, true) {
             @Override
             boolean sends(int dx, int dz, int view) {
                 int a = Math.max(0, Math.abs(dx) - 2);
@@ -79,10 +79,12 @@ public class ChunkRadiusTest {
             }
         };
 
+        final int protocol;
         final boolean reportsViewDistance;
         final boolean circular;
 
-        JavaView(boolean reportsViewDistance, boolean circular) {
+        JavaView(int protocol, boolean reportsViewDistance, boolean circular) {
+            this.protocol = protocol;
             this.reportsViewDistance = reportsViewDistance;
             this.circular = circular;
         }
@@ -100,16 +102,32 @@ public class ChunkRadiusTest {
 
     @Test
     void radius() {
-        assertEquals(11, ChunkUtils.bedrockChunkRadius(10, -1, 0));
-        assertEquals(9, ChunkUtils.bedrockChunkRadius(10, 8, 0));
-        assertEquals(11, ChunkUtils.bedrockChunkRadius(10, 16, 0));
-        assertEquals(3, ChunkUtils.bedrockChunkRadius(10, 1, 0));
-        assertEquals(33, ChunkUtils.bedrockChunkRadius(32, 96, 0));
+        assertEquals(11, ChunkUtils.bedrockChunkRadius(10, -1, 0, -1));
+        assertEquals(9, ChunkUtils.bedrockChunkRadius(10, 8, 0, -1));
+        assertEquals(11, ChunkUtils.bedrockChunkRadius(10, 16, 0, -1));
+        assertEquals(3, ChunkUtils.bedrockChunkRadius(10, 1, 0, -1));
+        assertEquals(33, ChunkUtils.bedrockChunkRadius(32, 96, 0, -1));
         // ViaVersion's 64: only the chunks sent count
-        assertEquals(3, ChunkUtils.bedrockChunkRadius(64, 12, 0));
-        assertEquals(96, ChunkUtils.bedrockChunkRadius(64, 96, 200 * 200));
+        assertEquals(3, ChunkUtils.bedrockChunkRadius(64, 12, 0, -1));
+        assertEquals(96, ChunkUtils.bedrockChunkRadius(64, 96, 200 * 200, -1));
         // A configured view distance of 100 (#3529): Java tracks at most 32
-        assertEquals(3, ChunkUtils.bedrockChunkRadius(100, 12, 0));
+        assertEquals(3, ChunkUtils.bedrockChunkRadius(100, 12, 0, -1));
+    }
+
+    @Test
+    void radiusByServerVersion() {
+        // 1.20.2+: the lower of server and client view, + 1
+        assertEquals(9, ChunkUtils.bedrockChunkRadius(10, 8, 0, 764));
+        assertEquals(33, ChunkUtils.bedrockChunkRadius(100, 96, 0, 774));
+        // 1.18 to 1.20.1
+        assertEquals(9, ChunkUtils.bedrockChunkRadius(10, 8, 0, 757));
+        // 1.14 to 1.17.1: the corners of the square to 11, √242 ≈ 15.6 chunks away
+        assertEquals(14, ChunkUtils.bedrockChunkRadius(10, 8, 0, 756));
+        assertEquals(14, ChunkUtils.bedrockChunkRadius(10, 8, 0, 477));
+        // Before 1.14: ViaVersion's 64 never counts, only the chunks sent
+        assertEquals(3, ChunkUtils.bedrockChunkRadius(64, 12, 0, 47));
+        assertEquals(3, ChunkUtils.bedrockChunkRadius(10, 12, 0, 0));
+        assertEquals(12, ChunkUtils.bedrockChunkRadius(64, 12, 200, 47));
     }
 
     /**
@@ -121,8 +139,13 @@ public class ChunkRadiusTest {
             for (int serverView = 2; serverView <= 32; serverView++) {
                 for (int request = 2; request <= 96; request++) {
                     // Servers before 1.20.2 may ignore the client's view distance
-                    check(shape, serverView, request, Math.max(2, Math.min(request, serverView)));
-                    check(shape, serverView, request, serverView);
+                    for (int protocol : new int[] {-1, shape.protocol}) {
+                        // 1.14 to 1.17 always send their own view distance
+                        if (protocol < 0 || shape != JavaView.SQUARE_PLUS_ONE) {
+                            check(shape, serverView, request, Math.max(2, Math.min(request, serverView)), protocol);
+                        }
+                        check(shape, serverView, request, serverView, protocol);
+                    }
                 }
             }
         }
@@ -134,20 +157,21 @@ public class ChunkRadiusTest {
     @Test
     void viewDistanceAboveJavasMaximum() {
         for (int request = 2; request <= 96; request++) {
-            check(JavaView.CIRCLE, 100, request, Math.max(2, Math.min(request, 32)), 100);
+            check(JavaView.CIRCLE, 100, request, Math.max(2, Math.min(request, 32)), 100, -1);
+            check(JavaView.CIRCLE, 100, request, Math.max(2, Math.min(request, 32)), 100, JavaView.CIRCLE.protocol);
         }
     }
 
-    private static void check(JavaView shape, int serverView, int request, int javaView) {
+    private static void check(JavaView shape, int serverView, int request, int javaView, int protocol) {
         if (shape == JavaView.SQUARE) {
             // Servers before 1.14 clamp their view distance to at least 3
             javaView = Math.max(javaView, 3);
         }
-        check(shape, serverView, request, javaView, shape.reportsViewDistance ? serverView : 64);
+        check(shape, serverView, request, javaView, shape.reportsViewDistance ? serverView : 64, protocol);
     }
 
-    private static void check(JavaView shape, int serverView, int request, int javaView, int reported) {
-        String context = shape + " view " + javaView + " server " + serverView + " request " + request;
+    private static void check(JavaView shape, int serverView, int request, int javaView, int reported, int protocol) {
+        String context = shape + " protocol " + protocol + " view " + javaView + " server " + serverView + " request " + request;
 
         List<int[]> sent = new ArrayList<>();
         int reach = javaView + 3;
@@ -160,17 +184,25 @@ public class ChunkRadiusTest {
         }
         sent.sort(Comparator.comparingInt(chunk -> chunk[2]));
 
-        int radius = ChunkUtils.bedrockChunkRadius(reported, request, 0);
+        int radius = ChunkUtils.bedrockChunkRadius(reported, request, 0, protocol);
+        int initialRadius = radius;
         int farthest = 0;
         for (int[] chunk : sent) {
             farthest = chunk[2];
             if (!ChunkUtils.isKept(chunk[2], radius)) {
-                radius = ChunkUtils.bedrockChunkRadius(reported, request, farthest);
+                radius = ChunkUtils.bedrockChunkRadius(reported, request, farthest, protocol);
             }
             double keep = radius + CLIENT_KEEP_SLACK;
             assertTrue(chunk[2] < keep * keep, context + ": chunk " + chunk[0] + "," + chunk[1] + " dropped at radius " + radius);
         }
-        assertEquals(ChunkUtils.bedrockChunkRadius(reported, request, farthest), radius, context);
+        assertEquals(ChunkUtils.bedrockChunkRadius(reported, request, farthest, protocol), radius, context);
+
+        // A known version needs no raise while chunks arrive, when the server follows the view distance as expected:
+        // the client's request from 1.18 (Paper; vanilla before 1.20.2 ignores it), its own before
+        boolean expectedView = shape == JavaView.SQUARE_PLUS_ONE ? javaView == serverView : javaView == Math.max(2, Math.min(request, Math.min(serverView, 32)));
+        if (protocol >= 0 && shape != JavaView.SQUARE && expectedView) {
+            assertEquals(initialRadius, radius, context + ": raised while chunks arrived");
+        }
 
         // Above the request only to keep Java's chunks
         boolean forced = !ChunkUtils.isKept(farthest, radius - 1);

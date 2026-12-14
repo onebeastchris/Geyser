@@ -24,6 +24,8 @@
  */
 package org.geysermc.geyser.platform.viaproxy;
 
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import com.viaversion.viaversion.api.protocol.version.VersionType;
 import io.netty.channel.AbstractChannel;
 import net.lenni0451.lambdaevents.EventHandler;
 import net.lenni0451.reflect.stream.RStream;
@@ -38,6 +40,7 @@ import net.raphimc.viaproxy.plugins.events.ProxyStopEvent;
 import net.raphimc.viaproxy.plugins.events.ShouldVerifyOnlineModeEvent;
 import net.raphimc.viaproxy.plugins.events.ViaProxyLoadedEvent;
 import net.raphimc.viaproxy.plugins.events.types.ITyped;
+import net.raphimc.viaproxy.protocoltranslator.ProtocolTranslator;
 import net.raphimc.viaproxy.protocoltranslator.viaproxy.ViaProxyConfig;
 import org.apache.logging.log4j.LogManager;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -65,6 +68,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootstrap, EventRegistrar {
@@ -239,6 +243,18 @@ public class GeyserViaProxyPlugin extends ViaProxyPlugin implements GeyserBootst
     @Override
     public Path getConfigFolder() {
         return ROOT_FOLDER.toPath();
+    }
+
+    @Override
+    public OptionalInt backendProtocolVersion(GeyserSession session) {
+        ProtocolVersion version = ViaProxy.getConfig().getBackend().getVersion();
+        if (version == null || version == ProtocolTranslator.AUTO_DETECT_PROTOCOL || version.getVersionType() == VersionType.SPECIAL
+            || ViaProxy.getConfig().getFrontend().getWildcardDomainHandling() != ViaProxyConfig.WildcardDomainHandling.NONE) {
+            // Detected per connection, chosen by the address joined, or not Java
+            return OptionalInt.empty();
+        }
+        // Versions before 1.7 are numbered from 0 again
+        return OptionalInt.of(version.olderThan(ProtocolVersion.v1_7_1) ? 0 : version.getVersion());
     }
 
     @Override

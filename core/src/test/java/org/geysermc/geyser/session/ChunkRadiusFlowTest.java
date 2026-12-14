@@ -47,6 +47,7 @@ public class ChunkRadiusFlowTest {
         set("clientRenderDistance", -1);
         set("serverRenderDistance", -1);
         set("bedrockChunkRadius", -1);
+        set("backendProtocolVersion", -1);
     }
 
     private void set(String name, Object value) throws ReflectiveOperationException {
@@ -148,6 +149,21 @@ public class ChunkRadiusFlowTest {
         chunks.clear();
         session.recalculateBedrockRenderDistance();
         assertEquals(3, session.getBedrockChunkRadius());
+    }
+
+    @Test
+    void serverSwitchUsesTheNewServersVersion() throws ReflectiveOperationException {
+        session.setClientRenderDistance(8);
+        spawn();
+        // A 1.16 server: the corners of its square to 11 from the start
+        session.setBackendProtocolVersion(754);
+        session.setServerRenderDistance(10);
+        assertEquals(14, session.getBedrockChunkRadius());
+
+        // The proxy's login for the next server, on 1.21
+        session.setBackendProtocolVersion(767);
+        session.setServerRenderDistance(10);
+        assertEquals(9, session.getBedrockChunkRadius());
     }
 
     @Test

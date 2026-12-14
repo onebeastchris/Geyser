@@ -64,6 +64,9 @@ public class ChunkUtils {
      * The farthest chunk Java sends on either axis: a view distance of at most 32, plus one up to 1.17.
      */
     public static final int MAX_JAVA_VIEW_REACH = 33;
+    private static final int MAX_JAVA_VIEW_DISTANCE = 32;
+    private static final int PROTOCOL_1_14 = 477;
+    private static final int PROTOCOL_1_18 = 757;
 
     static {
         EMPTY_BLOCK_STORAGE = new BlockStorage[0];
@@ -121,23 +124,39 @@ public class ChunkUtils {
     /**
      * The chunk radius to send to Bedrock. The client renders and keeps chunks out to this radius + 1.
      * <p>
-     * Java's view for a Geyser player is the server's view distance, lowered to the client's request that Geyser forwards
-     * in ClientInformation. From 1.18 on its shape is a circle that reaches one chunk past the view distance on the axes,
-     * so view + 1 shows everything Java sends without a ring of chunks that never load.
-     * Servers before 1.18 send a square, whose corners need a larger radius; {@code farthestChunkSquared}, the squared
-     * distance of the farthest chunk Java has loaded, raises the radius to keep those.
+     * From 1.20.2 Java's view for a Geyser player is the server's view distance, lowered to the client's request that
+     * Geyser forwards in ClientInformation. It is a circle that reaches one chunk past the view distance on the axes,
+     * so view + 1 shows everything Java sends without a ring of chunks that never load. 1.18 to 1.20.1 send a similar
+     * shape. 1.14 to 1.17 send a square to view + 1, whose corners need a larger radius.
+     * Servers before 1.14 send a square of their own view distance, which ViaVersion reports as 64, so only the chunks
+     * sent count. {@code farthestChunkSquared}, the squared distance of the farthest chunk Java has loaded, raises the
+     * radius to keep those, and for servers whose version is not known.
      * Capped at 96, as a larger value crashes mobile clients and 96 is the maximum of any Bedrock platform.
      *
-     * @param serverViewDistance the view distance the server sent; above 32 it is ViaVersion's placeholder for servers
-     *                           before 1.14, which send their own view distance, so only the chunks sent count
+     * @param serverViewDistance the view distance the server sent; above 32 from an unknown server it is taken as
+     *                           ViaVersion's placeholder for servers before 1.14
      * @param clientViewDistance the radius the client requested, or -1
+     * @param backendProtocol the Java protocol version of the server, or -1 if not known
      */
-    public static int bedrockChunkRadius(int serverViewDistance, int clientViewDistance, int farthestChunkSquared) {
-        int view = serverViewDistance > 32 ? MIN_JAVA_VIEW_DISTANCE : serverViewDistance;
-        if (clientViewDistance > 0) {
+    public static int bedrockChunkRadius(int serverViewDistance, int clientViewDistance, int farthestChunkSquared, int backendProtocol) {
+        boolean known = backendProtocol >= 0;
+        int view;
+        if (known ? backendProtocol < PROTOCOL_1_14 : serverViewDistance > MAX_JAVA_VIEW_DISTANCE) {
+            view = MIN_JAVA_VIEW_DISTANCE;
+        } else {
+            // Java tracks at most 32 chunks, whatever the configured value (#3529)
+            view = Math.min(serverViewDistance, MAX_JAVA_VIEW_DISTANCE);
+        }
+        int squareView = view;
+        // Servers before 1.18 ignore the client's view distance. Vanilla 1.18 to 1.20.1 too, which the chunks sent cover
+        if (clientViewDistance > 0 && (!known || backendProtocol >= PROTOCOL_1_18)) {
             view = Math.min(view, clientViewDistance);
         }
         int radius = Math.max(view, MIN_JAVA_VIEW_DISTANCE) + 1;
+        if (known && backendProtocol >= PROTOCOL_1_14 && backendProtocol < PROTOCOL_1_18) {
+            int corner = squareView + 1;
+            farthestChunkSquared = Math.max(farthestChunkSquared, 2 * corner * corner);
+        }
         while (radius < 96 && !isKept(farthestChunkSquared, radius)) {
             radius++;
         }

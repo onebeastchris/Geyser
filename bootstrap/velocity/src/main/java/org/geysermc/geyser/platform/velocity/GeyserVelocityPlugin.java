@@ -35,6 +35,7 @@ import com.velocitypowered.api.network.ListenerType;
 import com.velocitypowered.api.network.ProtocolVersion;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.PluginContainer;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.NonNull;
@@ -51,6 +52,7 @@ import org.geysermc.geyser.dump.BootstrapDumpInfo;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.ping.GeyserLegacyPingPassthrough;
 import org.geysermc.geyser.ping.IGeyserPingPassthrough;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.platform.velocity.command.VelocityCommandSource;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
@@ -64,6 +66,8 @@ import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.UUID;
 
 @Plugin(id = "geyser", name = GeyserImpl.NAME + "-Velocity", version = GeyserImpl.VERSION, url = "https://geysermc.org", authors = "GeyserMC")
 public class GeyserVelocityPlugin implements GeyserBootstrap {
@@ -224,6 +228,19 @@ public class GeyserVelocityPlugin implements GeyserBootstrap {
                 geyserInjector.initializeLocalChannel(this);
             }
         }
+    }
+
+    @Override
+    public OptionalInt backendProtocolVersion(GeyserSession session) {
+        UUID uuid = session.javaUuid();
+        // Without ViaVersion here, a server version that differs from the client's is ViaVersion on that server, which the proxy can't see
+        if (uuid == null || !proxyServer.getPluginManager().isLoaded("viaversion")) {
+            return OptionalInt.empty();
+        }
+        return proxyServer.getPlayer(uuid)
+            .flatMap(Player::getCurrentServer)
+            .map(server -> ViaBackendVersion.of(server.getServerInfo().getName()))
+            .orElse(OptionalInt.empty());
     }
 
     @Override

@@ -449,6 +449,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     private int bedrockChunkRadius = -1;
     /**
+     * The Java protocol version of the server the player is on, or -1 if the platform does not know it.
+     */
+    @Setter
+    private int backendProtocolVersion = -1;
+    /**
      * Ticks left of the extra chunk of radius kept after the player moved fast.
      */
     private int fastMovementTicks;
@@ -1934,7 +1939,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     private int chunkRadiusFor(int farthestChunkSquared) {
-        int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, farthestChunkSquared);
+        int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, farthestChunkSquared, this.backendProtocolVersion);
         // Java's view trails the client's position while moving fast; the keep circle is only about two chunks wider than it
         return fastMovementTicks > 0 ? Math.min(radius + 1, 96) : radius;
     }
