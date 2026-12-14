@@ -25,94 +25,90 @@
 
 package org.geysermc.geyser.session.shared;
 
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+/**
+ * Thread-safe: sessions on different event loops use the same cache.
+ */
 // IntelliJ likes to pretend fastutil's maps never return null
 @SuppressWarnings("ConstantValue")
 public abstract class SessionSharedCache<K, V> {
     private final Object2ObjectOpenHashMap<K, Value<V>> values = new Object2ObjectOpenHashMap<>();
-    private final Object2ObjectOpenHashMap<UUID, Set<K>> sessionHolders = new Object2ObjectOpenHashMap<>();
+    // How often each session holds each key; a session can hold the same key more than once, e.g. identical chunk sections
+    private final Object2ObjectOpenHashMap<UUID, Object2IntMap<K>> sessionHolders = new Object2ObjectOpenHashMap<>();
 
     SessionSharedCache() {}
 
-    protected V getOrCompute(UUID session, K key, Supplier<V> computer) {
+    protected synchronized V getOrCompute(UUID session, K key, Supplier<V> computer) {
         Value<V> value = values.get(key);
-        if (value != null) {
-            trackKey(session, key);
-            value.retain(session);
-            return value.value;
+        if (value == null) {
+            value = new Value<>(computer.get());
+            values.put(key, value);
         }
-        value = new Value<>(computer.get());
         trackKey(session, key);
-        value.retain(session);
-        values.put(key, value);
+        value.references++;
         return value.value;
     }
 
-    protected Map<K, V> getForSession(UUID session, Map<K, V> base) {
-        Set<K> keys = sessionHolders.get(session);
+    protected synchronized Map<K, V> getForSession(UUID session, Map<K, V> base) {
+        Object2IntMap<K> keys = sessionHolders.get(session);
         if (keys != null) {
-            keys.forEach(key -> base.put(key, values.get(key).value));
+            keys.keySet().forEach(key -> base.put(key, values.get(key).value));
         }
         return base;
     }
 
-    protected void release(UUID session, K key) {
-        Value<V> value = values.get(key);
-        // if release returns true, we can remove this value and let it collected by GC
-        if (value != null && value.release(session)) {
-            values.remove(key);
+    protected synchronized void release(UUID session, K key) {
+        Object2IntMap<K> keys = sessionHolders.get(session);
+        if (keys == null || !keys.containsKey(key)) {
+            return;
         }
-        untrackKey(session, key);
+        if (keys.mergeInt(key, -1, Integer::sum) == 0) {
+            keys.removeInt(key);
+        }
+        releaseValue(key, 1);
     }
 
-    public void releaseAll(UUID session) {
-        Set<K> keys = sessionHolders.get(session);
+    public synchronized void releaseAll(UUID session) {
+        Object2IntMap<K> keys = sessionHolders.remove(session);
         if (keys != null) {
-            // Remove the set from the holders map before releasing all keys, to prevent a concurrent modification exception
-            sessionHolders.remove(session);
-            keys.forEach(key -> release(session, key));
+            for (Object2IntMap.Entry<K> entry : keys.object2IntEntrySet()) {
+                releaseValue(entry.getKey(), entry.getIntValue());
+            }
+        }
+    }
+
+    /**
+     * The number of values held by any session.
+     */
+    public synchronized int size() {
+        return values.size();
+    }
+
+    private void releaseValue(K key, int count) {
+        Value<V> value = values.get(key);
+        // once no session holds the value, remove it and let it be collected by GC
+        if (value != null && (value.references -= count) <= 0) {
+            values.remove(key);
         }
     }
 
     private void trackKey(UUID session, K key) {
-        sessionHolders.compute(session, ($, set) -> {
-            if (set == null) {
-                set = new ObjectOpenHashSet<>();
-            }
-            set.add(key);
-            return set;
-        });
-    }
-
-    private void untrackKey(UUID session, K key) {
-        Set<K> keys = sessionHolders.get(session);
-        if (keys != null) {
-            keys.remove(key);
-        }
+        sessionHolders.computeIfAbsent(session, $ -> new Object2IntOpenHashMap<>()).mergeInt(key, 1, Integer::sum);
     }
 
     private static class Value<V> {
         private final V value;
-        private final Set<UUID> references = new ObjectOpenHashSet<>();
+        private int references;
 
         private Value(V value) {
             this.value = value;
-        }
-
-        private void retain(UUID session) {
-            references.add(session);
-        }
-
-        private boolean release(UUID session) {
-            references.remove(session);
-            return references.isEmpty();
         }
     }
 }
