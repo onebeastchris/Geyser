@@ -46,6 +46,8 @@ import java.util.function.LongSupplier;
  * The client disconnects when it receives a blob it did not ask for or whose hash does not match its id.
  * A blob it asks for and never receives leaves that sub-chunk empty, and holds back every later chunk, for 30 seconds.
  * So a blob is kept until the client has acknowledged every chunk that uses it. Only used on the session's event loop.
+ * <p>
+ * Not cleared on a dimension change: the client still completes chunks of the old dimension, in order, before the new ones.
  */
 public class ChunkBlobCache {
     /**
@@ -53,9 +55,10 @@ public class ChunkBlobCache {
      */
     static final int MAX_BLOBS_IN_FLIGHT = 64 * 25;
     /**
-     * The client stops waiting for a missing blob after 30 seconds.
+     * The client stops waiting for a missing blob 30 seconds after it first asked for it, which can be well after the
+     * chunk was sent. Memory is already bounded by {@link #MAX_BLOBS_IN_FLIGHT}.
      */
-    static final long TTL_NANOS = TimeUnit.SECONDS.toNanos(45);
+    static final long TTL_NANOS = TimeUnit.SECONDS.toNanos(120);
 
     private final boolean configured;
     private final SharedChunkBlobs shared;
@@ -119,14 +122,20 @@ public class ChunkBlobCache {
      */
     public @Nullable ClientCacheMissResponsePacket onBlobStatus(LongList acks, LongList naks) {
         ClientCacheMissResponsePacket response = null;
+        long expiry = nanoTime.getAsLong() + TTL_NANOS;
         for (int i = 0; i < naks.size(); i++) {
             long id = naks.getLong(i);
             InFlight entry = inFlight.get(id);
-            if (entry != null) {
-                if (response == null) {
-                    response = new ClientCacheMissResponsePacket();
-                }
-                // The packet releases its blobs once sent
+            if (entry == null) {
+                continue;
+            }
+            // The client's 30 seconds start now
+            entry.expiry = Math.max(entry.expiry, expiry);
+            if (response == null) {
+                response = new ClientCacheMissResponsePacket();
+            }
+            // The client asks once per chunk that uses the blob; the packet releases its blobs once sent
+            if (!response.getBlobs().containsKey(id)) {
                 response.getBlobs().put(id, entry.blob.retainedDuplicate());
             }
         }

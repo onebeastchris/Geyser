@@ -110,6 +110,36 @@ public class ChunkBlobCacheTest {
     }
 
     @Test
+    void blobAskedForTwiceIsSentOnceWithoutLeaking() {
+        long biomes = sendChunk(cache, "stone").getLong(1);
+        sendChunk(cache, "dirt");
+        ByteBuf blob = shared.acquire(biomes, Unpooled.EMPTY_BUFFER);
+        shared.release(biomes);
+
+        ClientCacheMissResponsePacket response = cache.onBlobStatus(LongList.of(), LongList.of(biomes, biomes));
+        assertNotNull(response);
+        assertEquals(1, response.getBlobs().size());
+        response.release();
+
+        cache.clear();
+        assertEquals(0, blob.refCnt());
+    }
+
+    @Test
+    void requestExtendsTheExpiry() {
+        long id = sendChunk(cache, "stone").getLong(0);
+        now += ChunkBlobCache.TTL_NANOS - 1;
+        cache.onBlobStatus(LongList.of(), LongList.of(id)).release();
+        now += TimeUnit.SECONDS.toNanos(30);
+        cache.expire();
+        // The biome blob the client didn't ask for expired; the requested one is still answered
+        assertEquals(1, cache.blobsInFlight());
+        ClientCacheMissResponsePacket response = cache.onBlobStatus(LongList.of(), LongList.of(id));
+        assertNotNull(response);
+        response.release();
+    }
+
+    @Test
     void unknownIdsAreIgnored() {
         sendChunk(cache, "stone");
         assertNull(cache.onBlobStatus(LongList.of(1, 2), LongList.of(3)));
