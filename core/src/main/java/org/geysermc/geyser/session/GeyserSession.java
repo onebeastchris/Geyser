@@ -1424,6 +1424,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             pistonCache.tick();
             heldChunkCache.prune();
             tickChunkRadius();
+            chunkCache.tick();
 
             worldBorder.tick();
 

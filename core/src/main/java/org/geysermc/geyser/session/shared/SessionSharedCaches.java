@@ -34,6 +34,7 @@ public final class SessionSharedCaches {
     private static final List<SessionSharedCache<?, ?>> VALUES = new ObjectArrayList<>();
 
     public static final SessionSharedRegistries REGISTRIES = register(new SessionSharedRegistries());
+    public static final SharedChunkSections CHUNK_SECTIONS = register(new SharedChunkSections());
 
     private static <K, V, T extends SessionSharedCache<K, V>> T register(T cache) {
         VALUES.add(cache);

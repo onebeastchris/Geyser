@@ -29,10 +29,9 @@ import org.geysermc.mcprotocollib.protocol.data.game.chunk.DataPalette;
 
 /**
  * Acts as a lightweight chunk class that doesn't store biomes, heightmaps or block entities.
+ *
+ * @param keys the {@link org.geysermc.geyser.session.shared.SharedChunkSections} key of each shared section,
+ *             or {@link org.geysermc.geyser.session.shared.SharedChunkSections#NOT_SHARED} for a section only this session holds
  */
-public record GeyserChunk(DataPalette[] sections) {
-
-    public static GeyserChunk from(DataPalette[] sections) {
-        return new GeyserChunk(sections);
-    }
+public record GeyserChunk(DataPalette[] sections, long[] keys) {
 }
