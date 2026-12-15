@@ -239,22 +239,21 @@ public class ChunkRadiusFlowTest {
     }
 
     @Test
-    void heightAboveTheWorldTopDoesNotCount() throws ReflectiveOperationException {
+    void radiusReachesDownFromAboveTheWorldTop() throws ReflectiveOperationException {
         session.setServerRenderDistance(10);
         session.setClientRenderDistance(8);
         spawn();
         chunks.shouldSend(0, 0, 1);
         chunks.setTerrainTop(0, 0, 80);
 
-        // At the overworld's top, 240 blocks above the terrain: √(9² + 15²) ≈ 17.5
-        when(player.position()).thenReturn(Vector3f.from(8, 320, 8));
-        session.tickChunkRadius();
-        assertEquals(18, session.getBedrockChunkRadius());
-
-        // The client's view box stops at the top, so flying higher needs no more
+        // 920 blocks above the terrain: √(9² + 57.5²) ≈ 58.2
         when(player.position()).thenReturn(Vector3f.from(8, 1000, 8));
+        session.tickChunkRadius();
+        assertEquals(59, session.getBedrockChunkRadius());
+
+        when(player.position()).thenReturn(Vector3f.from(8, 5000, 8));
         set("lastTickPosition", null);
         session.tickChunkRadius();
-        assertEquals(18, session.getBedrockChunkRadius());
+        assertEquals(96, session.getBedrockChunkRadius());
     }
 }
