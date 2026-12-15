@@ -1,0 +1,188 @@
+/*
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * @author GeyserMC
+ * @link https://github.com/GeyserMC/Geyser
+ */
+
+
+package org.geysermc.geyser.session.cache;
+
+import com.google.common.hash.Hasher;
+import com.google.common.hash.Hashing;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.geysermc.floodgate.util.DeviceOs;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityInfo;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelChunkWithLightPacket;
+
+/**
+ * Tracks chunks the Bedrock client still holds, so that they are neither blanked when Java unloads them
+ * nor sent again when Java re-sends them unchanged.
+ * <p>
+ * Java unloads a chunk as soon as it leaves the view distance and sends it in full when it comes back.
+ * The Bedrock client keeps every chunk inside a circle around the player of radius ChunkRadiusUpdated + 1,
+ * which is wider than Java's view, so most of those re-sends are chunks the client still has.
+ */
+public class HeldChunkCache {
+    private final GeyserSession session;
+    /**
+     * Chunks Java has loaded, with the hash of the data last sent for them.
+     */
+    private final Long2ObjectMap<Long> sent = new Long2ObjectOpenHashMap<>();
+    /**
+     * Chunks Java has unloaded that the Bedrock client still holds, with the hash of the data last sent for them.
+     */
+    private final Long2ObjectMap<Long> held = new Long2ObjectOpenHashMap<>();
+
+    private int prunedChunkX;
+    private int prunedChunkZ;
+    private int prunedRadius = -1;
+
+    public HeldChunkCache(GeyserSession session) {
+        this.session = session;
+    }
+
+    /**
+     * @return false if the client already holds a chunk with this data
+     */
+    public boolean shouldSend(int chunkX, int chunkZ, long hash) {
+        prune();
+        long key = key(chunkX, chunkZ);
+        @Nullable Long previous = held.remove(key);
+        if (previous == null) {
+            previous = sent.get(key);
+        }
+        sent.put(key, Long.valueOf(hash));
+        return previous == null || previous != hash || !isInClientView(chunkX, chunkZ);
+    }
+
+    /**
+     * Called when Java unloads a chunk.
+     *
+     * @return true if the client must be told to clear the chunk
+     */
+    public boolean clearOnForget(int chunkX, int chunkZ) {
+        prune();
+        long key = key(chunkX, chunkZ);
+        @Nullable Long hash = sent.remove(key);
+        if (hash == null) {
+            // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
+            return false;
+        }
+        if (clientKeepsItsRadius() && isInClientView(chunkX, chunkZ)) {
+            held.put(key, hash);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Forgets the chunks the client dropped because the player moved away or the radius shrank.
+     */
+    public void prune() {
+        int radius = clientViewRadius();
+        Vector3f position = session.getPlayerEntity().position();
+        int chunkX = (int) Math.floor(position.getX()) >> 4;
+        int chunkZ = (int) Math.floor(position.getZ()) >> 4;
+        if (chunkX == prunedChunkX && chunkZ == prunedChunkZ && radius == prunedRadius) {
+            return;
+        }
+        prunedChunkX = chunkX;
+        prunedChunkZ = chunkZ;
+        prunedRadius = radius;
+
+        ObjectIterator<Long2ObjectMap.Entry<Long>> iterator = Long2ObjectMaps.fastIterator(held);
+        while (iterator.hasNext()) {
+            long key = iterator.next().getLongKey();
+            int x = (int) key;
+            int z = (int) (key >> 32);
+            if (!isInCircle(x - chunkX, z - chunkZ, radius)) {
+                iterator.remove();
+                session.getSkullCache().removeSkullsInChunk(x, z);
+            }
+        }
+    }
+
+    /**
+     * Mobile and console clients shrink their chunk radius on their own when low on memory, without telling the server,
+     * so only desktop clients are trusted to keep their whole radius.
+     */
+    private boolean clientKeepsItsRadius() {
+        DeviceOs device = session.getClientData().getDeviceOs();
+        return device == DeviceOs.UWP || device == DeviceOs.WIN32 || device == DeviceOs.OSX || device == DeviceOs.LINUX;
+    }
+
+    public void clear() {
+        sent.clear();
+        held.clear();
+        prunedRadius = -1;
+    }
+
+    private boolean isInClientView(int chunkX, int chunkZ) {
+        Vector3f position = session.getPlayerEntity().position();
+        return isInCircle(chunkX - ((int) Math.floor(position.getX()) >> 4), chunkZ - ((int) Math.floor(position.getZ()) >> 4), clientViewRadius());
+    }
+
+    /**
+     * The radius of the client's player view: ChunkRadiusUpdated + 1. The client applies its own radius requests too,
+     * but Geyser answers each of them (see GeyserSession#setClientRenderDistance).
+     */
+    private int clientViewRadius() {
+        int radius = session.getBedrockChunkRadius();
+        return radius < 0 ? 0 : radius + 1;
+    }
+
+    /**
+     * The client keeps a chunk while {@code dx² + dz² < (radius + 0.5 + √3)²}, measured from its own position.
+     * This uses radius - 1 instead, leaving more than three chunks for movement Geyser has not received yet
+     * and for the rounding of the player position to a chunk.
+     */
+    static boolean isInCircle(int dx, int dz, int radius) {
+        int limit = radius - 1;
+        return limit > 0 && dx * dx + dz * dz < limit * limit;
+    }
+
+    private static long key(int chunkX, int chunkZ) {
+        return ((long) chunkZ << 32) | (chunkX & 0xFFFFFFFFL);
+    }
+
+    /**
+     * A hash of everything in the Java chunk packet that the Bedrock chunk is made from.
+     */
+    public static long hash(ClientboundLevelChunkWithLightPacket packet) {
+        Hasher hasher = Hashing.farmHashFingerprint64().newHasher();
+        hasher.putBytes(packet.getChunkData());
+        for (BlockEntityInfo blockEntity : packet.getBlockEntities()) {
+            hasher.putInt(blockEntity.getX())
+                .putInt(blockEntity.getY())
+                .putInt(blockEntity.getZ())
+                .putInt(blockEntity.getType() == null ? -1 : blockEntity.getType().ordinal())
+                .putInt(blockEntity.getNbt() == null ? 0 : blockEntity.getNbt().hashCode());
+        }
+        return hasher.hash().asLong();
+    }
+}

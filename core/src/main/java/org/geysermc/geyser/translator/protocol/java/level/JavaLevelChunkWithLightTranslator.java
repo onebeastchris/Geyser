@@ -50,6 +50,7 @@ import org.geysermc.geyser.level.chunk.bitarray.BitArrayVersion;
 import org.geysermc.geyser.level.chunk.bitarray.SingletonBitArray;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.HeldChunkCache;
 import org.geysermc.geyser.registry.java.JavaRegistries;
 import org.geysermc.geyser.translator.level.BiomeTranslator;
 import org.geysermc.geyser.translator.level.block.entity.BedrockChunkWantsBlockEntityTag;
@@ -91,6 +92,8 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
             ChunkUtils.updateChunkPosition(session, Vector3i.from(packet.getX() << 4, 0, packet.getZ() << 4));
         }
 
+        boolean resend = session.getHeldChunkCache().shouldSend(packet.getX(), packet.getZ(), HeldChunkCache.hash(packet));
+
         // Ensure that, if the player is using lower world heights, the position is not offset
         int yOffset = session.getChunkCache().getChunkMinY();
         int chunkSize = session.getChunkCache().getChunkHeightY();
@@ -115,13 +118,28 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
         int sectionCountDiff = yOffset - (bedrockDimension.minY() >> 4);
         GeyserChunkSection[] sections = new GeyserChunkSection[chunkSize + sectionCountDiff];
 
+        ChunkSection[] javaSections = new ChunkSection[chunkSize];
+        ByteBuf in = Unpooled.wrappedBuffer(packet.getChunkData());
+        for (int sectionY = 0; sectionY < chunkSize; sectionY++) {
+            ChunkSection javaSection = MinecraftTypes.readChunkSection(in, BlockRegistries.BLOCK_STATES.get().size(),
+                session.javaRegistries().registry(JavaRegistries.BIOME).size());
+            javaSections[sectionY] = javaSection;
+            javaChunks[sectionY] = javaSection.getBlockData();
+            javaBiomes[sectionY] = javaSection.getBiomeData();
+        }
+
+        if (!session.getErosionHandler().isActive()) {
+            session.getChunkCache().addToCache(packet.getX(), packet.getZ(), javaChunks);
+        }
+
+        if (!resend) {
+            // The client still holds this exact chunk
+            return;
+        }
+
         try {
-            ByteBuf in = Unpooled.wrappedBuffer(packet.getChunkData());
             for (int sectionY = 0; sectionY < chunkSize; sectionY++) {
-                ChunkSection javaSection = MinecraftTypes.readChunkSection(in, BlockRegistries.BLOCK_STATES.get().size(),
-                    session.javaRegistries().registry(JavaRegistries.BIOME).size());
-                javaChunks[sectionY] = javaSection.getBlockData();
-                javaBiomes[sectionY] = javaSection.getBiomeData();
+                ChunkSection javaSection = javaSections[sectionY];
 
                 int bedrockSectionY = sectionY + sectionCountDiff;
                 int subChunkIndex = sectionY + yOffset;
@@ -261,10 +279,6 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 }
 
                 sections[bedrockSectionY] = new GeyserChunkSection(layers, subChunkIndex);
-            }
-
-            if (!session.getErosionHandler().isActive()) {
-                session.getChunkCache().addToCache(packet.getX(), packet.getZ(), javaChunks);
             }
 
             final int chunkBlockX = packet.getX() << 4;

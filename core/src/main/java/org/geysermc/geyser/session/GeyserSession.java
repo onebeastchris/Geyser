@@ -181,6 +181,7 @@ import org.geysermc.geyser.session.cache.ComponentCache;
 import org.geysermc.geyser.session.cache.EntityCache;
 import org.geysermc.geyser.session.cache.EntityEffectCache;
 import org.geysermc.geyser.session.cache.FormCache;
+import org.geysermc.geyser.session.cache.HeldChunkCache;
 import org.geysermc.geyser.session.cache.InputCache;
 import org.geysermc.geyser.session.cache.LodestoneCache;
 import org.geysermc.geyser.session.cache.PistonCache;
@@ -310,6 +311,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final EntityEffectCache effectCache;
     private final FormCache formCache;
     private final GameRuleHandler gameRuleHandler;
+    private final HeldChunkCache heldChunkCache;
     private final InputCache inputCache;
     private final LodestoneCache lodestoneCache;
     private final PistonCache pistonCache;
@@ -441,6 +443,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private Vector2i lastChunkPosition = null;
     private int clientRenderDistance = -1;
     private int serverRenderDistance = -1;
+    /**
+     * The last radius sent in a ChunkRadiusUpdatedPacket, or -1.
+     */
+    private int bedrockChunkRadius = -1;
 
     // Exposed for GeyserConnect usage
     protected boolean sentSpawnPacket;
@@ -890,6 +896,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.entityCache = new EntityCache(this);
         this.effectCache = new EntityEffectCache();
         this.formCache = new FormCache(this);
+        this.heldChunkCache = new HeldChunkCache(this);
         this.inputCache = new InputCache(this);
         this.lodestoneCache = new LodestoneCache();
         this.pistonCache = new PistonCache(this);
@@ -1394,6 +1401,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         try {
             inventoryClicksLeft = ClickPlan.MAX_CLICKS_PER_TICK;
             pistonCache.tick();
+            heldChunkCache.prune();
 
             worldBorder.tick();
 
@@ -1907,9 +1915,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     /**
-     * Sends the Bedrock chunk radius in a ChunkRadiusUpdatedPacket.
+     * Sends the Bedrock chunk radius in a ChunkRadiusUpdatedPacket, and remembers it for {@link HeldChunkCache}.
      */
     public void sendChunkRadius(int radius) {
+        this.bedrockChunkRadius = radius;
         ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
         chunkRadiusUpdatedPacket.setRadius(radius);
         upstream.sendPacket(chunkRadiusUpdatedPacket);

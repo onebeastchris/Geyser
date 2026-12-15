@@ -133,6 +133,8 @@ public class DimensionUtils {
         session.getPlayerEntity().setLastTickEndVelocity(Vector3f.ZERO);
         session.setSpawned(false);
         session.setLastChunkPosition(null);
+        // A dimension change releases every chunk the client held
+        session.getHeldChunkCache().clear();
     }
 
     private static void finalizeDimensionSwitch(GeyserSession session, Entity player) {
