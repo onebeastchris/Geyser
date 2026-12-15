@@ -33,7 +33,9 @@ import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.ChunkUtils;
@@ -80,14 +82,15 @@ public class HeldChunkCache {
     private int prunedChunkX;
     private int prunedChunkZ;
     private int prunedRadius = -1;
+    private @Nullable Vector3i publisherPosition;
     /**
      * The radius of the last publisher update, in chunks.
      */
     private int publisherRadius;
     /**
-     * The largest radius the client requested. The client caps the publisher radius at it, and never lowers it.
+     * The largest radius the client requested, or -1. The client caps the publisher radius at it, and never lowers it.
      */
-    private int maxRequestedRadius;
+    private int maxRequestedRadius = -1;
 
     public HeldChunkCache(GeyserSession session) {
         this.session = session;
@@ -215,7 +218,13 @@ public class HeldChunkCache {
         return radius;
     }
 
-    public void onPublisherUpdate(int radius) {
+    /**
+     * Called when Geyser sends a NetworkChunkPublisherUpdatePacket.
+     *
+     * @param radius the radius in chunks
+     */
+    public void onPublisherUpdate(Vector3i position, int radius) {
+        publisherPosition = position;
         publisherRadius = radius;
     }
 
@@ -225,7 +234,6 @@ public class HeldChunkCache {
      */
     public void onRadiusRequest(int radius) {
         maxRequestedRadius = Math.max(maxRequestedRadius, radius);
-        int kept = Math.max(radius, Math.min(publisherRadius, maxRequestedRadius));
         Vector3f position = session.getPlayerEntity().position();
         int chunkX = (int) Math.floor(position.getX()) >> 4;
         int chunkZ = (int) Math.floor(position.getZ()) >> 4;
@@ -236,15 +244,17 @@ public class HeldChunkCache {
             int x = (int) key;
             int z = (int) (key >> 32);
             // Like the chunk radius, a chunk less than the client keeps
-            if (!ChunkUtils.isKept(x - chunkX, z - chunkZ, kept - 1)) {
+            if (!ChunkUtils.isKept(x - chunkX, z - chunkZ, radius - 1) && !isInPublisherArea(x, z, -1)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
             }
         }
         for (Long2LongMap.Entry entry : Long2LongMaps.fastIterable(sent)) {
             long key = entry.getLongKey();
+            int x = (int) key;
+            int z = (int) (key >> 32);
             // Java still has these loaded, so only those the client surely dropped are marked as not sent
-            if (!ChunkUtils.isKept((int) key - chunkX, (int) (key >> 32) - chunkZ, kept)) {
+            if (!ChunkUtils.isKept(x - chunkX, z - chunkZ, radius) && !isInPublisherArea(x, z, 0)) {
                 entry.setValue(UNKNOWN);
             }
         }
@@ -261,6 +271,22 @@ public class HeldChunkCache {
         held.clear();
         terrainTops.clear();
         prunedRadius = -1;
+        // The next publisher update of the new dimension sets it again
+        publisherPosition = null;
+    }
+
+    /**
+     * Geyser assumes the client also keeps the same area (see {@link ChunkUtils#isKept}) around the publisher position,
+     * with min(publisher radius, largest requested radius) in place of the chunk radius + 1.
+     *
+     * @param margin -1 for a chunk well inside the area, 0 for one anywhere in it
+     */
+    private boolean isInPublisherArea(int chunkX, int chunkZ, int margin) {
+        if (publisherPosition == null) {
+            return false;
+        }
+        int radius = Math.min(publisherRadius, maxRequestedRadius);
+        return radius >= 0 && ChunkUtils.isKept(chunkX - (publisherPosition.getX() >> 4), chunkZ - (publisherPosition.getZ() >> 4), radius + margin);
     }
 
     private boolean isInClientView(int chunkX, int chunkZ) {
