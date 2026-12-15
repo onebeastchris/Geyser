@@ -38,6 +38,7 @@ public class BedrockRequestChunkRadiusTranslator extends PacketTranslator<Reques
 
     @Override
     public void translate(GeyserSession session, RequestChunkRadiusPacket packet) {
+        session.getHeldChunkCache().onRadiusRequest(packet.getRadius());
         session.setClientRenderDistance(packet.getRadius());
 
         if (session.isLoggedIn()) {

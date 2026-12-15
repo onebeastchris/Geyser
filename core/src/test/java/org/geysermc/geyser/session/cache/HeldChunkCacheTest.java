@@ -246,6 +246,38 @@ public class HeldChunkCacheTest {
     }
 
     @Test
+    void radiusRequestDropsWhatTheClientDropsUntilAnswered() {
+        cache.onPublisherUpdate(15);
+        cache.shouldSend(11, 0, 42);
+        cache.clearOnForget(11, 0);
+        cache.shouldSend(14, 0, 42);
+        cache.clearOnForget(14, 0);
+        // Still loaded by Java
+        cache.shouldSend(12, 0, 42);
+        cache.shouldSend(13, 0, 42);
+
+        // The publisher area is capped at the largest request, 12, so the client keeps 12 chunks along an axis
+        cache.onRadiusRequest(12);
+        assertFalse(cache.shouldSend(11, 0, 42));
+        assertTrue(cache.shouldSend(14, 0, 42));
+        assertFalse(cache.shouldSend(12, 0, 42));
+        // Dropped by the client: not blanked when Java unloads it, and sent again
+        assertFalse(cache.clearOnForget(13, 0));
+        assertTrue(cache.shouldSend(13, 0, 42));
+    }
+
+    @Test
+    void radiusRequestKeepsThePublisherArea() {
+        cache.onRadiusRequest(20);
+        cache.onPublisherUpdate(15);
+        cache.shouldSend(14, 0, 42);
+        cache.clearOnForget(14, 0);
+
+        cache.onRadiusRequest(8);
+        assertFalse(cache.shouldSend(14, 0, 42));
+    }
+
+    @Test
     void negativeCoordinatesAreDistinct() {
         cache.shouldSend(-1, 1, 42);
         cache.clearOnForget(-1, 1);

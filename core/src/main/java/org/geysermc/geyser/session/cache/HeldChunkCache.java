@@ -80,6 +80,14 @@ public class HeldChunkCache {
     private int prunedChunkX;
     private int prunedChunkZ;
     private int prunedRadius = -1;
+    /**
+     * The radius of the last publisher update, in chunks.
+     */
+    private int publisherRadius;
+    /**
+     * The largest radius the client requested. The client caps the publisher radius at it, and never lowers it.
+     */
+    private int maxRequestedRadius;
 
     public HeldChunkCache(GeyserSession session) {
         this.session = session;
@@ -205,6 +213,41 @@ public class HeldChunkCache {
             }
         }
         return radius;
+    }
+
+    public void onPublisherUpdate(int radius) {
+        publisherRadius = radius;
+    }
+
+    /**
+     * Called when the client requests a chunk radius. The client applies its request at once, and until Geyser answers,
+     * keeps only the chunks inside it or inside the area of the last publisher update.
+     */
+    public void onRadiusRequest(int radius) {
+        maxRequestedRadius = Math.max(maxRequestedRadius, radius);
+        int kept = Math.max(radius, Math.min(publisherRadius, maxRequestedRadius));
+        Vector3f position = session.getPlayerEntity().position();
+        int chunkX = (int) Math.floor(position.getX()) >> 4;
+        int chunkZ = (int) Math.floor(position.getZ()) >> 4;
+
+        ObjectIterator<Long2LongMap.Entry> iterator = Long2LongMaps.fastIterator(held);
+        while (iterator.hasNext()) {
+            long key = iterator.next().getLongKey();
+            int x = (int) key;
+            int z = (int) (key >> 32);
+            // Like the chunk radius, a chunk less than the client keeps
+            if (!ChunkUtils.isKept(x - chunkX, z - chunkZ, kept - 1)) {
+                iterator.remove();
+                session.getSkullCache().removeSkullsInChunk(x, z);
+            }
+        }
+        for (Long2LongMap.Entry entry : Long2LongMaps.fastIterable(sent)) {
+            long key = entry.getLongKey();
+            // Java still has these loaded, so only those the client surely dropped are marked as not sent
+            if (!ChunkUtils.isKept((int) key - chunkX, (int) (key >> 32) - chunkZ, kept)) {
+                entry.setValue(UNKNOWN);
+            }
+        }
     }
 
     /**
