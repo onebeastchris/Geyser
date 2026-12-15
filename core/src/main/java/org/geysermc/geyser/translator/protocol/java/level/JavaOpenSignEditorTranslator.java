@@ -39,7 +39,9 @@ public class JavaOpenSignEditorTranslator extends PacketTranslator<ClientboundOp
         OpenSignPacket openSignPacket = new OpenSignPacket();
         openSignPacket.setPosition(packet.getPosition());
         openSignPacket.setFrontSide(packet.isFrontText());
-        session.sendUpstreamPacket(openSignPacket);
+        // Kept behind block changes held for the sign's chunk, e.g. a sign a plugin placed just before
+        session.getChunkLoadingTracker().holdFor(packet.getPosition().getX() >> 4, packet.getPosition().getZ() >> 4,
+            () -> session.sendUpstreamPacket(openSignPacket));
 
         session.getWorldCache().setEditingSignOnFront(packet.isFrontText());
     }

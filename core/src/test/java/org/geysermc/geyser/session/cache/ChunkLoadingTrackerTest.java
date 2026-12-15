@@ -27,8 +27,11 @@ package org.geysermc.geyser.session.cache;
 
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.OpenSignPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.protocol.java.level.JavaOpenSignEditorTranslator;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundOpenSignEditorPacket;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -39,12 +42,16 @@ import java.util.Queue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.RETURNS_MOCKS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ChunkLoadingTrackerTest {
     private static final long MS = TimeUnit.MILLISECONDS.toNanos(1);
@@ -133,6 +140,28 @@ public class ChunkLoadingTrackerTest {
         answerAll();
         advance(ChunkLoadingTracker.LOAD_MARGIN_NANOS / MS);
         assertEquals(List.of(first, second), sent);
+    }
+
+    @Test
+    void signEditorWaitsForTheHeldSignBlock() {
+        GeyserSession session = mock(GeyserSession.class, RETURNS_MOCKS);
+        when(session.getChunkLoadingTracker()).thenReturn(tracker);
+        doAnswer(invocation -> {
+            send(invocation.getArgument(0));
+            return null;
+        }).when(session).sendUpstreamPacket(any());
+
+        tracker.onChunkSent(0, 0);
+        UpdateBlockPacket sign = translateBlockChange(0, 0);
+        new JavaOpenSignEditorTranslator().translate(session, new ClientboundOpenSignEditorPacket(Vector3i.from(1, 64, 1), true));
+        assertTrue(sent.isEmpty());
+
+        tracker.tick();
+        answerAll();
+        advance(ChunkLoadingTracker.LOAD_MARGIN_NANOS / MS);
+        assertEquals(2, sent.size());
+        assertSame(sign, sent.get(0));
+        assertInstanceOf(OpenSignPacket.class, sent.get(1));
     }
 
     @Test
