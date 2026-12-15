@@ -43,6 +43,7 @@ public class JavaBlockUpdateTranslator extends PacketTranslator<ClientboundBlock
     @Override
     public void translate(GeyserSession session, ClientboundBlockUpdatePacket packet) {
         Vector3i pos = packet.getEntry().getPosition();
+        session.getHeldChunkCache().onBlockChange(pos.getX() >> 4, pos.getZ() >> 4);
         WorldManager worldManager = session.getGeyser().getWorldManager();
         // Platforms where Geyser has direct server access don't allow us to detect actual block changes,
         // hence why those platforms deal with sounds for block placements differently

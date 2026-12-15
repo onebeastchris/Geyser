@@ -50,6 +50,7 @@ public class JavaBlockEntityDataTranslator extends PacketTranslator<ClientboundB
 
     @Override
     public void translate(GeyserSession session, ClientboundBlockEntityDataPacket packet) {
+        session.getHeldChunkCache().onBlockChange(packet.getPosition().getX() >> 4, packet.getPosition().getZ() >> 4);
         final BlockEntityType type = packet.getType();
         if (type == null) {
             return;

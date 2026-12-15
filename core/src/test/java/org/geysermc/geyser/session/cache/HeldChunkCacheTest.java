@@ -80,6 +80,21 @@ public class HeldChunkCacheTest {
     }
 
     @Test
+    void chunkThatRevertsAfterBlockChangesIsSentAgain() {
+        // Sent as A, changed by block updates to B, held, then sent as A again
+        cache.shouldSend(10, 0, 42);
+        cache.onBlockChange(10, 0);
+        assertFalse(cache.clearOnForget(10, 0));
+        assertTrue(cache.shouldSend(10, 0, 42));
+    }
+
+    @Test
+    void blockChangeToAChunkNeverSentIsIgnored() {
+        cache.onBlockChange(10, 0);
+        assertFalse(cache.clearOnForget(10, 0));
+    }
+
+    @Test
     void chunkOutsideTheClientViewIsBlanked() {
         // Client keeps (R + 0.5 + √3) = 18.2 chunks; the mirror stops at R - 1 = 15
         cache.shouldSend(15, 0, 42);

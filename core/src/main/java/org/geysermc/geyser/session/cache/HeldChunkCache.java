@@ -51,6 +51,10 @@ public class HeldChunkCache {
      */
     private static final long UNKNOWN = 0;
     /**
+     * Stands for a chunk whose blocks changed since it was sent, so that no chunk data matches what the client holds.
+     */
+    private static final long CHANGED = 1;
+    /**
      * {@link #hash} returns none of the values below this, so they can stand for a state instead of a hash.
      */
     private static final long RESERVED = 2;
@@ -87,6 +91,16 @@ public class HeldChunkCache {
         }
         sent.put(key, hash);
         return previous != hash || !isInClientView(chunkX, chunkZ);
+    }
+
+    /**
+     * Called when Java changes blocks or block entities in a chunk: the client's copy no longer matches the hash sent.
+     */
+    public void onBlockChange(int chunkX, int chunkZ) {
+        long key = key(chunkX, chunkZ);
+        if (sent.get(key) != UNKNOWN) {
+            sent.put(key, CHANGED);
+        }
     }
 
     /**

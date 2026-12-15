@@ -51,6 +51,7 @@ public class JavaSectionBlocksUpdateTranslator extends PacketTranslator<Clientbo
 
     @Override
     public void translate(GeyserSession session, ClientboundSectionBlocksUpdatePacket packet) {
+        session.getHeldChunkCache().onBlockChange(packet.getChunkX(), packet.getChunkZ());
         DataPalette palette = null;
         if (session.getChunkCache().isCache()) {
             palette = session.getChunkCache().getChunkSection(packet.getChunkX(), packet.getChunkY(), packet.getChunkZ(), true);
