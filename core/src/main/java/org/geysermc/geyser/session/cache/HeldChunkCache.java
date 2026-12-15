@@ -51,7 +51,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * Geyser assumes the Bedrock client keeps every chunk inside a circle around the player of radius
  * ChunkRadiusUpdated + 1, and holds chunks only well inside it. That circle is wider than Java's view, so most of those
  * re-sends would be of chunks the client still has.
- * It also keeps every chunk inside the circle of the last NetworkChunkPublisherUpdate.
+ * Geyser assumes the same for every chunk inside the circle of the last NetworkChunkPublisherUpdate.
  */
 public class HeldChunkCache {
     /**
