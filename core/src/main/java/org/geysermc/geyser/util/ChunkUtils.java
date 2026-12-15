@@ -117,8 +117,10 @@ public class ChunkUtils {
         chunkPublisherUpdatePacket.setPosition(position);
         // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
         // https://github.com/GeyserMC/Geyser/issues/3490
-        chunkPublisherUpdatePacket.setRadius(Math.max(session.getBedrockChunkRadius(), 0) << 4);
+        int radius = Math.max(session.getBedrockChunkRadius(), 0);
+        chunkPublisherUpdatePacket.setRadius(radius << 4);
         session.sendUpstreamPacket(chunkPublisherUpdatePacket);
+        session.getHeldChunkCache().onPublisherUpdate(radius);
     }
 
     /**
