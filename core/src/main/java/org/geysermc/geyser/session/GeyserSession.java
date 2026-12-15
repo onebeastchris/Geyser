@@ -197,6 +197,7 @@ import org.geysermc.geyser.session.cache.waypoint.WaypointCache;
 import org.geysermc.geyser.session.dialog.BuiltInDialog;
 import org.geysermc.geyser.session.dialog.Dialog;
 import org.geysermc.geyser.session.dialog.DialogManager;
+import org.geysermc.geyser.session.shared.SessionSharedCaches;
 import org.geysermc.geyser.skin.SkinManager;
 import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -1335,6 +1336,14 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Mark session as closed before cancelling erosion futures
         closed = true;
         erosionHandler.close();
+
+        // Translations acquire shared values on the event loop and don't start once the session is closed; releasing there
+        // lets one that is still running finish first, so it can't acquire after the release
+        if (tickEventLoop.isShuttingDown()) {
+            SessionSharedCaches.releaseAll(sharedCacheUuid);
+        } else {
+            tickEventLoop.execute(() -> SessionSharedCaches.releaseAll(sharedCacheUuid));
+        }
     }
 
     /**
