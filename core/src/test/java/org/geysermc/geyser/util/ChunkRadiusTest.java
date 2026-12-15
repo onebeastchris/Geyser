@@ -32,6 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ChunkRadiusTest {
@@ -107,9 +108,47 @@ public class ChunkRadiusTest {
         assertEquals(33, ChunkUtils.bedrockChunkRadius(32, 96, 0));
         // ViaVersion's 64: only the chunks sent count
         assertEquals(3, ChunkUtils.bedrockChunkRadius(64, 12, 0));
-        assertEquals(96, ChunkUtils.bedrockChunkRadius(64, 96, 200 * 200));
+        assertEquals(96, ChunkUtils.bedrockChunkRadius(64, 96, 200));
         // A configured view distance of 100 (#3529): Java tracks at most 32
         assertEquals(3, ChunkUtils.bedrockChunkRadius(100, 12, 0));
+    }
+
+    @Test
+    void chunksAreKeptInsideTheCircleAndTheSquare() {
+        // Along an axis the square ends first
+        assertTrue(ChunkUtils.isKept(9, 0, 9));
+        assertFalse(ChunkUtils.isKept(10, 0, 9));
+        assertFalse(ChunkUtils.isKept(0, -11, 9));
+        // On the diagonal the circle does: √98 ≈ 9.9 and √128 ≈ 11.3 against 9.5 + √3 ≈ 11.2
+        assertTrue(ChunkUtils.isKept(7, -7, 9));
+        assertFalse(ChunkUtils.isKept(8, 8, 9));
+        for (int dx = 0; dx <= 33; dx++) {
+            for (int dz = 0; dz <= 33; dz++) {
+                int radius = ChunkUtils.radiusToKeep(dx, dz);
+                for (int r = 0; r <= 48; r++) {
+                    double circle = r + 0.5 + Math.sqrt(3);
+                    assertEquals(Math.max(dx, dz) <= r + 1 && dx * dx + dz * dz < circle * circle, r >= radius, dx + "," + dz + " at " + r);
+                }
+            }
+        }
+    }
+
+    /**
+     * Paper sends a view one larger than the client's request while the server's view distance allows it, as seen in packet logs.
+     */
+    @Test
+    void paperViewAboveTheRequestAddsAtMostOneChunk() {
+        for (int request = 2; request < 32; request++) {
+            int needed = 0;
+            for (int dx = -request - 3; dx <= request + 3; dx++) {
+                for (int dz = -request - 3; dz <= request + 3; dz++) {
+                    if (JavaView.CIRCLE.sends(dx, dz, request + 1)) {
+                        needed = Math.max(needed, ChunkUtils.radiusToKeep(dx, dz));
+                    }
+                }
+            }
+            assertTrue(ChunkUtils.bedrockChunkRadius(32, request, needed) <= request + 2, "request " + request);
+        }
     }
 
     @Test
@@ -190,18 +229,19 @@ public class ChunkRadiusTest {
 
         int radius = ChunkUtils.bedrockChunkRadius(reported, request, 0);
         int farthest = 0;
+        int needed = 0;
         for (int[] chunk : sent) {
             farthest = chunk[2];
-            if (!ChunkUtils.isKept(chunk[2], radius)) {
-                radius = ChunkUtils.bedrockChunkRadius(reported, request, farthest);
-            }
+            needed = Math.max(needed, ChunkUtils.radiusToKeep(chunk[0], chunk[1]));
+            radius = Math.max(radius, ChunkUtils.bedrockChunkRadius(reported, request, needed));
             double keep = radius + CLIENT_KEEP_SLACK;
-            assertTrue(chunk[2] < keep * keep, context + ": chunk " + chunk[0] + "," + chunk[1] + " dropped at radius " + radius);
+            assertTrue(chunk[2] < keep * keep && Math.max(Math.abs(chunk[0]), Math.abs(chunk[1])) <= radius + 1,
+                context + ": chunk " + chunk[0] + "," + chunk[1] + " dropped at radius " + radius);
         }
-        assertEquals(ChunkUtils.bedrockChunkRadius(reported, request, farthest), radius, context);
+        assertEquals(ChunkUtils.bedrockChunkRadius(reported, request, needed), radius, context);
 
         // Above the request only to keep Java's chunks
-        boolean forced = !ChunkUtils.isKept(farthest, radius - 1);
+        boolean forced = needed >= radius;
         assertTrue(radius <= request + 1 || forced, context + ": radius " + radius);
 
         // The client renders dx² + dz² < (radius + 1)²

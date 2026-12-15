@@ -45,9 +45,9 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * nor sent again when Java re-sends them unchanged.
  * <p>
  * Java unloads a chunk as soon as it leaves the view distance and sends it in full when it comes back.
- * Geyser assumes the Bedrock client keeps every chunk inside a circle around the player of radius
- * ChunkRadiusUpdated + 1, and holds chunks only well inside it. That circle is wider than Java's view, so most of those
- * re-sends would be of chunks the client still has.
+ * Geyser assumes the Bedrock client keeps every chunk that is inside both a circle and a square around the player (see
+ * {@link ChunkUtils#isKept}), and holds chunks only a chunk inside it. That area is larger than Java's view, so some of
+ * those re-sends would be of chunks the client still has.
  */
 public class HeldChunkCache {
     /**
@@ -142,14 +142,13 @@ public class HeldChunkCache {
         if (radius < 0) {
             return true;
         }
-        int distanceSquared = distanceSquared(chunkX, chunkZ);
-        if (clientKeepsItsRadius() && ChunkUtils.isKept(distanceSquared, radius)) {
+        if (clientKeepsItsRadius() && isKept(chunkX, chunkZ, radius)) {
             held.put(key, hash);
             return false;
         }
-        // Over a chunk outside the circle Geyser assumes the client keeps, assume it dropped the chunk already, e.g. one Java
+        // Over a chunk outside the area Geyser assumes the client keeps, assume it dropped the chunk already, e.g. one Java
         // unloads late behind fast flight
-        return ChunkUtils.isKept(distanceSquared, radius + 2);
+        return isKept(chunkX, chunkZ, radius + 2);
     }
 
     public boolean isHeld(int chunkX, int chunkZ) {
@@ -176,9 +175,7 @@ public class HeldChunkCache {
             long key = iterator.next().getLongKey();
             int x = (int) key;
             int z = (int) (key >> 32);
-            int dx = x - chunkX;
-            int dz = z - chunkZ;
-            if (radius < 0 || !ChunkUtils.isKept(dx * dx + dz * dz, radius)) {
+            if (radius < 0 || !ChunkUtils.isKept(x - chunkX, z - chunkZ, radius)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
             }
@@ -195,19 +192,19 @@ public class HeldChunkCache {
     }
 
     /**
-     * @return the squared distance from the given chunk to the farthest chunk Java has loaded within its view reach,
-     * leaving out chunks of an area the player left, e.g. by a teleport, that Java has not unloaded yet
+     * @return the smallest chunk radius around the given chunk that keeps every chunk Java has loaded within its view
+     * reach, leaving out chunks of an area the player left, e.g. by a teleport, that Java has not unloaded yet
      */
-    public int farthestLoadedChunkSquared(int chunkX, int chunkZ) {
-        int farthest = 0;
+    public int radiusToKeepLoadedChunks(int chunkX, int chunkZ) {
+        int radius = 0;
         for (long key : sent.keySet()) {
             int dx = (int) key - chunkX;
             int dz = (int) (key >> 32) - chunkZ;
             if (Math.max(Math.abs(dx), Math.abs(dz)) <= ChunkUtils.MAX_JAVA_VIEW_REACH) {
-                farthest = Math.max(farthest, dx * dx + dz * dz);
+                radius = Math.max(radius, ChunkUtils.radiusToKeep(dx, dz));
             }
         }
-        return farthest;
+        return radius;
     }
 
     /**
@@ -225,17 +222,15 @@ public class HeldChunkCache {
 
     private boolean isInClientView(int chunkX, int chunkZ) {
         int radius = session.getBedrockChunkRadius();
-        return radius >= 0 && ChunkUtils.isKept(distanceSquared(chunkX, chunkZ), radius);
+        return radius >= 0 && isKept(chunkX, chunkZ, radius);
     }
 
     /**
-     * The squared distance from the player's chunk, where Geyser measures the chunk radius from
+     * {@link ChunkUtils#isKept} from the player's chunk, where Geyser measures the chunk radius from
      */
-    private int distanceSquared(int chunkX, int chunkZ) {
+    private boolean isKept(int chunkX, int chunkZ, int radius) {
         Vector3f position = session.getPlayerEntity().position();
-        int dx = chunkX - ((int) Math.floor(position.getX()) >> 4);
-        int dz = chunkZ - ((int) Math.floor(position.getZ()) >> 4);
-        return dx * dx + dz * dz;
+        return ChunkUtils.isKept(chunkX - ((int) Math.floor(position.getX()) >> 4), chunkZ - ((int) Math.floor(position.getZ()) >> 4), radius);
     }
 
     private static long key(int chunkX, int chunkZ) {

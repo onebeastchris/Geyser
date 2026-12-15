@@ -97,12 +97,26 @@ public class HeldChunkCacheTest {
 
     @Test
     void chunkAtTheEdgeOfTheClientViewIsBlanked() {
-        // Client keeps (R + 1.5 + √3) = 18.2 chunks; held up to a chunk less
-        cache.shouldSend(17, 0, 42);
-        assertFalse(cache.clearOnForget(17, 0));
-        cache.shouldSend(18, 0, 42);
-        assertTrue(cache.clearOnForget(18, 0));
-        assertTrue(cache.shouldSend(18, 0, 42));
+        // Client keeps R + 1 = 16 chunks along an axis; held up to a chunk less
+        cache.shouldSend(15, 0, 42);
+        assertFalse(cache.clearOnForget(15, 0));
+        cache.shouldSend(16, 0, 42);
+        assertTrue(cache.clearOnForget(16, 0));
+        assertTrue(cache.shouldSend(16, 0, 42));
+    }
+
+    /**
+     * Client render distance 8: radius 9, so the client drops a chunk more than 10 away along an axis.
+     */
+    @Test
+    void chunkPassedOnTheWayOutIsSentAgainAfterTurningBack() {
+        when(session.getBedrockChunkRadius()).thenReturn(9);
+        cache.shouldSend(9, 0, 42);
+        assertFalse(cache.clearOnForget(9, 0));
+        moveTo(-2, 0);
+        cache.prune();
+        moveTo(0, 0);
+        assertTrue(cache.shouldSend(9, 0, 42));
     }
 
     @Test
@@ -192,7 +206,8 @@ public class HeldChunkCacheTest {
     void farthestChunkLeavesOutChunksBeyondJavasView() {
         cache.shouldSend(10, 10, 42);
         cache.shouldSend(200, 0, 42);
-        assertEquals(200, cache.farthestLoadedChunkSquared(0, 0));
+        // √200 - 0.5 - √3 ≈ 11.9
+        assertEquals(12, cache.radiusToKeepLoadedChunks(0, 0));
     }
 
     @Test

@@ -135,9 +135,14 @@ public class ChunkRadiusFlowTest {
         assertEquals(3, session.getBedrockChunkRadius());
         sent();
 
+        chunks.shouldSend(4, 0, 1);
+        session.coverChunk(4, 0);
+        assertTrue(sent().isEmpty());
+
+        // Inside the circle of radius 3, but outside its square
         chunks.shouldSend(5, 0, 1);
         session.coverChunk(5, 0);
-        assertTrue(sent().isEmpty());
+        assertEquals(4, radius(sent().get(0)));
 
         // A 1.8 view distance of 10: the corner is √200 ≈ 14.1 chunks away
         chunks.shouldSend(10, 10, 1);
@@ -170,6 +175,7 @@ public class ChunkRadiusFlowTest {
             session.coverChunk(chunk[0], chunk[1]);
             double keep = session.getBedrockChunkRadius() + slack;
             assertTrue(chunk[0] * chunk[0] + chunk[1] * chunk[1] < keep * keep);
+            assertTrue(Math.max(Math.abs(chunk[0]), Math.abs(chunk[1])) <= session.getBedrockChunkRadius() + 1);
         }
         // Set by the corners, √200 ≈ 14.1 chunks away
         assertEquals(12, session.getBedrockChunkRadius());

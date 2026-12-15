@@ -124,24 +124,22 @@ public class ChunkUtils {
      * Java's view for a Geyser player is the server's view distance, lowered to the client's request that Geyser forwards
      * in ClientInformation. From 1.18 on its shape is a circle that reaches one chunk past the view distance on the axes,
      * so view + 1 shows everything Java sends without a ring of chunks that never load.
-     * Servers before 1.18 send a square, whose corners need a larger radius; {@code farthestChunkSquared}, the squared
-     * distance of the farthest chunk Java has loaded, raises the radius to keep those.
+     * Servers before 1.18 send a square, whose corners need a larger radius; {@code loadedRadius} raises the radius to
+     * keep those.
      * Capped at 96, as a larger value crashes mobile clients and 96 is the maximum of any Bedrock platform.
      *
      * @param serverViewDistance the view distance the server sent; above 32 it is ViaVersion's placeholder for servers
      *                           before 1.14, which send their own view distance, so only the chunks sent count
      * @param clientViewDistance the radius the client requested, or -1
+     * @param loadedRadius the largest {@link #radiusToKeep} of the chunks Java has loaded, or 0
      */
-    public static int bedrockChunkRadius(int serverViewDistance, int clientViewDistance, int farthestChunkSquared) {
+    public static int bedrockChunkRadius(int serverViewDistance, int clientViewDistance, int loadedRadius) {
         int view = serverViewDistance > 32 ? MIN_JAVA_VIEW_DISTANCE : serverViewDistance;
         if (clientViewDistance > 0) {
             view = Math.min(view, clientViewDistance);
         }
         int radius = Math.max(view, MIN_JAVA_VIEW_DISTANCE) + 1;
-        while (radius < 96 && !isKept(farthestChunkSquared, radius)) {
-            radius++;
-        }
-        return Math.min(radius, 96);
+        return Math.min(Math.max(radius, loadedRadius), 96);
     }
 
     /**
@@ -163,13 +161,23 @@ public class ChunkUtils {
     }
 
     /**
-     * Geyser's model of the client keeps a chunk while {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from the
-     * player's position.
-     * This leaves out one chunk for the rounding of the position to a chunk and for movement Geyser has not received yet.
+     * Geyser's model of the client keeps a chunk while {@code max(|dx|, |dz|) <= radius + 1} and
+     * {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from the player's chunk.
+     * This leaves out one chunk in both for movement Geyser has not received yet.
      */
-    public static boolean isKept(int distanceSquared, int radius) {
+    public static boolean isKept(int dx, int dz, int radius) {
         double keep = radius + 0.5 + MathUtils.SQRT_OF_THREE;
-        return distanceSquared < keep * keep;
+        return Math.max(Math.abs(dx), Math.abs(dz)) <= radius && dx * dx + dz * dz < keep * keep;
+    }
+
+    /**
+     * @return the smallest chunk radius with which the client keeps a chunk Java sends. Unlike {@link #isKept}, this uses
+     * the whole {@code radius + 1} along the axes: Paper's view reaches that far, and a larger radius shows a ring of
+     * chunks Java never sends.
+     */
+    public static int radiusToKeep(int dx, int dz) {
+        int circle = (int) Math.floor(Math.sqrt(dx * dx + dz * dz) - 0.5 - MathUtils.SQRT_OF_THREE) + 1;
+        return Math.max(Math.max(Math.abs(dx), Math.abs(dz)) - 1, circle);
     }
 
     /**

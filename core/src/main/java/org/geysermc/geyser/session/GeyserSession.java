@@ -1924,19 +1924,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     private int computeBedrockChunkRadius() {
-        int farthest = 0;
+        int loadedRadius = 0;
         Vector2i centre = chunkRadiusCentre();
         if (centre != null) {
-            farthest = heldChunkCache.farthestLoadedChunkSquared(centre.getX(), centre.getY());
+            loadedRadius = heldChunkCache.radiusToKeepLoadedChunks(centre.getX(), centre.getY());
         }
-        return chunkRadiusFor(farthest);
+        return chunkRadiusFor(loadedRadius);
     }
 
-    private int chunkRadiusFor(int farthestChunkSquared) {
-        int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, farthestChunkSquared);
+    private int chunkRadiusFor(int loadedRadius) {
+        int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, loadedRadius);
         radius = ChunkUtils.coverHeight(radius, blocksAboveTerrain());
-        // Java's view trails the client's position while moving fast; the keep circle Geyser assumes is only about two
-        // chunks wider than it
+        // Java's view trails the client's position while moving fast; the client keeps at most a chunk more than it
         return fastMovementTicks > 0 ? Math.min(radius + 1, 96) : radius;
     }
 
@@ -1972,7 +1971,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     /**
-     * Raises the chunk radius before a chunk is sent outside the circle Geyser assumes the client keeps, e.g. a corner of
+     * Raises the chunk radius before a chunk is sent outside the area Geyser assumes the client keeps, e.g. a corner of
      * the square view of servers before 1.18.
      */
     public void coverChunk(int chunkX, int chunkZ) {
@@ -1986,9 +1985,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             // Outside any Java view, e.g. a position that has not caught up with a teleport yet
             return;
         }
-        int distanceSquared = dx * dx + dz * dz;
-        if (!ChunkUtils.isKept(distanceSquared, this.bedrockChunkRadius)) {
-            applyChunkRadius(chunkRadiusFor(distanceSquared));
+        int needed = ChunkUtils.radiusToKeep(dx, dz);
+        if (needed > this.bedrockChunkRadius) {
+            applyChunkRadius(chunkRadiusFor(needed));
         }
     }
 
