@@ -133,7 +133,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
         }
 
         if (!resend) {
-            // The client still holds this exact chunk
+            // Held with this exact data, so not sent again
             return;
         }
 

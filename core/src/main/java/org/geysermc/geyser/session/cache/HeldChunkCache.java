@@ -42,8 +42,9 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * nor sent again when Java re-sends them unchanged.
  * <p>
  * Java unloads a chunk as soon as it leaves the view distance and sends it in full when it comes back.
- * The Bedrock client keeps every chunk inside a circle around the player of radius ChunkRadiusUpdated + 1,
- * which is wider than Java's view, so most of those re-sends are chunks the client still has.
+ * Geyser assumes the Bedrock client keeps every chunk inside a circle around the player of radius
+ * ChunkRadiusUpdated + 1, and holds chunks only well inside it. That circle is wider than Java's view, so most of those
+ * re-sends would be of chunks the client still has.
  */
 public class HeldChunkCache {
     /**
@@ -155,8 +156,8 @@ public class HeldChunkCache {
     }
 
     /**
-     * Mobile and console clients shrink their chunk radius on their own when low on memory, without telling the server,
-     * so only desktop clients are trusted to keep their whole radius.
+     * Only desktop clients are trusted to keep their whole radius, as mobile and console clients may shrink it on their
+     * own when low on memory, without telling the server.
      */
     private boolean clientKeepsItsRadius() {
         DeviceOs device = session.getClientData().getDeviceOs();
@@ -181,8 +182,8 @@ public class HeldChunkCache {
     }
 
     /**
-     * The radius of the client's player view: ChunkRadiusUpdated + 1. The client applies its own radius requests too,
-     * but Geyser answers each of them (see GeyserSession#setClientRenderDistance).
+     * The radius Geyser assumes the client keeps chunks in: ChunkRadiusUpdated + 1. Geyser answers every radius request
+     * (see GeyserSession#setClientRenderDistance), so the last radius it sent is the one to use.
      */
     private int clientViewRadius() {
         int radius = session.getBedrockChunkRadius();
@@ -190,8 +191,8 @@ public class HeldChunkCache {
     }
 
     /**
-     * The client keeps a chunk while {@code dx² + dz² < (radius + 0.5 + √3)²}, measured from its own position.
-     * This uses radius - 1 instead, leaving more than three chunks for movement Geyser has not received yet
+     * Geyser's model of the client keeps a chunk while {@code dx² + dz² < (radius + 0.5 + √3)²}, measured from the
+     * player's position. This uses radius - 1 instead, leaving more than three chunks for movement Geyser has not received yet
      * and for the rounding of the player position to a chunk.
      */
     static boolean isInCircle(int dx, int dz, int radius) {

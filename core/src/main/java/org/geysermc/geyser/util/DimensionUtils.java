@@ -133,7 +133,7 @@ public class DimensionUtils {
         session.getPlayerEntity().setLastTickEndVelocity(Vector3f.ZERO);
         session.setSpawned(false);
         session.setLastChunkPosition(null);
-        // A dimension change releases every chunk the client held
+        // Nothing held in the old dimension carries over
         session.getHeldChunkCache().clear();
     }
 
