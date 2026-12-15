@@ -159,7 +159,13 @@ public class HeldChunkCache {
         return device == DeviceOs.UWP || device == DeviceOs.WIN32 || device == DeviceOs.OSX || device == DeviceOs.LINUX;
     }
 
+    /**
+     * Forgets every chunk, on a dimension change or a respawn.
+     */
     public void clear() {
+        for (long key : held.keySet()) {
+            session.getSkullCache().removeSkullsInChunk((int) key, (int) (key >> 32));
+        }
         sent.clear();
         held.clear();
         prunedRadius = -1;

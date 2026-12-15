@@ -140,6 +140,18 @@ public class HeldChunkCacheTest {
     }
 
     @Test
+    void respawnInTheSameWorldForgetsEverything() {
+        cache.shouldSend(10, 0, 42);
+        cache.shouldSend(11, 0, 42);
+        cache.clearOnForget(11, 0);
+        // Died: Java forgets nothing, and sends the chunks again after the respawn
+        cache.clear();
+        verify(skullCache).removeSkullsInChunk(11, 0);
+        assertTrue(cache.shouldSend(10, 0, 42));
+        assertTrue(cache.shouldSend(11, 0, 42));
+    }
+
+    @Test
     void chunkThatWasNeverSentIsNotCleared() {
         assertFalse(cache.clearOnForget(3, 3));
         cache.shouldSend(3, 3, 42);
