@@ -6,9 +6,15 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkChunkPublisherUpdatePacket;
+import org.geysermc.floodgate.util.DeviceOs;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.level.BedrockDimension;
+import org.geysermc.geyser.session.auth.BedrockClientData;
 import org.geysermc.geyser.session.cache.HeldChunkCache;
+import org.geysermc.geyser.translator.protocol.java.level.JavaSetChunkCacheCenterTranslator;
+import org.geysermc.geyser.util.ChunkUtils;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundSetChunkCacheCenterPacket;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -19,6 +25,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -284,5 +291,39 @@ public class ChunkRadiusFlowTest {
         set("lastTickPosition", null);
         session.tickChunkRadius();
         assertEquals(96, session.getBedrockChunkRadius());
+    }
+
+    @Test
+    void spectatingMovesThePublisherWithJavasViewCentre() throws ReflectiveOperationException {
+        session.setServerRenderDistance(10);
+        session.setClientRenderDistance(8);
+        spawn();
+        chunks.onRadiusRequest(8);
+        set("spectatedEntity", mock(Entity.class));
+        BedrockClientData clientData = mock(BedrockClientData.class);
+        when(clientData.getDeviceOs()).thenReturn(DeviceOs.UWP);
+        set("clientData", clientData);
+        sent();
+
+        // Java keeps the spectating player on the camera entity, so the view centre follows it; the Bedrock player stays
+        new JavaSetChunkCacheCenterTranslator().translate(session, new ClientboundSetChunkCacheCenterPacket(40, 0));
+        NetworkChunkPublisherUpdatePacket update = assertInstanceOf(NetworkChunkPublisherUpdatePacket.class, sent().get(0));
+        assertEquals(40 << 4, update.getPosition().getX());
+
+        // A chunk arriving doesn't move the publisher back to the player
+        ChunkUtils.updateChunkPosition(session);
+        assertTrue(sent().isEmpty());
+        assertEquals(Vector2i.from(40, 0), session.getLastChunkPosition());
+
+        // Chunks around the entity are held; the publisher keeps a chunk less than the requested 8
+        chunks.shouldSend(47, 0, 1);
+        assertFalse(chunks.clearOnForget(47, 0));
+        assertFalse(chunks.shouldSend(47, 0, 1));
+        chunks.shouldSend(49, 0, 1);
+        assertTrue(chunks.clearOnForget(49, 0), "outside the held area, blanked");
+        // Those around the player are not, as Java re-sends them when spectating ends
+        chunks.shouldSend(2, 0, 1);
+        assertFalse(chunks.clearOnForget(2, 0));
+        assertTrue(chunks.shouldSend(2, 0, 1));
     }
 }

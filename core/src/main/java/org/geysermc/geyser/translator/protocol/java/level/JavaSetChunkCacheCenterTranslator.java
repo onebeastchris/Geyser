@@ -26,6 +26,7 @@
 package org.geysermc.geyser.translator.protocol.java.level;
 
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundSetChunkCacheCenterPacket;
+import org.cloudburstmc.math.vector.Vector2i;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
@@ -37,7 +38,10 @@ public class JavaSetChunkCacheCenterTranslator extends PacketTranslator<Clientbo
 
     @Override
     public void translate(GeyserSession session, ClientboundSetChunkCacheCenterPacket packet) {
-        if (!session.isSpawned() && session.getLastChunkPosition() == null) {
+        session.setJavaChunkCacheCenter(Vector2i.from(packet.getChunkX(), packet.getChunkZ()));
+        if (session.isSpawned()) {
+            ChunkUtils.updateChunkPosition(session);
+        } else if (session.getLastChunkPosition() == null) {
             ChunkUtils.updateChunkPosition(session, Vector3i.from(packet.getChunkX() << 4, 64, packet.getChunkZ() << 4));
         }
     }

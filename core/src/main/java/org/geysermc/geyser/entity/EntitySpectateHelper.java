@@ -37,6 +37,7 @@ import org.geysermc.geyser.api.entity.data.GeyserEntityDataTypes;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.impl.camera.CameraDefinitions;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.MathUtils;
 
 import java.util.Objects;
@@ -77,6 +78,7 @@ public final class EntitySpectateHelper {
         }
         setSelfHidden(session, true);
         apply(session, target, SpectateMode.FIRST_PERSON);
+        ChunkUtils.updateChunkPosition(session);
     }
 
     public static void stop(GeyserSession session) {
@@ -90,6 +92,7 @@ public final class EntitySpectateHelper {
             target.sendSpectateInvisible(false);
         }
         setSelfHidden(session, false);
+        ChunkUtils.updateChunkPosition(session);
         // Hand the camera back as the default first-person preset, then clear a few ticks later to re-enable F5. Clearing directly
         // gets ignored after a reconnect while a camera set is still in flight, but a set instruction restores the view either way.
         CameraInstructionPacket reset = new CameraInstructionPacket();
