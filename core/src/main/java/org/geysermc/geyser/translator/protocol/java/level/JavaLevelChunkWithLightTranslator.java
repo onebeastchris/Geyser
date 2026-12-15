@@ -77,7 +77,6 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
 import java.io.IOException;
 import java.util.BitSet;
 import java.util.List;
-import java.util.Map;
 
 import static org.geysermc.geyser.util.ChunkUtils.EMPTY_BLOCK_STORAGE;
 import static org.geysermc.geyser.util.ChunkUtils.EMPTY_CHUNK_SECTION_SIZE;
@@ -286,21 +285,18 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                     if (session.getPreferencesCache().showCustomSkulls() && type == BlockEntityType.SKULL && tag != null && tag.containsKey("profile")) {
                         BlockDefinition blockDefinition = SkullBlockEntityTranslator.translateSkull(session, tag, Vector3i.from(x + chunkBlockX, y, z + chunkBlockZ), blockState);
                         if (blockDefinition != null) {
-                            int bedrockSectionY = (y >> 4) - (bedrockDimension.minY() >> 4);
-                            int subChunkIndex = (y >> 4) + (bedrockDimension.minY() >> 4);
-                            if (0 <= bedrockSectionY && bedrockSectionY < maxBedrockSectionY) {
-                                // Custom skull is in a section accepted by Bedrock
-                                GeyserChunkSection bedrockSection = sections[bedrockSectionY];
-                                IntList palette = bedrockSection.getBlockStorageArray()[0].getPalette();
-                                if (palette instanceof IntImmutableList || palette instanceof IntLists.Singleton) {
-                                    // TODO there has to be a better way to expand the palette .-.
-                                    bedrockSection = bedrockSection.copy(subChunkIndex);
-                                    sections[bedrockSectionY] = bedrockSection;
-                                }
-                                bedrockSection.setFullBlock(x, y & 0xF, z, 0, blockDefinition.getRuntimeId());
-                            }
+                            setBlock(session, sections, bedrockDimension, x, y, z, blockDefinition.getRuntimeId());
                         }
                     }
+                }
+            }
+
+            // Item frames are blocks on Bedrock; put them in the chunk, as a block update for a chunk the client is still loading pauses its packet handling
+            for (ItemFrameEntity itemFrame : session.getItemFrameCache().values()) {
+                Vector3i position = itemFrame.getBedrockPosition();
+                if ((position.getX() >> 4) == packet.getX() && (position.getZ() >> 4) == packet.getZ()) {
+                    setBlock(session, sections, bedrockDimension, position.getX() & 0xF, position.getY(), position.getZ() & 0xF, itemFrame.getBlockDefinition().getRuntimeId());
+                    bedrockBlockEntities.add(itemFrame.getBlockEntityTag());
                 }
             }
 
@@ -381,15 +377,6 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 byteBuf.release();
             }
         }
-
-        for (Map.Entry<Vector3i, ItemFrameEntity> entry : session.getItemFrameCache().entrySet()) {
-            Vector3i position = entry.getKey();
-            if ((position.getX() >> 4) == packet.getX() && (position.getZ() >> 4) == packet.getZ()) {
-                // Update this item frame so it doesn't get lost in the abyss
-                //TODO optimize
-                entry.getValue().updateBlock(true);
-            }
-        }
     }
 
     /**
@@ -447,5 +434,33 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 session.getBlockMappings().getBedrockAir().getRuntimeId(), // Air - see BlockStorage's constructor for more information
                 session.getBlockMappings().getBedrockWater().getRuntimeId());
         return new BlockStorage[]{ layer0, new BlockStorage(BitArrayVersion.V1.createArray(BlockStorage.SIZE, waterloggedXZY), layer1Palette) };
+    }
+
+    /**
+     * Sets a layer 0 block in a section that is already translated, if Bedrock accepts its height.
+     *
+     * @param x the x position relative to the chunk
+     * @param y the absolute y position
+     * @param z the z position relative to the chunk
+     */
+    private static void setBlock(GeyserSession session, GeyserChunkSection[] sections, BedrockDimension bedrockDimension, int x, int y, int z, int runtimeId) {
+        int bedrockSectionY = (y >> 4) - (bedrockDimension.minY() >> 4);
+        if (bedrockSectionY < 0 || bedrockSectionY >= Math.min(sections.length, bedrockDimension.height() >> 4)) {
+            return;
+        }
+        int subChunkIndex = y >> 4;
+        GeyserChunkSection section = sections[bedrockSectionY];
+        if (section == null) {
+            section = new GeyserChunkSection(new BlockStorage[]{ new BlockStorage(session.getBlockMappings().getBedrockAir().getRuntimeId()) }, subChunkIndex);
+            sections[bedrockSectionY] = section;
+        } else {
+            IntList palette = section.getBlockStorageArray()[0].getPalette();
+            if (palette instanceof IntImmutableList || palette instanceof IntLists.Singleton) {
+                // The singleton palette can't grow
+                section = section.copy(subChunkIndex);
+                sections[bedrockSectionY] = section;
+            }
+        }
+        section.setFullBlock(x, y & 0xF, z, 0, runtimeId);
     }
 }

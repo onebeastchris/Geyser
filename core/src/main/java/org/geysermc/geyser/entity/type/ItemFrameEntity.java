@@ -55,10 +55,12 @@ public class ItemFrameEntity extends HangingEntity {
      * Used for getting the Bedrock block position.
      * Blocks deal with integers whereas entities deal with floats.
      */
+    @Getter
     private final Vector3i bedrockPosition;
     /**
      * Specific block 'state' we are emulating in Bedrock.
      */
+    @Getter
     private BlockDefinition blockDefinition;
     /**
      * Rotation of item in frame.
@@ -207,15 +209,15 @@ public class ItemFrameEntity extends HangingEntity {
 
         BlockEntityDataPacket blockEntityDataPacket = new BlockEntityDataPacket();
         blockEntityDataPacket.setBlockPosition(bedrockPosition);
-        if (cachedTag != null) {
-            blockEntityDataPacket.setData(cachedTag);
-        } else {
-            blockEntityDataPacket.setData(getDefaultTag());
-        }
+        blockEntityDataPacket.setData(getBlockEntityTag());
 
         session.sendUpstreamPacket(blockEntityDataPacket);
 
         changed = false;
+    }
+
+    public NbtMap getBlockEntityTag() {
+        return cachedTag != null ? cachedTag : getDefaultTag();
     }
 
     @Override
