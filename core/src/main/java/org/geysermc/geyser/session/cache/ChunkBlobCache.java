@@ -105,6 +105,7 @@ public class ChunkBlobCache {
             }
             // Uniform sub-chunks and biomes repeat across chunks
             entry.refs++;
+            entry.pending++;
             entry.expiry = expiry;
             blobsInFlight++;
             ids.add(id);
@@ -117,7 +118,8 @@ public class ChunkBlobCache {
      * Handles a ClientCacheBlobStatusPacket. The client acknowledges a blob of a chunk once it has it, including after
      * it asked for it, so only acknowledgements release blobs.
      *
-     * @return the requested blobs that are still known, or null if there are none
+     * @return the requested blobs that are still known and not answered yet for every chunk sent with them, or null if
+     * there are none
      */
     public @Nullable ClientCacheMissResponsePacket onBlobStatus(LongList acks, LongList naks) {
         ClientCacheMissResponsePacket response = null;
@@ -125,9 +127,11 @@ public class ChunkBlobCache {
         for (int i = 0; i < naks.size(); i++) {
             long id = naks.getLong(i);
             InFlight entry = inFlight.get(id);
-            if (entry == null) {
+            // Only answered once per chunk sent with the blob, so that repeated requests can't make Geyser send it again and again
+            if (entry == null || entry.pending == 0) {
                 continue;
             }
+            entry.pending--;
             // A request extends the blob's lifetime
             entry.expiry = Math.max(entry.expiry, expiry);
             if (response == null) {
@@ -144,6 +148,7 @@ public class ChunkBlobCache {
             if (entry == null) {
                 continue;
             }
+            entry.pending = Math.max(entry.pending - 1, 0);
             blobsInFlight--;
             if (--entry.refs == 0) {
                 inFlight.remove(id);
@@ -188,6 +193,10 @@ public class ChunkBlobCache {
     private static final class InFlight {
         private final ByteBuf blob;
         private int refs;
+        /**
+         * Chunks sent with this blob that the client has neither acknowledged nor requested it for.
+         */
+        private int pending;
         private long expiry;
 
         private InFlight(ByteBuf blob) {

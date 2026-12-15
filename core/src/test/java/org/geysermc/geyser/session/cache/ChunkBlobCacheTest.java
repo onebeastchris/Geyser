@@ -94,6 +94,22 @@ public class ChunkBlobCacheTest {
     }
 
     @Test
+    void repeatedRequestsAreAnsweredOncePerChunk() {
+        long id = sendChunk(cache, "stone").getLong(0);
+        ClientCacheMissResponsePacket response = cache.onBlobStatus(LongList.of(), LongList.of(id));
+        assertNotNull(response);
+        response.release();
+        assertNull(cache.onBlobStatus(LongList.of(), LongList.of(id)));
+
+        // Sent again in another chunk, so it may be requested again
+        sendChunk(cache, "stone");
+        response = cache.onBlobStatus(LongList.of(), LongList.of(id));
+        assertNotNull(response);
+        response.release();
+        assertNull(cache.onBlobStatus(LongList.of(), LongList.of(id)));
+    }
+
+    @Test
     void blobSharedByTwoChunksIsKeptUntilBothAreAcknowledged() {
         long biomes = sendChunk(cache, "stone").getLong(1);
         assertEquals(biomes, sendChunk(cache, "dirt").getLong(1));
@@ -132,11 +148,8 @@ public class ChunkBlobCacheTest {
         cache.onBlobStatus(LongList.of(), LongList.of(id)).release();
         now += TimeUnit.SECONDS.toNanos(30);
         cache.expire();
-        // The biome blob the client didn't ask for expired; the requested one is still answered
+        // The biome blob the client didn't ask for expired; the requested one is still kept
         assertEquals(1, cache.blobsInFlight());
-        ClientCacheMissResponsePacket response = cache.onBlobStatus(LongList.of(), LongList.of(id));
-        assertNotNull(response);
-        response.release();
     }
 
     @Test
