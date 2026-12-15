@@ -88,7 +88,8 @@ public class HeldChunkCache {
      */
     private int publisherRadius;
     /**
-     * The largest radius the client requested, or -1. The client caps the publisher radius at it, and never lowers it.
+     * The largest radius the client requested, or -1. Geyser assumes the client caps the publisher radius at it, and never
+     * lowers it.
      */
     private int maxRequestedRadius = -1;
 
@@ -229,8 +230,9 @@ public class HeldChunkCache {
     }
 
     /**
-     * Called when the client requests a chunk radius. The client applies its request at once, and until Geyser answers,
-     * keeps only the chunks inside it or inside the area of the last publisher update.
+     * Called when the client requests a chunk radius. Until Geyser answers, the client may keep only the chunks inside the
+     * requested radius or inside the area of the last publisher update, so held chunks outside both are forgotten.
+     * Otherwise they would stay missing when the player comes back to them.
      */
     public void onRadiusRequest(int radius) {
         maxRequestedRadius = Math.max(maxRequestedRadius, radius);
@@ -243,7 +245,7 @@ public class HeldChunkCache {
             long key = iterator.next().getLongKey();
             int x = (int) key;
             int z = (int) (key >> 32);
-            // Like the chunk radius, a chunk less than the client keeps
+            // Like the chunk radius, a chunk less than Geyser assumes the client keeps
             if (!ChunkUtils.isKept(x - chunkX, z - chunkZ, radius - 1) && !isInPublisherArea(x, z, -1)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
@@ -253,7 +255,7 @@ public class HeldChunkCache {
             long key = entry.getLongKey();
             int x = (int) key;
             int z = (int) (key >> 32);
-            // Java still has these loaded, so only those the client surely dropped are marked as not sent
+            // Java still has these loaded, so those outside what the client may keep are marked as not sent
             if (!ChunkUtils.isKept(x - chunkX, z - chunkZ, radius) && !isInPublisherArea(x, z, 0)) {
                 entry.setValue(UNKNOWN);
             }
