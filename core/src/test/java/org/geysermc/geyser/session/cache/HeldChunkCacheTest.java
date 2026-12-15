@@ -27,6 +27,7 @@
 package org.geysermc.geyser.session.cache;
 
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
@@ -232,7 +233,7 @@ public class HeldChunkCacheTest {
 
     @Test
     void radiusRequestDropsWhatTheClientDropsUntilAnswered() {
-        cache.onPublisherUpdate(15);
+        cache.onPublisherUpdate(Vector3i.from(8, 64, 8), 15);
         cache.shouldSend(12, 0, 42);
         cache.clearOnForget(12, 0);
         cache.shouldSend(14, 0, 42);
@@ -254,12 +255,35 @@ public class HeldChunkCacheTest {
     @Test
     void radiusRequestKeepsThePublisherCircle() {
         cache.onRadiusRequest(20);
-        cache.onPublisherUpdate(15);
+        cache.onPublisherUpdate(Vector3i.from(8, 64, 8), 15);
         cache.shouldSend(14, 0, 42);
         cache.clearOnForget(14, 0);
 
         cache.onRadiusRequest(8);
         assertFalse(cache.shouldSend(14, 0, 42));
+    }
+
+    /**
+     * The publisher circle stays where the last publisher update put it, e.g. at chunk 0,0 while the player is at 6,0.
+     * View distance 12: radius 13 in both ChunkRadiusUpdated and the publisher update.
+     */
+    private void publisherAtOriginPlayerAt6() {
+        when(session.getBedrockChunkRadius()).thenReturn(13);
+        cache.onRadiusRequest(16);
+        cache.onPublisherUpdate(Vector3i.from(8, 64, 8), 13);
+        moveTo(6, 0);
+    }
+
+    @Test
+    void radiusRequestMeasuresThePublisherCircleFromItsPosition() {
+        publisherAtOriginPlayerAt6();
+        // 10 chunks from the player, 16 from the publisher position
+        cache.shouldSend(16, 0, 42);
+        assertFalse(cache.clearOnForget(16, 0));
+
+        // The client now keeps a circle of 8 around the player and the publisher circle of min(13, 16) around chunk 0,0
+        cache.onRadiusRequest(8);
+        assertTrue(cache.shouldSend(16, 0, 42));
     }
 
     @Test

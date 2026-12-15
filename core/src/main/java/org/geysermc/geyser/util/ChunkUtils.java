@@ -120,7 +120,7 @@ public class ChunkUtils {
         int radius = Math.max(session.getBedrockChunkRadius(), 0);
         chunkPublisherUpdatePacket.setRadius(radius << 4);
         session.sendUpstreamPacket(chunkPublisherUpdatePacket);
-        session.getHeldChunkCache().onPublisherUpdate(radius);
+        session.getHeldChunkCache().onPublisherUpdate(position, radius);
     }
 
     /**
