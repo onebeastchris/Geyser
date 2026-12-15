@@ -95,6 +95,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
         }
 
         boolean resend = session.getHeldChunkCache().shouldSend(packet.getX(), packet.getZ(), HeldChunkCache.hash(packet));
+        session.coverChunk(packet.getX(), packet.getZ());
 
         // Ensure that, if the player is using lower world heights, the position is not offset
         int yOffset = session.getChunkCache().getChunkMinY();

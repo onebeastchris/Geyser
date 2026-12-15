@@ -447,6 +447,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * The last radius sent in a ChunkRadiusUpdatedPacket, or -1.
      */
     private int bedrockChunkRadius = -1;
+    /**
+     * Ticks left of the extra chunk of radius kept after the player moved fast.
+     */
+    private int fastMovementTicks;
+    private @Nullable Vector3f lastTickPosition;
 
     // Exposed for GeyserConnect usage
     protected boolean sentSpawnPacket;
@@ -1402,6 +1407,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             inventoryClicksLeft = ClickPlan.MAX_CLICKS_PER_TICK;
             pistonCache.tick();
             heldChunkCache.prune();
+            tickChunkRadius();
 
             worldBorder.tick();
 
@@ -1897,21 +1903,100 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     public void setServerRenderDistance(int renderDistance) {
         // Ensure render distance is not above 96 as sending a larger value at any point crashes mobile clients and 96 is the max of any bedrock platform
-        renderDistance = Math.min(renderDistance, 96);
-        boolean changed = this.serverRenderDistance != renderDistance;
-        this.serverRenderDistance = renderDistance;
-
+        this.serverRenderDistance = Math.min(renderDistance, 96);
         recalculateBedrockRenderDistance();
+    }
 
-        if (changed && spawned) {
-            // The publisher radius is part of the publisher update; re-send it for plugins that change the view distance at runtime
-            lastChunkPosition = null;
-            ChunkUtils.updateChunkPosition(this, playerEntity.position().toInt());
+    /**
+     * Sends the chunk radius for the current view distances and the chunks Java has loaded.
+     */
+    public void recalculateBedrockRenderDistance() {
+        applyChunkRadius(computeBedrockChunkRadius());
+    }
+
+    private void applyChunkRadius(int radius) {
+        boolean changed = radius != this.bedrockChunkRadius;
+        sendChunkRadius(radius);
+        if (changed && lastChunkPosition != null) {
+            // The publisher radius is part of the publisher update
+            ChunkUtils.sendPublisherUpdate(this, Vector3i.from(lastChunkPosition.getX() << 4, 0, lastChunkPosition.getY() << 4));
         }
     }
 
-    private void recalculateBedrockRenderDistance() {
-        sendChunkRadius(ChunkUtils.bedrockChunkRadius(this.serverRenderDistance));
+    private int computeBedrockChunkRadius() {
+        int farthest = 0;
+        Vector2i centre = chunkRadiusCentre();
+        if (centre != null) {
+            farthest = heldChunkCache.farthestLoadedChunkSquared(centre.getX(), centre.getY());
+        }
+        return chunkRadiusFor(farthest);
+    }
+
+    private int chunkRadiusFor(int farthestChunkSquared) {
+        int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, farthestChunkSquared);
+        // Java's view trails the client's position while moving fast; the keep circle is only about two chunks wider than it
+        return fastMovementTicks > 0 ? Math.min(radius + 1, 96) : radius;
+    }
+
+    /**
+     * Keeps a chunk of margin while the player moves fast, and lowers a radius raised for chunks Java has unloaded since.
+     */
+    void tickChunkRadius() {
+        if (!spawned || bedrockChunkRadius < 0) {
+            return;
+        }
+        Vector3f position = playerEntity.position();
+        boolean hadMargin = fastMovementTicks > 0;
+        if (lastTickPosition != null && isFastMovement(position.getX() - lastTickPosition.getX(), position.getZ() - lastTickPosition.getZ())) {
+            fastMovementTicks = 40;
+        } else if (fastMovementTicks > 0) {
+            fastMovementTicks--;
+        }
+        lastTickPosition = position;
+
+        if ((fastMovementTicks > 0) != hadMargin || (ticks % 20 == 0 && computeBedrockChunkRadius() < bedrockChunkRadius)) {
+            recalculateBedrockRenderDistance();
+        }
+    }
+
+    /**
+     * Over 10 blocks a second (sprinting is 5.6), e.g. elytra, horses or boats on ice; moves over 8 blocks a tick are teleports.
+     */
+    private static boolean isFastMovement(float dx, float dz) {
+        float distanceSquared = dx * dx + dz * dz;
+        return distanceSquared > 0.5f * 0.5f && distanceSquared < 8 * 8;
+    }
+
+    /**
+     * Raises the chunk radius before a chunk is sent that the client would drop, e.g. a corner of the square view of
+     * servers before 1.18.
+     */
+    public void coverChunk(int chunkX, int chunkZ) {
+        Vector2i centre = chunkRadiusCentre();
+        if (centre == null || this.bedrockChunkRadius < 0) {
+            return;
+        }
+        int dx = chunkX - centre.getX();
+        int dz = chunkZ - centre.getY();
+        if (Math.max(Math.abs(dx), Math.abs(dz)) > ChunkUtils.MAX_JAVA_VIEW_REACH) {
+            // Outside any Java view, e.g. a position that has not caught up with a teleport yet
+            return;
+        }
+        int distanceSquared = dx * dx + dz * dz;
+        if (!ChunkUtils.isKept(distanceSquared, this.bedrockChunkRadius)) {
+            applyChunkRadius(chunkRadiusFor(distanceSquared));
+        }
+    }
+
+    /**
+     * The chunk the client measures its chunk radius from: the player's, or before spawning the publisher position.
+     */
+    private @Nullable Vector2i chunkRadiusCentre() {
+        if (spawned) {
+            Vector3f position = playerEntity.position();
+            return Vector2i.from((int) Math.floor(position.getX()) >> 4, (int) Math.floor(position.getZ()) >> 4);
+        }
+        return lastChunkPosition;
     }
 
     /**
