@@ -444,6 +444,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Setter
     private Vector2i lastChunkPosition = null;
+
+    /**
+     * Sends empty chunks where Java sent none after a dimension change, see DimensionUtils.
+     */
+    @Setter
+    private @Nullable ScheduledFuture<?> missingChunksTask;
     /**
      * The chunk Java centres the player's chunk view on, from the last SetChunkCacheCenter.
      */

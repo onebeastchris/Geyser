@@ -41,10 +41,13 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
 
 import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 public class DimensionUtils {
 
     public static final String BEDROCK_FOG_HELL = "minecraft:fog_hell";
+    private static final long MISSING_CHUNKS_DELAY_MS = 10000;
 
     public static void switchDimension(GeyserSession session, JavaDimension javaDimension) {
         switchDimension(session, javaDimension, javaDimension.bedrockId());
@@ -83,6 +86,8 @@ public class DimensionUtils {
         session.updateThunder(0);
 
         finalizeDimensionSwitch(session, player);
+        // The chunks Java sends after its position finish the switch; empty chunks go only where Java sent none in time
+        session.setMissingChunksTask(session.scheduleInEventLoop(() -> sendMissingChunks(session), MISSING_CHUNKS_DELAY_MS, TimeUnit.MILLISECONDS));
 
         // If the bedrock nether height workaround is enabled, meaning the client is told it's in the end dimension,
         // we check if the player is entering the nether and apply the nether fog to fake the fact that the client
@@ -102,6 +107,8 @@ public class DimensionUtils {
     public static void fastSwitchDimension(GeyserSession session, int bedrockDimension) {
         changeDimension(session, bedrockDimension);
         finalizeDimensionSwitch(session, session.getPlayerEntity());
+        // No Java chunks follow for this dimension
+        ChunkUtils.sendEmptyChunks(session, session.getPlayerEntity().position().toInt(), 1);
     }
 
     private static void changeDimension(GeyserSession session, int bedrockDimension) {
@@ -131,6 +138,11 @@ public class DimensionUtils {
         session.setLastChunkPosition(null);
         // Nothing held in the old dimension carries over
         session.getHeldChunkCache().clear();
+        ScheduledFuture<?> missingChunksTask = session.getMissingChunksTask();
+        if (missingChunksTask != null) {
+            missingChunksTask.cancel(false);
+            session.setMissingChunksTask(null);
+        }
     }
 
     private static void finalizeDimensionSwitch(GeyserSession session, Entity player) {
@@ -150,9 +162,22 @@ public class DimensionUtils {
         ackPacket.setResultPosition(Vector3i.ZERO);
         ackPacket.setFace(0);
         session.sendUpstreamPacket(ackPacket);
+    }
 
-        // Empty chunks around the player for the client to finish the dimension change on; 3x3 was enough in live tests (#6954)
-        ChunkUtils.sendEmptyChunks(session, player.position().toInt(), 1);
+    /**
+     * The client finishes a dimension change only once the 3x3 chunks around its current position exist. Sends empty
+     * chunks for those Java has not sent since the switch, so a server that sends none there cannot hold the client.
+     */
+    private static void sendMissingChunks(GeyserSession session) {
+        session.setMissingChunksTask(null);
+        Vector3i position = session.getPlayerEntity().position().toInt();
+        for (int x = (position.getX() >> 4) - 1; x <= (position.getX() >> 4) + 1; x++) {
+            for (int z = (position.getZ() >> 4) - 1; z <= (position.getZ() >> 4) + 1; z++) {
+                if (!session.getHeldChunkCache().wasSent(x, z)) {
+                    ChunkUtils.sendEmptyChunk(session, x, z);
+                }
+            }
+        }
     }
 
     public static void setBedrockDimension(GeyserSession session, int bedrockDimension) {
