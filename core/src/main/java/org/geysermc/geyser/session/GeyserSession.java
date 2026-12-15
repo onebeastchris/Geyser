@@ -1935,7 +1935,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     private int chunkRadiusFor(int farthestChunkSquared) {
         int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, farthestChunkSquared);
-        // Java's view trails the client's position while moving fast; the keep circle is only about two chunks wider than it
+        // Java's view trails the client's position while moving fast; the keep circle Geyser assumes is only about two
+        // chunks wider than it
         return fastMovementTicks > 0 ? Math.min(radius + 1, 96) : radius;
     }
 
@@ -1969,8 +1970,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     /**
-     * Raises the chunk radius before a chunk is sent that the client would drop, e.g. a corner of the square view of
-     * servers before 1.18.
+     * Raises the chunk radius before a chunk is sent outside the circle Geyser assumes the client keeps, e.g. a corner of
+     * the square view of servers before 1.18.
      */
     public void coverChunk(int chunkX, int chunkZ) {
         Vector2i centre = chunkRadiusCentre();
@@ -1990,7 +1991,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     /**
-     * The chunk the client measures its chunk radius from: the player's, or before spawning the publisher position.
+     * The chunk Geyser measures the chunk radius from: the player's, or before spawning the publisher position.
      */
     private @Nullable Vector2i chunkRadiusCentre() {
         if (spawned) {

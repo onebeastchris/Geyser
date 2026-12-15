@@ -119,7 +119,7 @@ public class ChunkUtils {
     }
 
     /**
-     * The chunk radius to send to Bedrock. The client renders and keeps chunks out to this radius + 1.
+     * The chunk radius to send to Bedrock. Geyser assumes the client renders and keeps chunks out to this radius + 1.
      * <p>
      * Java's view for a Geyser player is the server's view distance, lowered to the client's request that Geyser forwards
      * in ClientInformation. From 1.18 on its shape is a circle that reaches one chunk past the view distance on the axes,
@@ -145,7 +145,8 @@ public class ChunkUtils {
     }
 
     /**
-     * The client keeps a chunk while {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from its own position.
+     * Geyser's model of the client keeps a chunk while {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from the
+     * player's position.
      * This leaves out one chunk for the rounding of the position to a chunk and for movement Geyser has not received yet.
      */
     public static boolean isKept(int distanceSquared, int radius) {

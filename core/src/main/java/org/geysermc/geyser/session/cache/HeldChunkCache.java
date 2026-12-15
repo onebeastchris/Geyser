@@ -127,7 +127,8 @@ public class HeldChunkCache {
             held.put(key, hash);
             return false;
         }
-        // Over a chunk outside the client's circle, the client has dropped it already, e.g. one Java unloads late behind fast flight
+        // Over a chunk outside the circle Geyser assumes the client keeps, assume it dropped the chunk already, e.g. one Java
+        // unloads late behind fast flight
         return ChunkUtils.isKept(distanceSquared, radius + 2);
     }
 
@@ -207,7 +208,7 @@ public class HeldChunkCache {
     }
 
     /**
-     * The squared distance from the player's chunk, which is where the client measures its chunk radius from
+     * The squared distance from the player's chunk, where Geyser measures the chunk radius from
      */
     private int distanceSquared(int chunkX, int chunkZ) {
         Vector3f position = session.getPlayerEntity().position();
