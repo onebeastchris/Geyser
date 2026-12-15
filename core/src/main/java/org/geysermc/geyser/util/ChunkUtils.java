@@ -34,7 +34,6 @@ import org.cloudburstmc.math.vector.Vector2i;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkChunkPublisherUpdatePacket;
-import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
@@ -166,7 +165,7 @@ public class ChunkUtils {
         blockState.block().updateBlock(session, blockState, position);
     }
 
-    public static void sendEmptyChunk(GeyserSession session, int chunkX, int chunkZ, boolean forceUpdate) {
+    public static void sendEmptyChunk(GeyserSession session, int chunkX, int chunkZ) {
         BedrockDimension bedrockDimension = session.getBedrockDimension();
         int bedrockSubChunkCount = bedrockDimension.height() >> 4;
 
@@ -195,23 +194,14 @@ public class ChunkUtils {
         data.setData(Unpooled.wrappedBuffer(payload));
         data.setCachingEnabled(false);
         session.sendUpstreamPacket(data);
-
-        if (forceUpdate) {
-            Vector3i pos = Vector3i.from(chunkX << 4, 80, chunkZ << 4);
-            UpdateBlockPacket blockPacket = new UpdateBlockPacket();
-            blockPacket.setBlockPosition(pos);
-            blockPacket.setDataLayer(0);
-            blockPacket.setDefinition(session.getBlockMappings().getBedrockBlock(1));
-            session.sendUpstreamPacket(blockPacket);
-        }
     }
 
-    public static void sendEmptyChunks(GeyserSession session, Vector3i position, int radius, boolean forceUpdate) {
+    public static void sendEmptyChunks(GeyserSession session, Vector3i position, int radius) {
         int chunkX = position.getX() >> 4;
         int chunkZ = position.getZ() >> 4;
         for (int x = -radius; x <= radius; x++) {
             for (int z = -radius; z <= radius; z++) {
-                sendEmptyChunk(session, chunkX + x, chunkZ + z, forceUpdate);
+                sendEmptyChunk(session, chunkX + x, chunkZ + z);
             }
         }
     }
