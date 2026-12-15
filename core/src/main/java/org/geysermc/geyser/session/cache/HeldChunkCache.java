@@ -30,7 +30,10 @@ import com.google.common.hash.Hashing;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
@@ -70,6 +73,10 @@ public class HeldChunkCache {
      * Chunks Java has unloaded that the Bedrock client still holds, with the hash of the data last sent for them.
      */
     private final Long2LongMap held = new Long2LongOpenHashMap();
+    /**
+     * For chunks Java has loaded, the Y just above their highest section that has blocks.
+     */
+    private final Long2ObjectMap<Integer> terrainTops = new Long2ObjectOpenHashMap<>();
 
     private int prunedChunkX;
     private int prunedChunkZ;
@@ -79,6 +86,19 @@ public class HeldChunkCache {
         this.session = session;
         sent.defaultReturnValue(UNKNOWN);
         held.defaultReturnValue(UNKNOWN);
+    }
+
+    public void setTerrainTop(int chunkX, int chunkZ, int blockY) {
+        terrainTops.put(key(chunkX, chunkZ), Integer.valueOf(blockY));
+    }
+
+    /**
+     * @return the Y just above the highest section with blocks in a chunk Java has loaded, or
+     * {@link Integer#MIN_VALUE} if not known
+     */
+    public int terrainTop(int chunkX, int chunkZ) {
+        @Nullable Integer top = terrainTops.get(key(chunkX, chunkZ));
+        return top == null ? Integer.MIN_VALUE : top;
     }
 
     /**
@@ -113,6 +133,7 @@ public class HeldChunkCache {
     public boolean clearOnForget(int chunkX, int chunkZ) {
         prune();
         long key = key(chunkX, chunkZ);
+        terrainTops.remove(key);
         long hash = sent.remove(key);
         if (hash == UNKNOWN) {
             // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
@@ -199,6 +220,7 @@ public class HeldChunkCache {
         }
         sent.clear();
         held.clear();
+        terrainTops.clear();
         prunedRadius = -1;
     }
 
