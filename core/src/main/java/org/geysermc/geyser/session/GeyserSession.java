@@ -1879,8 +1879,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     public void setClientRenderDistance(int clientRenderDistance) {
         this.clientRenderDistance = clientRenderDistance;
 
-        // The client applies its own request as its chunk radius. Left unanswered, a request below the server's view distance
-        // makes it drop chunks Java sent at the edge of its view, which Java never sends again (#5386). BDS answers every request.
+        // Answer every request, as BDS does: in #5386, chunks at the edge of Java's view went missing after a request below the
+        // server's view distance was left unanswered, and Java never sends them again.
         // Mid dimension switch the radius is capped instead, and restored on spawn.
         if (this.serverRenderDistance != -1 && (this.spawned || !this.sentSpawnPacket)) {
             recalculateBedrockRenderDistance();
@@ -1907,7 +1907,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     /**
-     * Sends the chunk radius the Bedrock client keeps chunks in.
+     * Sends the Bedrock chunk radius in a ChunkRadiusUpdatedPacket.
      */
     public void sendChunkRadius(int radius) {
         ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
