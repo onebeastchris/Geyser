@@ -27,7 +27,6 @@ package org.geysermc.geyser.translator.protocol.java.entity.player;
 
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
-import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RespawnPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
@@ -107,15 +106,10 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
             Vector3f entityPosition = entity.position();
             session.setUnconfirmedTeleport(new TeleportCache(session, entityPosition, packet.getXRot(), packet.getYRot(), packet.getId()));
 
-            if (session.getServerRenderDistance() > 32 && !session.isEmulatePost1_13Logic()) {
-                // See DimensionUtils for an explanation
-                ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
-                chunkRadiusUpdatedPacket.setRadius(session.getServerRenderDistance());
-                session.sendUpstreamPacket(chunkRadiusUpdatedPacket);
-
-                session.setLastChunkPosition(null);
-            }
-
+            // Restore the radius capped during the dimension switch (see DimensionUtils), and override any radius the client
+            // requested meanwhile, as requests during the switch are not answered
+            session.sendChunkRadius(ChunkUtils.bedrockChunkRadius(session.getServerRenderDistance()));
+            session.setLastChunkPosition(null);
             ChunkUtils.updateChunkPosition(session, entityPosition.toInt());
 
             if (session.getGeyser().config().debugMode()) {

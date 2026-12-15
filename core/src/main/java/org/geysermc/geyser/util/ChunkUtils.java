@@ -102,7 +102,7 @@ public class ChunkUtils {
             chunkPublisherUpdatePacket.setPosition(position);
             // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
             // https://github.com/GeyserMC/Geyser/issues/3490
-            chunkPublisherUpdatePacket.setRadius(squareToCircle(session.getServerRenderDistance()) << 4);
+            chunkPublisherUpdatePacket.setRadius(bedrockChunkRadius(session.getServerRenderDistance()) << 4);
             session.sendUpstreamPacket(chunkPublisherUpdatePacket);
 
             session.setLastChunkPosition(newChunkPos);
@@ -114,6 +114,14 @@ public class ChunkUtils {
      */
     public static int squareToCircle(int renderDistance) {
         return GenericMath.ceil((renderDistance + 1) * MathUtils.SQRT_OF_TWO);
+    }
+
+    /**
+     * The chunk radius to send to Bedrock for a Java view distance: a circle that covers Java's square.
+     * Capped at 96, as a larger value crashes mobile clients and 96 is the maximum of any Bedrock platform.
+     */
+    public static int bedrockChunkRadius(int javaViewDistance) {
+        return Math.min(squareToCircle(javaViewDistance), 96);
     }
 
     /**
