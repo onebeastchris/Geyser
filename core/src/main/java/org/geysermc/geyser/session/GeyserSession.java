@@ -1934,6 +1934,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     private int chunkRadiusFor(int farthestChunkSquared) {
         int radius = ChunkUtils.bedrockChunkRadius(this.serverRenderDistance, this.clientRenderDistance, farthestChunkSquared);
+        radius = ChunkUtils.coverHeight(radius, blocksAboveTerrain());
         // Java's view trails the client's position while moving fast; the keep circle Geyser assumes is only about two
         // chunks wider than it
         return fastMovementTicks > 0 ? Math.min(radius + 1, 96) : radius;
@@ -1955,7 +1956,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
         lastTickPosition = position;
 
-        if ((fastMovementTicks > 0) != hadMargin || (ticks % 20 == 0 && computeBedrockChunkRadius() < bedrockChunkRadius)) {
+        // Raised at once, e.g. while flying up; lowered at most once a second
+        if ((fastMovementTicks > 0) != hadMargin || chunkRadiusFor(0) > bedrockChunkRadius
+            || (ticks % 20 == 0 && computeBedrockChunkRadius() < bedrockChunkRadius)) {
             recalculateBedrockRenderDistance();
         }
     }
@@ -1987,6 +1990,20 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         if (!ChunkUtils.isKept(distanceSquared, this.bedrockChunkRadius)) {
             applyChunkRadius(chunkRadiusFor(distanceSquared));
         }
+    }
+
+    /**
+     * The player's height above the highest section with blocks of the chunk they are in, or 0 before spawning.
+     * Standing on the ground, that is usually inside the section, so the radius only grows in the air.
+     */
+    private int blocksAboveTerrain() {
+        if (!spawned) {
+            return 0;
+        }
+        Vector3f position = playerEntity.position();
+        int top = heldChunkCache.terrainTop((int) Math.floor(position.getX()) >> 4, (int) Math.floor(position.getZ()) >> 4);
+        // The client's view box is cut at the world's top, and it measures from the middle of that box, so height above the top doesn't count
+        return top == Integer.MIN_VALUE ? 0 : (int) Math.min(position.getY(), bedrockDimension.maxY()) - top;
     }
 
     /**

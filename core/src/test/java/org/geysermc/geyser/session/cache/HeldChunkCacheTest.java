@@ -179,6 +179,16 @@ public class HeldChunkCacheTest {
     }
 
     @Test
+    void terrainTopIsForgottenWithTheChunk() {
+        assertEquals(Integer.MIN_VALUE, cache.terrainTop(2, 3));
+        cache.shouldSend(2, 3, 42);
+        cache.setTerrainTop(2, 3, 64);
+        assertEquals(64, cache.terrainTop(2, 3));
+        cache.clearOnForget(2, 3);
+        assertEquals(Integer.MIN_VALUE, cache.terrainTop(2, 3));
+    }
+
+    @Test
     void farthestChunkLeavesOutChunksBeyondJavasView() {
         cache.shouldSend(10, 10, 42);
         cache.shouldSend(200, 0, 42);
