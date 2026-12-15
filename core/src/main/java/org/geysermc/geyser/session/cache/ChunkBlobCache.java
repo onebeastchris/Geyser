@@ -43,11 +43,10 @@ import java.util.function.LongSupplier;
 /**
  * The Bedrock chunk blob cache: chunks are sent as blob ids, and the client asks for the blobs it does not have.
  * <p>
- * The client disconnects when it receives a blob it did not ask for or whose hash does not match its id.
- * A blob it asks for and never receives leaves that sub-chunk empty, and holds back every later chunk, for 30 seconds.
- * So a blob is kept until the client has acknowledged every chunk that uses it. Only used on the session's event loop.
+ * Geyser sends a blob only when the client asks for it, and keeps it until the client has acknowledged every chunk that
+ * uses it, so that every request can be answered. Only used on the session's event loop.
  * <p>
- * Not cleared on a dimension change: the client still completes chunks of the old dimension, in order, before the new ones.
+ * Not cleared on a dimension change, so requests for chunks of the old dimension can still be answered.
  */
 public class ChunkBlobCache {
     /**
@@ -55,8 +54,8 @@ public class ChunkBlobCache {
      */
     static final int MAX_BLOBS_IN_FLIGHT = 64 * 25;
     /**
-     * The client stops waiting for a missing blob 30 seconds after it first asked for it, which can be well after the
-     * chunk was sent. Memory is already bounded by {@link #MAX_BLOBS_IN_FLIGHT}.
+     * How long a blob is kept after it was last sent in a chunk or requested, as a request can come well after the chunk
+     * was sent. Memory is already bounded by {@link #MAX_BLOBS_IN_FLIGHT}.
      */
     static final long TTL_NANOS = TimeUnit.SECONDS.toNanos(120);
 
@@ -129,7 +128,7 @@ public class ChunkBlobCache {
             if (entry == null) {
                 continue;
             }
-            // The client's 30 seconds start now
+            // A request extends the blob's lifetime
             entry.expiry = Math.max(entry.expiry, expiry);
             if (response == null) {
                 response = new ClientCacheMissResponsePacket();
