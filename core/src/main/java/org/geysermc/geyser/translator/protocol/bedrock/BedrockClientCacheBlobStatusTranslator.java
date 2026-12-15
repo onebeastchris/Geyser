@@ -32,13 +32,21 @@ import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 
 /**
- * Sent at most once per client tick: the chunk blobs the client is missing, and those it has.
+ * The chunk blobs the client is missing, and those it has.
  */
 @Translator(packet = ClientCacheBlobStatusPacket.class)
 public class BedrockClientCacheBlobStatusTranslator extends PacketTranslator<ClientCacheBlobStatusPacket> {
 
     @Override
     public void translate(GeyserSession session, ClientCacheBlobStatusPacket packet) {
+        if (!session.getChunkBlobCache().isEnabled()) {
+            // Only a session that gets cached chunks has a use for this packet; for others it stays illegal, as in CodecProcessor
+            session.getGeyser().getLogger().error("Illegal packet from " + session.bedrockUsername() + ": "
+                + packet.getClass().getSimpleName() + " without the chunk cache enabled");
+            session.disconnect("Invalid packet received!");
+            session.forciblyCloseUpstream();
+            return;
+        }
         ClientCacheMissResponsePacket response = session.getChunkBlobCache().onBlobStatus(packet.getAcks(), packet.getNaks());
         if (response != null) {
             session.sendUpstreamPacket(response);
