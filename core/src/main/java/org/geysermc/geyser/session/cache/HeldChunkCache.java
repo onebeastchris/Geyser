@@ -123,6 +123,10 @@ public class HeldChunkCache {
         return true;
     }
 
+    public boolean isHeld(int chunkX, int chunkZ) {
+        return held.containsKey(key(chunkX, chunkZ));
+    }
+
     /**
      * Forgets the chunks the client dropped because the player moved away or the radius shrank.
      */

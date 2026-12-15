@@ -38,12 +38,15 @@ public class JavaForgetLevelChunkTranslator extends PacketTranslator<Clientbound
     public void translate(GeyserSession session, ClientboundForgetLevelChunkPacket packet) {
         session.getChunkCache().removeChunk(packet.getX(), packet.getZ());
 
-        if (!session.getHeldChunkCache().clearOnForget(packet.getX(), packet.getZ())) {
-            // Either the client holds nothing there, or it keeps the chunk so it needn't be sent again when it comes back into Java's view
-            return;
+        boolean clear = session.getHeldChunkCache().clearOnForget(packet.getX(), packet.getZ());
+        if (!session.getHeldChunkCache().isHeld(packet.getX(), packet.getZ())) {
+            // A held chunk keeps its skulls until HeldChunkCache drops it
+            session.getSkullCache().removeSkullsInChunk(packet.getX(), packet.getZ());
         }
 
-        session.getSkullCache().removeSkullsInChunk(packet.getX(), packet.getZ());
-        ChunkUtils.sendEmptyChunk(session, packet.getX(), packet.getZ());
+        // Otherwise either nothing was sent there, or the chunk is held so it needn't be sent again when it comes back into Java's view
+        if (clear) {
+            ChunkUtils.sendEmptyChunk(session, packet.getX(), packet.getZ());
+        }
     }
 }
