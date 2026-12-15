@@ -86,6 +86,9 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
     public void translate(GeyserSession session, ClientboundLevelChunkWithLightPacket packet) {
         if (session.isSpawned()) {
             ChunkUtils.updateChunkPosition(session, session.getPlayerEntity().position().toInt());
+        } else if (session.getLastChunkPosition() == null) {
+            // After a dimension change, the Bedrock client frees a chunk that no view covers yet; the publisher update provides that view
+            ChunkUtils.updateChunkPosition(session, Vector3i.from(packet.getX() << 4, 0, packet.getZ() << 4));
         }
 
         // Ensure that, if the player is using lower world heights, the position is not offset

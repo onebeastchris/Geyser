@@ -961,7 +961,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values());
         upstream.sendPacket(componentPacket);
 
-        ChunkUtils.sendEmptyChunks(this, playerEntity.position().toInt(), 0, false);
+        ChunkUtils.sendEmptyChunks(this, playerEntity.position().toInt(), 0);
 
         sendRegistryDefinitions();
         sendInitialPlayerState();
