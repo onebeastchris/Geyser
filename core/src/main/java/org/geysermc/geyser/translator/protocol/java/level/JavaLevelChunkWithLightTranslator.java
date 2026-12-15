@@ -28,11 +28,14 @@ package org.geysermc.geyser.translator.protocol.java.level;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufOutputStream;
 import io.netty.buffer.Unpooled;
+import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntImmutableList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntLists;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NBTOutputStream;
 import org.cloudburstmc.nbt.NbtMap;
@@ -157,28 +160,8 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 BitStorage javaData = javaSection.getBlockData().getStorage();
 
                 if (javaPalette instanceof GlobalPalette) {
-                    // As this is the global palette, simply iterate through the whole chunk section once
-                    GeyserChunkSection section = new GeyserChunkSection(session.getBlockMappings().getBedrockAir().getRuntimeId(), subChunkIndex);
-                    for (int yzx = 0; yzx < BlockStorage.SIZE; yzx++) {
-                        int javaId = javaData.get(yzx);
-                        BlockState state = BlockState.of(javaId);
-                        int bedrockId = session.getBlockMappings().getBedrockBlockId(javaId);
-                        int xzy = indexYZXtoXZY(yzx);
-                        section.getBlockStorageArray()[0].setFullBlock(xzy, bedrockId);
-
-                        if (BlockRegistries.WATERLOGGED.get().get(javaId)) {
-                            section.getBlockStorageArray()[1].setFullBlock(xzy, session.getBlockMappings().getBedrockWater().getRuntimeId());
-                        }
-
-                        // Check if block is piston or flower to see if we'll need to create additional block entities, as they're only block entities in Bedrock
-                        if (state.block() instanceof BedrockChunkWantsBlockEntityTag blockEntity) {
-                            bedrockBlockEntities.add(blockEntity.createTag(session,
-                                    Vector3i.from((packet.getX() << 4) + (yzx & 0xF), ((sectionY + yOffset) << 4) + ((yzx >> 8) & 0xF), (packet.getZ() << 4) + ((yzx >> 4) & 0xF)),
-                                    state
-                            ));
-                        }
-                    }
-                    sections[bedrockSectionY] = section;
+                    sections[bedrockSectionY] = translateGlobalPaletteSection(session, javaData, subChunkIndex, bedrockBlockEntities,
+                        packet.getX(), sectionY + yOffset, packet.getZ());
                     continue;
                 }
 
@@ -243,7 +226,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 int bedrockDataBits = Integer.SIZE - Integer.numberOfLeadingZeros(javaPalette.size());
                 BitArray bedrockData = BitArrayVersion.forBitsCeil(bedrockDataBits).createArray(BlockStorage.SIZE);
                 BlockStorage layer0 = new BlockStorage(bedrockData, bedrockPalette);
-                BlockStorage[] layers;
+                int[] layer1Data = null;
 
                 // Convert data array from YZX to XZY coordinate order
                 if (waterloggedPaletteIds.isEmpty()) {
@@ -254,12 +237,10 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                         int xzy = indexYZXtoXZY(yzx);
                         bedrockData.set(xzy, paletteId);
                     }
-
-                    layers = new BlockStorage[]{ layer0 };
                 } else {
                     // The section contains waterlogged blocks, we need to convert coordinate order AND generate a V1 block storage for
                     // layer 1 with palette ID 1 indicating water
-                    int[] layer1Data = new int[BlockStorage.SIZE >> 5];
+                    layer1Data = new int[BlockStorage.SIZE >> 5];
                     for (int yzx = 0; yzx < BlockStorage.SIZE; yzx++) {
                         int paletteId = javaData.get(yzx);
                         int xzy = indexYZXtoXZY(yzx);
@@ -269,16 +250,9 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                             layer1Data[xzy >> 5] |= 1 << (xzy & 0x1F);
                         }
                     }
-                    
-                    // V1 palette
-                    IntList layer1Palette = IntList.of(
-                            session.getBlockMappings().getBedrockAir().getRuntimeId(), // Air - see BlockStorage's constructor for more information
-                            session.getBlockMappings().getBedrockWater().getRuntimeId());
-
-                    layers = new BlockStorage[]{ layer0, new BlockStorage(BitArrayVersion.V1.createArray(BlockStorage.SIZE, layer1Data), layer1Palette) };
                 }
 
-                sections[bedrockSectionY] = new GeyserChunkSection(layers, subChunkIndex);
+                sections[bedrockSectionY] = new GeyserChunkSection(layers(session, layer0, layer1Data), subChunkIndex);
             }
 
             final int chunkBlockX = packet.getX() << 4;
@@ -416,5 +390,62 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
                 entry.getValue().updateBlock(true);
             }
         }
+    }
+
+    /**
+     * @param sectionY the absolute section Y
+     */
+    private static GeyserChunkSection translateGlobalPaletteSection(GeyserSession session, BitStorage javaData, int subChunkIndex,
+                                                                    List<NbtMap> bedrockBlockEntities, int chunkX, int sectionY, int chunkZ) {
+        // Build a section palette as we go; BlockStorage#idFor would search the palette list once per block
+        Int2IntMap paletteIds = new Int2IntOpenHashMap();
+        paletteIds.defaultReturnValue(-1);
+        IntList bedrockPalette = new IntArrayList();
+        int[] paletteIdsXZY = new int[BlockStorage.SIZE];
+        int[] layer1Data = null;
+        for (int yzx = 0; yzx < BlockStorage.SIZE; yzx++) {
+            int javaId = javaData.get(yzx);
+            int paletteId = paletteIds.get(javaId);
+            if (paletteId == -1) {
+                paletteId = bedrockPalette.size();
+                paletteIds.put(javaId, paletteId);
+                bedrockPalette.add(session.getBlockMappings().getBedrockBlockId(javaId));
+            }
+            int xzy = indexYZXtoXZY(yzx);
+            paletteIdsXZY[xzy] = paletteId;
+
+            if (BlockRegistries.WATERLOGGED.get().get(javaId)) {
+                if (layer1Data == null) {
+                    layer1Data = new int[BlockStorage.SIZE >> 5];
+                }
+                layer1Data[xzy >> 5] |= 1 << (xzy & 0x1F);
+            }
+
+            // Check if block is piston or flower to see if we'll need to create additional block entities, as they're only block entities in Bedrock
+            BlockState state = BlockState.of(javaId);
+            if (state.block() instanceof BedrockChunkWantsBlockEntityTag blockEntity) {
+                bedrockBlockEntities.add(blockEntity.createTag(session,
+                        Vector3i.from((chunkX << 4) + (yzx & 0xF), (sectionY << 4) + ((yzx >> 8) & 0xF), (chunkZ << 4) + ((yzx >> 4) & 0xF)),
+                        state
+                ));
+            }
+        }
+
+        BitArray bedrockData = BitArrayVersion.forBitsCeil(Integer.SIZE - Integer.numberOfLeadingZeros(bedrockPalette.size())).createArray(BlockStorage.SIZE);
+        for (int xzy = 0; xzy < BlockStorage.SIZE; xzy++) {
+            bedrockData.set(xzy, paletteIdsXZY[xzy]);
+        }
+        return new GeyserChunkSection(layers(session, new BlockStorage(bedrockData, bedrockPalette), layer1Data), subChunkIndex);
+    }
+
+    private static BlockStorage[] layers(GeyserSession session, BlockStorage layer0, int @Nullable [] waterloggedXZY) {
+        if (waterloggedXZY == null) {
+            return new BlockStorage[]{ layer0 };
+        }
+        // Layer 1 holds the water of waterlogged blocks: a V1 palette where ID 1 is water
+        IntList layer1Palette = IntList.of(
+                session.getBlockMappings().getBedrockAir().getRuntimeId(), // Air - see BlockStorage's constructor for more information
+                session.getBlockMappings().getBedrockWater().getRuntimeId());
+        return new BlockStorage[]{ layer0, new BlockStorage(BitArrayVersion.V1.createArray(BlockStorage.SIZE, waterloggedXZY), layer1Palette) };
     }
 }
