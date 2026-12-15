@@ -29,7 +29,6 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.ints.IntLists;
 import lombok.experimental.UtilityClass;
-import org.cloudburstmc.math.GenericMath;
 import org.cloudburstmc.math.vector.Vector2i;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
@@ -57,6 +56,14 @@ public class ChunkUtils {
     public static final BlockStorage[] EMPTY_BLOCK_STORAGE;
     public static final int EMPTY_CHUNK_SECTION_SIZE;
     private static final ConcurrentHashMap<Integer, byte[]> EMPTY_CHUNK_PAYLOAD_CACHE = new ConcurrentHashMap<>(3);
+    /**
+     * Java clamps the view distance a client requests to at least 2.
+     */
+    private static final int MIN_JAVA_VIEW_DISTANCE = 2;
+    /**
+     * The farthest chunk Java sends on either axis: a view distance of at most 32, plus one up to 1.17.
+     */
+    public static final int MAX_JAVA_VIEW_REACH = 33;
 
     static {
         EMPTY_BLOCK_STORAGE = new BlockStorage[0];
@@ -97,30 +104,53 @@ public class ChunkUtils {
         Vector2i newChunkPos = Vector2i.from(position.getX() >> 4, position.getZ() >> 4);
 
         if (chunkPos == null || !chunkPos.equals(newChunkPos)) {
-            NetworkChunkPublisherUpdatePacket chunkPublisherUpdatePacket = new NetworkChunkPublisherUpdatePacket();
-            chunkPublisherUpdatePacket.setPosition(position);
-            // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
-            // https://github.com/GeyserMC/Geyser/issues/3490
-            chunkPublisherUpdatePacket.setRadius(bedrockChunkRadius(session.getServerRenderDistance()) << 4);
-            session.sendUpstreamPacket(chunkPublisherUpdatePacket);
-
+            sendPublisherUpdate(session, position);
             session.setLastChunkPosition(newChunkPos);
         }
     }
 
-    /**
-     * Converts a Java render distance number to the equivalent in Bedrock.
-     */
-    public static int squareToCircle(int renderDistance) {
-        return GenericMath.ceil((renderDistance + 1) * MathUtils.SQRT_OF_TWO);
+    public static void sendPublisherUpdate(GeyserSession session, Vector3i position) {
+        NetworkChunkPublisherUpdatePacket chunkPublisherUpdatePacket = new NetworkChunkPublisherUpdatePacket();
+        chunkPublisherUpdatePacket.setPosition(position);
+        // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
+        // https://github.com/GeyserMC/Geyser/issues/3490
+        chunkPublisherUpdatePacket.setRadius(Math.max(session.getBedrockChunkRadius(), 0) << 4);
+        session.sendUpstreamPacket(chunkPublisherUpdatePacket);
     }
 
     /**
-     * The chunk radius to send to Bedrock for a Java view distance: a circle that covers Java's square.
+     * The chunk radius to send to Bedrock. The client renders and keeps chunks out to this radius + 1.
+     * <p>
+     * Java's view for a Geyser player is the server's view distance, lowered to the client's request that Geyser forwards
+     * in ClientInformation. From 1.18 on its shape is a circle that reaches one chunk past the view distance on the axes,
+     * so view + 1 shows everything Java sends without a ring of chunks that never load.
+     * Servers before 1.18 send a square, whose corners need a larger radius; {@code farthestChunkSquared}, the squared
+     * distance of the farthest chunk Java has loaded, raises the radius to keep those.
      * Capped at 96, as a larger value crashes mobile clients and 96 is the maximum of any Bedrock platform.
+     *
+     * @param serverViewDistance the view distance the server sent; above 32 it is ViaVersion's placeholder for servers
+     *                           before 1.14, which send their own view distance, so only the chunks sent count
+     * @param clientViewDistance the radius the client requested, or -1
      */
-    public static int bedrockChunkRadius(int javaViewDistance) {
-        return Math.min(squareToCircle(javaViewDistance), 96);
+    public static int bedrockChunkRadius(int serverViewDistance, int clientViewDistance, int farthestChunkSquared) {
+        int view = serverViewDistance > 32 ? MIN_JAVA_VIEW_DISTANCE : serverViewDistance;
+        if (clientViewDistance > 0) {
+            view = Math.min(view, clientViewDistance);
+        }
+        int radius = Math.max(view, MIN_JAVA_VIEW_DISTANCE) + 1;
+        while (radius < 96 && !isKept(farthestChunkSquared, radius)) {
+            radius++;
+        }
+        return Math.min(radius, 96);
+    }
+
+    /**
+     * The client keeps a chunk while {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from its own position.
+     * This leaves out one chunk for the rounding of the position to a chunk and for movement Geyser has not received yet.
+     */
+    public static boolean isKept(int distanceSquared, int radius) {
+        double keep = radius + 0.5 + MathUtils.SQRT_OF_THREE;
+        return distanceSquared < keep * keep;
     }
 
     /**

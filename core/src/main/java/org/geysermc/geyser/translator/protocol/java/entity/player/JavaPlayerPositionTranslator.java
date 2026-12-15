@@ -108,8 +108,8 @@ public class JavaPlayerPositionTranslator extends PacketTranslator<ClientboundPl
 
             // Restore the radius capped during the dimension switch (see DimensionUtils), and override any radius the client
             // requested meanwhile, as requests during the switch are not answered
-            session.sendChunkRadius(ChunkUtils.bedrockChunkRadius(session.getServerRenderDistance()));
             session.setLastChunkPosition(null);
+            session.recalculateBedrockRenderDistance();
             ChunkUtils.updateChunkPosition(session, entityPosition.toInt());
 
             if (session.getGeyser().config().debugMode()) {
