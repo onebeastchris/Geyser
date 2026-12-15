@@ -153,7 +153,7 @@ public class DimensionUtils {
         ackPacket.setFace(0);
         session.sendUpstreamPacket(ackPacket);
 
-        // The client finishes a dimension change only once the 3x3 chunks around its position exist
+        // Empty chunks around the player for the client to finish the dimension change on; 3x3 was enough in live tests (#6954)
         ChunkUtils.sendEmptyChunks(session, player.position().toInt(), 1);
     }
 
