@@ -27,11 +27,10 @@
 package org.geysermc.geyser.session.cache;
 
 import com.google.common.hash.Hashing;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongMap;
+import it.unimi.dsi.fastutil.longs.Long2LongMaps;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
@@ -47,15 +46,24 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * which is wider than Java's view, so most of those re-sends are chunks the client still has.
  */
 public class HeldChunkCache {
+    /**
+     * Stands for a chunk the client holds no known copy of. Never returned by {@link #hash}, and the maps' default value.
+     */
+    private static final long UNKNOWN = 0;
+    /**
+     * {@link #hash} returns none of the values below this, so they can stand for a state instead of a hash.
+     */
+    private static final long RESERVED = 2;
+
     private final GeyserSession session;
     /**
      * Chunks Java has loaded, with the hash of the data last sent for them.
      */
-    private final Long2ObjectMap<Long> sent = new Long2ObjectOpenHashMap<>();
+    private final Long2LongMap sent = new Long2LongOpenHashMap();
     /**
      * Chunks Java has unloaded that the Bedrock client still holds, with the hash of the data last sent for them.
      */
-    private final Long2ObjectMap<Long> held = new Long2ObjectOpenHashMap<>();
+    private final Long2LongMap held = new Long2LongOpenHashMap();
 
     private int prunedChunkX;
     private int prunedChunkZ;
@@ -63,6 +71,8 @@ public class HeldChunkCache {
 
     public HeldChunkCache(GeyserSession session) {
         this.session = session;
+        sent.defaultReturnValue(UNKNOWN);
+        held.defaultReturnValue(UNKNOWN);
     }
 
     /**
@@ -71,12 +81,12 @@ public class HeldChunkCache {
     public boolean shouldSend(int chunkX, int chunkZ, long hash) {
         prune();
         long key = key(chunkX, chunkZ);
-        @Nullable Long previous = held.remove(key);
-        if (previous == null) {
+        long previous = held.remove(key);
+        if (previous == UNKNOWN) {
             previous = sent.get(key);
         }
-        sent.put(key, Long.valueOf(hash));
-        return previous == null || previous != hash || !isInClientView(chunkX, chunkZ);
+        sent.put(key, hash);
+        return previous != hash || !isInClientView(chunkX, chunkZ);
     }
 
     /**
@@ -87,8 +97,8 @@ public class HeldChunkCache {
     public boolean clearOnForget(int chunkX, int chunkZ) {
         prune();
         long key = key(chunkX, chunkZ);
-        @Nullable Long hash = sent.remove(key);
-        if (hash == null) {
+        long hash = sent.remove(key);
+        if (hash == UNKNOWN) {
             // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
             return false;
         }
@@ -114,7 +124,7 @@ public class HeldChunkCache {
         prunedChunkZ = chunkZ;
         prunedRadius = radius;
 
-        ObjectIterator<Long2ObjectMap.Entry<Long>> iterator = Long2ObjectMaps.fastIterator(held);
+        ObjectIterator<Long2LongMap.Entry> iterator = Long2LongMaps.fastIterator(held);
         while (iterator.hasNext()) {
             long key = iterator.next().getLongKey();
             int x = (int) key;
@@ -181,7 +191,7 @@ public class HeldChunkCache {
             hash = mix(hash, blockEntity.getType() == null ? -1 : blockEntity.getType().ordinal());
             hash = mix(hash, blockEntity.getNbt() == null ? 0 : blockEntity.getNbt().hashCode());
         }
-        return hash;
+        return hash >= 0 && hash < RESERVED ? hash + RESERVED : hash;
     }
 
     private static long mix(long hash, int value) {
