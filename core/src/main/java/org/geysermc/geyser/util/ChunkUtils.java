@@ -164,6 +164,20 @@ public class ChunkUtils {
     }
 
     /**
+     * The client renders only within the chunk radius of the camera, measured in blocks and vertically too, so from high
+     * above the terrain the radius has to reach down to the terrain as well as out to the edge of the radius on the ground.
+     *
+     * @param blocksAboveTerrain the player's height above the terrain below, or 0 if not known
+     */
+    public static int coverHeight(int radius, int blocksAboveTerrain) {
+        if (blocksAboveTerrain <= 0) {
+            return radius;
+        }
+        double down = blocksAboveTerrain / 16.0;
+        return Math.min((int) Math.ceil(Math.sqrt(radius * radius + down * down)), 96);
+    }
+
+    /**
      * The client keeps a chunk while {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from its own position.
      * This leaves out one chunk for the rounding of the position to a chunk and for movement Geyser has not received yet.
      */

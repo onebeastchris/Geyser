@@ -7,6 +7,7 @@ import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ChunkRadiusUpdatedPacket;
 import org.cloudburstmc.protocol.bedrock.packet.NetworkChunkPublisherUpdatePacket;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
+import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.session.cache.HeldChunkCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ public class ChunkRadiusFlowTest {
         set("serverRenderDistance", -1);
         set("bedrockChunkRadius", -1);
         set("backendProtocolVersion", -1);
+        set("bedrockDimension", BedrockDimension.OVERWORLD);
     }
 
     private void set(String name, Object value) throws ReflectiveOperationException {
@@ -221,5 +223,54 @@ public class ChunkRadiusFlowTest {
         when(player.position()).thenReturn(Vector3f.from(1000, 64, 8));
         session.tickChunkRadius();
         assertEquals(11, session.getBedrockChunkRadius());
+    }
+
+    @Test
+    void radiusReachesDownFromHighAbove() throws ReflectiveOperationException {
+        session.setServerRenderDistance(10);
+        session.setClientRenderDistance(8);
+        spawn();
+        chunks.shouldSend(0, 0, 1);
+        // Terrain up to the section at 64 to 79
+        chunks.setTerrainTop(0, 0, 80);
+        when(player.position()).thenReturn(Vector3f.from(8, 66, 8));
+        session.tickChunkRadius();
+        assertEquals(9, session.getBedrockChunkRadius());
+        sent();
+
+        // Flying up to y=250, 170 blocks above the top section: √(9² + 10.6²) ≈ 13.9
+        when(player.position()).thenReturn(Vector3f.from(8, 250, 8));
+        set("lastTickPosition", null);
+        session.tickChunkRadius();
+        assertEquals(14, session.getBedrockChunkRadius());
+        List<BedrockPacket> packets = sent();
+        assertEquals(14, radius(packets.get(0)));
+        assertInstanceOf(NetworkChunkPublisherUpdatePacket.class, packets.get(1));
+
+        // Back on the ground
+        when(player.position()).thenReturn(Vector3f.from(8, 66, 8));
+        set("lastTickPosition", null);
+        session.tickChunkRadius();
+        assertEquals(9, session.getBedrockChunkRadius());
+    }
+
+    @Test
+    void heightAboveTheWorldTopDoesNotCount() throws ReflectiveOperationException {
+        session.setServerRenderDistance(10);
+        session.setClientRenderDistance(8);
+        spawn();
+        chunks.shouldSend(0, 0, 1);
+        chunks.setTerrainTop(0, 0, 80);
+
+        // At the overworld's top, 240 blocks above the terrain: √(9² + 15²) ≈ 17.5
+        when(player.position()).thenReturn(Vector3f.from(8, 320, 8));
+        session.tickChunkRadius();
+        assertEquals(18, session.getBedrockChunkRadius());
+
+        // The client's view box stops at the top, so flying higher needs no more
+        when(player.position()).thenReturn(Vector3f.from(8, 1000, 8));
+        set("lastTickPosition", null);
+        session.tickChunkRadius();
+        assertEquals(18, session.getBedrockChunkRadius());
     }
 }

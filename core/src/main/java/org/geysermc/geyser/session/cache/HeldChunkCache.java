@@ -57,6 +57,10 @@ public class HeldChunkCache {
      * Chunks Java has unloaded that the Bedrock client still holds, with the hash of the data last sent for them.
      */
     private final Long2ObjectMap<Long> held = new Long2ObjectOpenHashMap<>();
+    /**
+     * For chunks Java has loaded, the Y just above their highest section that has blocks.
+     */
+    private final Long2ObjectMap<Integer> terrainTops = new Long2ObjectOpenHashMap<>();
 
     private int prunedChunkX;
     private int prunedChunkZ;
@@ -64,6 +68,19 @@ public class HeldChunkCache {
 
     public HeldChunkCache(GeyserSession session) {
         this.session = session;
+    }
+
+    public void setTerrainTop(int chunkX, int chunkZ, int blockY) {
+        terrainTops.put(key(chunkX, chunkZ), Integer.valueOf(blockY));
+    }
+
+    /**
+     * @return the Y just above the highest section with blocks in a chunk Java has loaded, or
+     * {@link Integer#MIN_VALUE} if not known
+     */
+    public int terrainTop(int chunkX, int chunkZ) {
+        @Nullable Integer top = terrainTops.get(key(chunkX, chunkZ));
+        return top == null ? Integer.MIN_VALUE : top;
     }
 
     /**
@@ -88,6 +105,7 @@ public class HeldChunkCache {
     public boolean clearOnForget(int chunkX, int chunkZ) {
         prune();
         long key = key(chunkX, chunkZ);
+        terrainTops.remove(key);
         @Nullable Long hash = sent.remove(key);
         if (hash == null) {
             // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
@@ -163,6 +181,7 @@ public class HeldChunkCache {
     public void clear() {
         sent.clear();
         held.clear();
+        terrainTops.clear();
         prunedRadius = -1;
     }
 

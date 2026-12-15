@@ -131,6 +131,13 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
             javaBiomes[sectionY] = javaSection.getBiomeData();
         }
 
+        for (int sectionY = chunkSize - 1; sectionY >= 0; sectionY--) {
+            if (!javaSections[sectionY].isBlockCountEmpty()) {
+                session.getHeldChunkCache().setTerrainTop(packet.getX(), packet.getZ(), (sectionY + yOffset + 1) << 4);
+                break;
+            }
+        }
+
         if (!session.getErosionHandler().isActive()) {
             session.getChunkCache().addToCache(packet.getX(), packet.getZ(), javaChunks);
         }

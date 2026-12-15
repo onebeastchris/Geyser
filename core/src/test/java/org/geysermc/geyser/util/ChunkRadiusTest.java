@@ -130,6 +130,25 @@ public class ChunkRadiusTest {
         assertEquals(12, ChunkUtils.bedrockChunkRadius(64, 12, 200, 47));
     }
 
+    @Test
+    void radiusReachesDownToTheTerrain() {
+        assertEquals(9, ChunkUtils.coverHeight(9, 0));
+        // Underground or unknown
+        assertEquals(9, ChunkUtils.coverHeight(9, -40));
+        // 180 blocks above the terrain at radius 9: √(9² + 11.25²) ≈ 14.4
+        assertEquals(15, ChunkUtils.coverHeight(9, 180));
+        assertEquals(96, ChunkUtils.coverHeight(90, 600));
+        for (int radius = 3; radius <= 33; radius++) {
+            for (int height = 0; height <= 400; height++) {
+                int covered = ChunkUtils.coverHeight(radius, height);
+                // The client renders out to the radius in blocks from the camera: the edge of the radius on the ground below
+                double reach = Math.sqrt(radius * 16.0 * radius * 16.0 + height * height);
+                assertTrue(covered * 16 >= reach, "radius " + radius + " height " + height);
+                assertTrue(covered <= radius + height / 16 + 1, "radius " + radius + " height " + height);
+            }
+        }
+    }
+
     /**
      * Replays every Java view, nearest chunk first as Java sends them, raising the radius like GeyserSession#coverChunk.
      */
