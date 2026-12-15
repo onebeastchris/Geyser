@@ -88,7 +88,8 @@ public class HeldChunkCache {
      */
     private int publisherRadius;
     /**
-     * The largest radius the client requested, or -1. The client caps the publisher radius at it, and never lowers it.
+     * The largest radius the client requested, or -1. Geyser assumes the client caps the publisher radius at it, and never
+     * lowers it.
      */
     private int maxRequestedRadius = -1;
 
@@ -232,8 +233,9 @@ public class HeldChunkCache {
     }
 
     /**
-     * Called when the client requests a chunk radius. The client applies its request at once, and until Geyser answers,
-     * keeps only the chunks inside it or inside the circle of the last publisher update.
+     * Called when the client requests a chunk radius. Until Geyser answers, the client may keep only the chunks inside the
+     * requested radius or inside the circle of the last publisher update, so held chunks outside both are forgotten.
+     * Live tests didn't show such a drop, so this is a precaution.
      */
     public void onRadiusRequest(int radius) {
         maxRequestedRadius = Math.max(maxRequestedRadius, radius);
@@ -246,7 +248,7 @@ public class HeldChunkCache {
             long key = iterator.next().getLongKey();
             int x = (int) key;
             int z = (int) (key >> 32);
-            // Like the chunk radius, a chunk less than the client keeps
+            // Like the chunk radius, a chunk less than Geyser assumes the client keeps
             if (!ChunkUtils.isKept(squared(x - chunkX, z - chunkZ), radius - 1) && !isInPublisherCircle(x, z, -1)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
@@ -256,7 +258,7 @@ public class HeldChunkCache {
             long key = entry.getLongKey();
             int x = (int) key;
             int z = (int) (key >> 32);
-            // Java still has these loaded, so only those the client surely dropped are marked as not sent
+            // Java still has these loaded, so only those more than a chunk outside what the client may keep are marked as not sent
             if (!ChunkUtils.isKept(squared(x - chunkX, z - chunkZ), radius + 1) && !isInPublisherCircle(x, z, 1)) {
                 entry.setValue(UNKNOWN);
             }
@@ -283,11 +285,11 @@ public class HeldChunkCache {
     }
 
     /**
-     * The client keeps a chunk while {@code dx² + dz² < (R + 0.5 + √3)²} from the publisher position, with
+     * Geyser assumes the client keeps a chunk while {@code dx² + dz² < (R + 0.5 + √3)²} from the publisher position, with
      * R = min(publisher radius, largest requested radius). Like the player circle, a chunk less is held, and a chunk more
-     * is surely dropped.
+     * is taken as dropped.
      *
-     * @param margin -1 for a chunk the client surely keeps, 1 for one it may still keep
+     * @param margin -1 for a chunk well inside the circle, 1 for one at most a chunk outside it
      */
     private boolean isInPublisherCircle(int chunkX, int chunkZ, int margin) {
         if (publisherPosition == null) {
