@@ -88,7 +88,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
     @Override
     public void translate(GeyserSession session, ClientboundLevelChunkWithLightPacket packet) {
         if (session.isSpawned()) {
-            ChunkUtils.updateChunkPosition(session, session.getPlayerEntity().position().toInt());
+            ChunkUtils.updateChunkPosition(session);
         } else if (session.getLastChunkPosition() == null) {
             // After a dimension change, put the first chunk inside a publisher view before spawn, so the client has no reason to drop it
             ChunkUtils.updateChunkPosition(session, Vector3i.from(packet.getX() << 4, 0, packet.getZ() << 4));

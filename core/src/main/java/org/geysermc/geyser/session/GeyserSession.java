@@ -442,6 +442,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     @Setter
     private Vector2i lastChunkPosition = null;
+    /**
+     * The chunk Java centres the player's chunk view on, from the last SetChunkCacheCenter.
+     */
+    @Setter
+    private @Nullable Vector2i javaChunkCacheCenter;
     private int clientRenderDistance = -1;
     private int serverRenderDistance = -1;
     /**
@@ -2015,13 +2020,28 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     /**
      * The chunk Geyser measures the chunk radius from: the player's, or before spawning the publisher position.
+     * While spectating, the publisher position, which follows Java's view centre on the spectated entity.
      */
     private @Nullable Vector2i chunkRadiusCentre() {
+        Vector2i spectated = spectateViewCentre();
+        if (spectated != null) {
+            return spectated;
+        }
         if (spawned) {
             Vector3f position = playerEntity.position();
             return Vector2i.from((int) Math.floor(position.getX()) >> 4, (int) Math.floor(position.getZ()) >> 4);
         }
         return lastChunkPosition;
+    }
+
+    /**
+     * Java moves a spectating player to the camera entity every tick and centres its chunk view there, while the Bedrock
+     * player stays where it was. Only the publisher can keep the chunks around the entity on the client.
+     *
+     * @return Java's view centre while spectating, otherwise null
+     */
+    public @Nullable Vector2i spectateViewCentre() {
+        return EntitySpectateHelper.isSpectating(this) ? javaChunkCacheCenter : null;
     }
 
     /**

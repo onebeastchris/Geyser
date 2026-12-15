@@ -34,6 +34,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.math.vector.Vector2i;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.geysermc.floodgate.util.DeviceOs;
@@ -150,7 +151,7 @@ public class HeldChunkCache {
             // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
             return false;
         }
-        int radius = session.getBedrockChunkRadius();
+        int radius = keepRadius();
         if (radius < 0) {
             return true;
         }
@@ -172,10 +173,10 @@ public class HeldChunkCache {
      * Forgets the chunks the client dropped because the player moved away or the radius shrank.
      */
     public void prune() {
-        int radius = session.getBedrockChunkRadius();
-        Vector3f position = session.getPlayerEntity().position();
-        int chunkX = (int) Math.floor(position.getX()) >> 4;
-        int chunkZ = (int) Math.floor(position.getZ()) >> 4;
+        int radius = keepRadius();
+        Vector2i centre = centre();
+        int chunkX = centre.getX();
+        int chunkZ = centre.getY();
         if (chunkX == prunedChunkX && chunkZ == prunedChunkZ && radius == prunedRadius) {
             return;
         }
@@ -239,9 +240,11 @@ public class HeldChunkCache {
      */
     public void onRadiusRequest(int radius) {
         maxRequestedRadius = Math.max(maxRequestedRadius, radius);
-        Vector3f position = session.getPlayerEntity().position();
-        int chunkX = (int) Math.floor(position.getX()) >> 4;
-        int chunkZ = (int) Math.floor(position.getZ()) >> 4;
+        // While spectating, the client's own circle is around the Bedrock player, away from Java's view
+        boolean spectating = session.spectateViewCentre() != null;
+        Vector2i centre = centre();
+        int chunkX = centre.getX();
+        int chunkZ = centre.getY();
 
         ObjectIterator<Long2LongMap.Entry> iterator = Long2LongMaps.fastIterator(held);
         while (iterator.hasNext()) {
@@ -249,7 +252,7 @@ public class HeldChunkCache {
             int x = (int) key;
             int z = (int) (key >> 32);
             // Like the chunk radius, a chunk less than Geyser assumes the client keeps
-            if (!ChunkUtils.isKept(squared(x - chunkX, z - chunkZ), radius - 1) && !isInPublisherCircle(x, z, -1)) {
+            if ((spectating || !ChunkUtils.isKept(squared(x - chunkX, z - chunkZ), radius - 1)) && !isInPublisherCircle(x, z, -1)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
             }
@@ -259,7 +262,7 @@ public class HeldChunkCache {
             int x = (int) key;
             int z = (int) (key >> 32);
             // Java still has these loaded, so only those more than a chunk outside what the client may keep are marked as not sent
-            if (!ChunkUtils.isKept(squared(x - chunkX, z - chunkZ), radius + 1) && !isInPublisherCircle(x, z, 1)) {
+            if ((spectating || !ChunkUtils.isKept(squared(x - chunkX, z - chunkZ), radius + 1)) && !isInPublisherCircle(x, z, 1)) {
                 entry.setValue(UNKNOWN);
             }
         }
@@ -300,18 +303,41 @@ public class HeldChunkCache {
     }
 
     private boolean isInClientView(int chunkX, int chunkZ) {
-        int radius = session.getBedrockChunkRadius();
+        int radius = keepRadius();
         return radius >= 0 && ChunkUtils.isKept(distanceSquared(chunkX, chunkZ), radius);
     }
 
     /**
-     * The squared distance from the player's chunk, where Geyser measures the chunk radius from
+     * The squared distance from {@link #centre()}
      */
     private int distanceSquared(int chunkX, int chunkZ) {
+        Vector2i centre = centre();
+        return squared(chunkX - centre.getX(), chunkZ - centre.getY());
+    }
+
+    /**
+     * The chunk the client keeps Java's chunks around: the player's, where it measures its chunk radius from, or while
+     * spectating the publisher's, which follows Java's view centre.
+     */
+    private Vector2i centre() {
+        Vector2i spectated = session.spectateViewCentre();
+        if (spectated != null) {
+            return spectated;
+        }
         Vector3f position = session.getPlayerEntity().position();
-        int dx = chunkX - ((int) Math.floor(position.getX()) >> 4);
-        int dz = chunkZ - ((int) Math.floor(position.getZ()) >> 4);
-        return dx * dx + dz * dz;
+        return Vector2i.from((int) Math.floor(position.getX()) >> 4, (int) Math.floor(position.getZ()) >> 4);
+    }
+
+    /**
+     * The chunk radius the client keeps around {@link #centre()}. The publisher circle is capped at the client's largest
+     * request, and a publisher radius keeps a chunk less than the same chunk radius.
+     */
+    private int keepRadius() {
+        int radius = session.getBedrockChunkRadius();
+        if (radius < 0 || session.spectateViewCentre() == null) {
+            return radius;
+        }
+        return Math.min(radius, Math.min(publisherRadius, maxRequestedRadius) - 1);
     }
 
     private static long key(int chunkX, int chunkZ) {
