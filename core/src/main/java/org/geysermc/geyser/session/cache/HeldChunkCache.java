@@ -27,13 +27,12 @@
 package org.geysermc.geyser.session.cache;
 
 import com.google.common.hash.Hashing;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
@@ -76,7 +75,7 @@ public class HeldChunkCache {
     /**
      * For chunks Java has loaded, the Y just above their highest section that has blocks.
      */
-    private final Long2ObjectMap<Integer> terrainTops = new Long2ObjectOpenHashMap<>();
+    private final Long2IntMap terrainTops = new Long2IntOpenHashMap();
 
     private int prunedChunkX;
     private int prunedChunkZ;
@@ -86,10 +85,11 @@ public class HeldChunkCache {
         this.session = session;
         sent.defaultReturnValue(UNKNOWN);
         held.defaultReturnValue(UNKNOWN);
+        terrainTops.defaultReturnValue(Integer.MIN_VALUE);
     }
 
     public void setTerrainTop(int chunkX, int chunkZ, int blockY) {
-        terrainTops.put(key(chunkX, chunkZ), Integer.valueOf(blockY));
+        terrainTops.put(key(chunkX, chunkZ), blockY);
     }
 
     /**
@@ -97,8 +97,7 @@ public class HeldChunkCache {
      * {@link Integer#MIN_VALUE} if not known
      */
     public int terrainTop(int chunkX, int chunkZ) {
-        @Nullable Integer top = terrainTops.get(key(chunkX, chunkZ));
-        return top == null ? Integer.MIN_VALUE : top;
+        return terrainTops.get(key(chunkX, chunkZ));
     }
 
     /**
