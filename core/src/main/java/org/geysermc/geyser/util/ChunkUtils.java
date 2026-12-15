@@ -145,8 +145,9 @@ public class ChunkUtils {
     }
 
     /**
-     * The client renders only within the chunk radius of the camera, measured in blocks and vertically too, so from high
-     * above the terrain the radius has to reach down to the terrain as well as out to the edge of the radius on the ground.
+     * Raises the radius so that, measured from the camera in blocks and vertically too, it still reaches the terrain
+     * below as well as the edge of the radius on the ground. In live tests the client showed no terrain from high above
+     * at view + 1, and showed it with this radius; that it measures vertically is Geyser's assumption.
      *
      * @param blocksAboveTerrain the player's height above the terrain below, or 0 if not known
      */

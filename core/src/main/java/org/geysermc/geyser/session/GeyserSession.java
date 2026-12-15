@@ -2002,7 +2002,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
         Vector3f position = playerEntity.position();
         int top = heldChunkCache.terrainTop((int) Math.floor(position.getX()) >> 4, (int) Math.floor(position.getZ()) >> 4);
-        // The client's view box is cut at the world's top, and it measures from the middle of that box, so height above the top doesn't count
+        // Height above the world's top doesn't count: Geyser assumes the client measures from within a view box cut at the
+        // world's top
         return top == Integer.MIN_VALUE ? 0 : (int) Math.min(position.getY(), bedrockDimension.maxY()) - top;
     }
 
