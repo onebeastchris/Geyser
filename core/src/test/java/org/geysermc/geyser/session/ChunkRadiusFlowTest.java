@@ -222,13 +222,20 @@ public class ChunkRadiusFlowTest {
         assertEquals(9, session.getBedrockChunkRadius());
         sent();
 
-        // Flying up to y=250, 170 blocks above the top section: √(9² + 10.6²) ≈ 13.9
+        // A few blocks above the top section
+        when(player.position()).thenReturn(Vector3f.from(8, 90, 8));
+        set("lastTickPosition", null);
+        session.tickChunkRadius();
+        assertEquals(9, session.getBedrockChunkRadius());
+        assertTrue(sent().isEmpty());
+
+        // Flying up to y=250, 170 blocks above the top section: √(8² + 10.6²) + 1 ≈ 14.3
         when(player.position()).thenReturn(Vector3f.from(8, 250, 8));
         set("lastTickPosition", null);
         session.tickChunkRadius();
-        assertEquals(14, session.getBedrockChunkRadius());
+        assertEquals(15, session.getBedrockChunkRadius());
         List<BedrockPacket> packets = sent();
-        assertEquals(14, radius(packets.get(0)));
+        assertEquals(15, radius(packets.get(0)));
         assertInstanceOf(NetworkChunkPublisherUpdatePacket.class, packets.get(1));
 
         // Back on the ground
@@ -246,10 +253,10 @@ public class ChunkRadiusFlowTest {
         chunks.shouldSend(0, 0, 1);
         chunks.setTerrainTop(0, 0, 80);
 
-        // 920 blocks above the terrain: √(9² + 57.5²) ≈ 58.2
+        // 920 blocks above the terrain: √(8² + 57.5²) + 1 ≈ 59.1
         when(player.position()).thenReturn(Vector3f.from(8, 1000, 8));
         session.tickChunkRadius();
-        assertEquals(59, session.getBedrockChunkRadius());
+        assertEquals(60, session.getBedrockChunkRadius());
 
         when(player.position()).thenReturn(Vector3f.from(8, 5000, 8));
         set("lastTickPosition", null);

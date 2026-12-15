@@ -145,9 +145,12 @@ public class ChunkUtils {
     }
 
     /**
-     * Raises the radius so that, measured from the camera in blocks and vertically too, it still reaches the terrain
-     * below as well as the edge of the radius on the ground. In live tests the client showed no terrain from high above
-     * at view + 1, and showed it with this radius; that it measures vertically is Geyser's assumption.
+     * Raises the radius for a player high above the terrain, as the client measures it vertically too.
+     * <p>
+     * Geyser assumes the client's fog ends a chunk inside the radius, and that it renders a chunk past the radius.
+     * So the terrain at the edge of the fog on the ground must be within that distance from the camera as well.
+     * The radius stays until that needs more than the chunk rendered past it: raising it near the ground only shows a
+     * ring of chunks Java never sends.
      *
      * @param blocksAboveTerrain the player's height above the terrain below, or 0 if not known
      */
@@ -155,8 +158,8 @@ public class ChunkUtils {
         if (blocksAboveTerrain <= 0) {
             return radius;
         }
-        double down = blocksAboveTerrain / 16.0;
-        return Math.min((int) Math.ceil(Math.sqrt(radius * radius + down * down)), 96);
+        double needed = Math.hypot(radius - 1, blocksAboveTerrain / 16.0) + 1;
+        return needed <= radius + 1 ? radius : Math.min((int) Math.ceil(needed), 96);
     }
 
     /**

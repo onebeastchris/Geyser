@@ -117,16 +117,25 @@ public class ChunkRadiusTest {
         assertEquals(9, ChunkUtils.coverHeight(9, 0));
         // Underground or unknown
         assertEquals(9, ChunkUtils.coverHeight(9, -40));
-        // 180 blocks above the terrain at radius 9: √(9² + 11.25²) ≈ 14.4
+        // Just above the terrain
+        for (int height = 1; height <= 48; height++) {
+            assertEquals(9, ChunkUtils.coverHeight(9, height), "height " + height);
+            assertEquals(33, ChunkUtils.coverHeight(33, height), "height " + height);
+        }
+        // Moderately high: √(8² + 6.25²) + 1 ≈ 11.2 and √(8² + 11.25²) + 1 ≈ 14.8
+        assertEquals(12, ChunkUtils.coverHeight(9, 100));
         assertEquals(15, ChunkUtils.coverHeight(9, 180));
-        assertEquals(96, ChunkUtils.coverHeight(90, 600));
+        // Very high: √(8² + 58.5²) + 1 ≈ 60.04
+        assertEquals(61, ChunkUtils.coverHeight(9, 936));
+        assertEquals(96, ChunkUtils.coverHeight(9, 5000));
+        assertEquals(96, ChunkUtils.coverHeight(96, 600));
         for (int radius = 3; radius <= 33; radius++) {
-            for (int height = 0; height <= 400; height++) {
+            for (int height = 0; height <= 900; height++) {
                 int covered = ChunkUtils.coverHeight(radius, height);
-                // The client renders out to the radius in blocks from the camera: the edge of the radius on the ground below
-                double reach = Math.sqrt(radius * 16.0 * radius * 16.0 + height * height);
-                assertTrue(covered * 16 >= reach, "radius " + radius + " height " + height);
-                assertTrue(covered <= radius + height / 16 + 1, "radius " + radius + " height " + height);
+                // From the camera to the edge of the fog on the ground below
+                double edge = Math.hypot((radius - 1) * 16, height);
+                assertTrue((covered + (covered == radius ? 0 : -1)) * 16 >= edge, "radius " + radius + " height " + height);
+                assertTrue(covered == radius || (covered - 2) * 16 < edge, "radius " + radius + " height " + height);
             }
         }
     }
