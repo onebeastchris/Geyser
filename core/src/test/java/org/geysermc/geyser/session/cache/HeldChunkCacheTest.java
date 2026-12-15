@@ -275,14 +275,34 @@ public class HeldChunkCacheTest {
     }
 
     @Test
+    void chunkInsideThePublisherCircleIsNotSentAgain() {
+        publisherAtOriginPlayerAt6();
+        // 19 chunks from the player, 13 from the publisher position, which keeps 13 + 0.5 + √3 ≈ 15.2
+        cache.shouldSend(-13, 0, 42);
+        assertFalse(cache.clearOnForget(-13, 0));
+        assertFalse(cache.shouldSend(-13, 0, 42));
+    }
+
+    @Test
+    void chunkOutsideBothCirclesIsSentAgain() {
+        publisherAtOriginPlayerAt6();
+        cache.shouldSend(-15, 0, 42);
+        assertTrue(cache.clearOnForget(-15, 0));
+        assertTrue(cache.shouldSend(-15, 0, 42));
+    }
+
+    @Test
     void radiusRequestMeasuresThePublisherCircleFromItsPosition() {
         publisherAtOriginPlayerAt6();
+        cache.shouldSend(-13, 0, 42);
+        cache.clearOnForget(-13, 0);
         // 10 chunks from the player, 16 from the publisher position
         cache.shouldSend(16, 0, 42);
         assertFalse(cache.clearOnForget(16, 0));
 
         // The client now keeps a circle of 8 around the player and the publisher circle of min(13, 16) around chunk 0,0
         cache.onRadiusRequest(8);
+        assertFalse(cache.shouldSend(-13, 0, 42));
         assertTrue(cache.shouldSend(16, 0, 42));
     }
 

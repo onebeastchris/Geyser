@@ -51,6 +51,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * Geyser assumes the Bedrock client keeps every chunk inside a circle around the player of radius
  * ChunkRadiusUpdated + 1, and holds chunks only well inside it. That circle is wider than Java's view, so most of those
  * re-sends would be of chunks the client still has.
+ * It also keeps every chunk inside the circle of the last NetworkChunkPublisherUpdate.
  */
 public class HeldChunkCache {
     /**
@@ -156,13 +157,13 @@ public class HeldChunkCache {
             return true;
         }
         int distanceSquared = distanceSquared(chunkX, chunkZ);
-        if (clientKeepsItsRadius() && ChunkUtils.isKept(distanceSquared, radius)) {
+        if (clientKeepsItsRadius() && (ChunkUtils.isKept(distanceSquared, radius) || isInPublisherCircle(chunkX, chunkZ, -1))) {
             held.put(key, hash);
             return false;
         }
-        // Over a chunk outside the circle Geyser assumes the client keeps, assume it dropped the chunk already, e.g. one Java
+        // Over a chunk outside the circles Geyser assumes the client keeps, assume it dropped the chunk already, e.g. one Java
         // unloads late behind fast flight
-        return ChunkUtils.isKept(distanceSquared, radius + 2);
+        return ChunkUtils.isKept(distanceSquared, radius + 2) || isInPublisherCircle(chunkX, chunkZ, 1);
     }
 
     public boolean isHeld(int chunkX, int chunkZ) {
@@ -191,7 +192,7 @@ public class HeldChunkCache {
             int z = (int) (key >> 32);
             int dx = x - chunkX;
             int dz = z - chunkZ;
-            if (radius < 0 || !ChunkUtils.isKept(dx * dx + dz * dz, radius)) {
+            if ((radius < 0 || !ChunkUtils.isKept(dx * dx + dz * dz, radius)) && !isInPublisherCircle(x, z, -1)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
             }
@@ -231,6 +232,7 @@ public class HeldChunkCache {
     public void onPublisherUpdate(Vector3i position, int radius) {
         publisherPosition = position;
         publisherRadius = radius;
+        prunedRadius = -1;
     }
 
     /**
@@ -304,7 +306,7 @@ public class HeldChunkCache {
 
     private boolean isInClientView(int chunkX, int chunkZ) {
         int radius = keepRadius();
-        return radius >= 0 && ChunkUtils.isKept(distanceSquared(chunkX, chunkZ), radius);
+        return (radius >= 0 && ChunkUtils.isKept(distanceSquared(chunkX, chunkZ), radius)) || isInPublisherCircle(chunkX, chunkZ, -1);
     }
 
     /**
