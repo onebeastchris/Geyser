@@ -26,7 +26,6 @@
 
 package org.geysermc.geyser.session.cache;
 
-import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
@@ -174,15 +173,18 @@ public class HeldChunkCache {
      * A hash of everything in the Java chunk packet that the Bedrock chunk is made from.
      */
     public static long hash(ClientboundLevelChunkWithLightPacket packet) {
-        Hasher hasher = Hashing.farmHashFingerprint64().newHasher();
-        hasher.putBytes(packet.getChunkData());
+        long hash = Hashing.farmHashFingerprint64().hashBytes(packet.getChunkData()).asLong();
         for (BlockEntityInfo blockEntity : packet.getBlockEntities()) {
-            hasher.putInt(blockEntity.getX())
-                .putInt(blockEntity.getY())
-                .putInt(blockEntity.getZ())
-                .putInt(blockEntity.getType() == null ? -1 : blockEntity.getType().ordinal())
-                .putInt(blockEntity.getNbt() == null ? 0 : blockEntity.getNbt().hashCode());
+            hash = mix(hash, blockEntity.getX());
+            hash = mix(hash, blockEntity.getY());
+            hash = mix(hash, blockEntity.getZ());
+            hash = mix(hash, blockEntity.getType() == null ? -1 : blockEntity.getType().ordinal());
+            hash = mix(hash, blockEntity.getNbt() == null ? 0 : blockEntity.getNbt().hashCode());
         }
-        return hasher.hash().asLong();
+        return hash;
+    }
+
+    private static long mix(long hash, int value) {
+        return (hash ^ value) * 0x9E3779B97F4A7C15L;
     }
 }
