@@ -1,6 +1,7 @@
 
 package org.geysermc.geyser.session;
 
+import io.netty.channel.EventLoop;
 import org.cloudburstmc.math.vector.Vector2i;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
@@ -54,6 +55,9 @@ public class ChunkRadiusFlowTest {
         set("playerEntity", player);
         set("heldChunkCache", chunks);
         set("chunkLoadingTracker", new ChunkLoadingTracker(session));
+        EventLoop eventLoop = mock(EventLoop.class);
+        when(eventLoop.inEventLoop()).thenReturn(true);
+        set("tickEventLoop", eventLoop);
         set("clientRenderDistance", -1);
         set("serverRenderDistance", -1);
         set("bedrockChunkRadius", -1);

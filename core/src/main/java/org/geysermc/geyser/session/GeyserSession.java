@@ -2339,7 +2339,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * @param packet the bedrock packet from the Cloudburst protocol lib
      */
     public void sendUpstreamPacket(BedrockPacket packet) {
-        if (chunkLoadingTracker.hold(packet)) {
+        // Only translations on the event loop hold packets; other threads, e.g. skin loading, never touch the tracker
+        if (tickEventLoop.inEventLoop() && chunkLoadingTracker.hold(packet)) {
             return;
         }
         upstream.sendPacket(packet);
