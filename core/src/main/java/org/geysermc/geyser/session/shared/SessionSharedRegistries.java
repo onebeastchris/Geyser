@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.session.shared;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.registry.java.JavaRegistryKey;
 import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.registry.java.reader.JavaRegistryReader;
@@ -38,8 +39,8 @@ public final class SessionSharedRegistries extends SessionSharedCache<SessionSha
 
     }
 
-    public <T> T getOrCompute(JavaRegistryProvider registries, JavaRegistryKey<T> registry, UUID session, Object tag) {
-        RegistryDataKey<T> key = new RegistryDataKey<>(registry, tag.hashCode());
+    public <T> T getOrCompute(JavaRegistryProvider registries, JavaRegistryKey<T> registry, UUID session, @Nullable Object tag) {
+        RegistryDataKey<T> key = new RegistryDataKey<>(registry, tag);
         //noinspection unchecked
         return (T) getOrCompute(session, key, () -> {
             // orElseThrow not ideal
@@ -48,5 +49,8 @@ public final class SessionSharedRegistries extends SessionSharedCache<SessionSha
         });
     }
 
-    public record RegistryDataKey<T>(JavaRegistryKey<T> registry, int entryHashCode) {}
+    /**
+     * Compares the whole tag, as different tags can have the same hash code. The tag is null if the entry has no data.
+     */
+    public record RegistryDataKey<T>(JavaRegistryKey<T> registry, @Nullable Object tag) {}
 }
