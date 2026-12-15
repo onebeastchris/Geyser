@@ -312,6 +312,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final FormCache formCache;
     private final GameRuleHandler gameRuleHandler;
     private final HeldChunkCache heldChunkCache;
+    private final ChunkBatchSizeCalculator chunkBatchSizeCalculator = new ChunkBatchSizeCalculator();
     private final InputCache inputCache;
     private final LodestoneCache lodestoneCache;
     private final PistonCache pistonCache;
