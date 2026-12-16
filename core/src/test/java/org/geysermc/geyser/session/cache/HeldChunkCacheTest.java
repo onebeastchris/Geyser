@@ -27,6 +27,7 @@
 package org.geysermc.geyser.session.cache;
 
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
@@ -243,6 +244,61 @@ public class HeldChunkCacheTest {
         cache.shouldSend(3, 3, 42);
         cache.clear();
         assertFalse(cache.clearOnForget(3, 3));
+    }
+
+    @Test
+    void radiusRequestDropsWhatTheClientDropsUntilAnswered() {
+        cache.onPublisherUpdate(Vector3i.from(8, 64, 8), 15);
+        cache.shouldSend(11, 0, 42);
+        cache.clearOnForget(11, 0);
+        cache.shouldSend(14, 0, 42);
+        cache.clearOnForget(14, 0);
+        // Still loaded by Java
+        cache.shouldSend(12, 0, 42);
+        cache.shouldSend(13, 0, 42);
+
+        // The publisher area is capped at the largest request, 12, so the client keeps 12 chunks along an axis
+        cache.onRadiusRequest(12);
+        assertFalse(cache.shouldSend(11, 0, 42));
+        assertTrue(cache.shouldSend(14, 0, 42));
+        assertFalse(cache.shouldSend(12, 0, 42));
+        // Dropped by the client: not blanked when Java unloads it, and sent again
+        assertFalse(cache.clearOnForget(13, 0));
+        assertTrue(cache.shouldSend(13, 0, 42));
+    }
+
+    @Test
+    void radiusRequestKeepsThePublisherArea() {
+        cache.onRadiusRequest(20);
+        cache.onPublisherUpdate(Vector3i.from(8, 64, 8), 15);
+        cache.shouldSend(14, 0, 42);
+        cache.clearOnForget(14, 0);
+
+        cache.onRadiusRequest(8);
+        assertFalse(cache.shouldSend(14, 0, 42));
+    }
+
+    /**
+     * The publisher area stays where the last publisher update put it, e.g. at chunk 0,0 while the player is at 6,0.
+     * View distance 12: radius 13 in both ChunkRadiusUpdated and the publisher update.
+     */
+    private void publisherAtOriginPlayerAt6() {
+        when(session.getBedrockChunkRadius()).thenReturn(13);
+        cache.onRadiusRequest(16);
+        cache.onPublisherUpdate(Vector3i.from(8, 64, 8), 13);
+        moveTo(6, 0);
+    }
+
+    @Test
+    void radiusRequestMeasuresThePublisherAreaFromItsPosition() {
+        publisherAtOriginPlayerAt6();
+        // 10 chunks from the player, 16 from the publisher position
+        cache.shouldSend(16, 0, 42);
+        assertFalse(cache.clearOnForget(16, 0));
+
+        // The client now keeps 8 chunks around the player and the publisher area of min(13, 16) around chunk 0,0
+        cache.onRadiusRequest(8);
+        assertTrue(cache.shouldSend(16, 0, 42));
     }
 
     @Test
