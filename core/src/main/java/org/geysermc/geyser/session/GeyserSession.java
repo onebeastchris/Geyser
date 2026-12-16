@@ -176,6 +176,7 @@ import org.geysermc.geyser.session.cache.AdvancementsCache;
 import org.geysermc.geyser.session.cache.BlockBreakHandler;
 import org.geysermc.geyser.session.cache.BookEditCache;
 import org.geysermc.geyser.session.cache.BundleCache;
+import org.geysermc.geyser.session.cache.ChunkBlobCache;
 import org.geysermc.geyser.session.cache.ChunkCache;
 import org.geysermc.geyser.session.cache.ComponentCache;
 import org.geysermc.geyser.session.cache.EntityCache;
@@ -313,6 +314,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final FormCache formCache;
     private final GameRuleHandler gameRuleHandler;
     private final HeldChunkCache heldChunkCache;
+    private final ChunkBlobCache chunkBlobCache;
     private final InputCache inputCache;
     private final LodestoneCache lodestoneCache;
     private final PistonCache pistonCache;
@@ -919,6 +921,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.effectCache = new EntityEffectCache();
         this.formCache = new FormCache(this);
         this.heldChunkCache = new HeldChunkCache(this);
+        this.chunkBlobCache = new ChunkBlobCache(geyser.config().advanced().bedrock().chunkCaching());
         this.inputCache = new InputCache(this);
         this.lodestoneCache = new LodestoneCache();
         this.pistonCache = new PistonCache(this);
@@ -1332,6 +1335,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         queuedImmediatelyPackets.clear();
+        if (!tickEventLoop.isShuttingDown()) {
+            // Returns the blobs this session shared with others
+            ensureInEventLoop(chunkBlobCache::clear);
+        }
 
         // Mark session as closed before cancelling erosion futures
         closed = true;
@@ -1434,6 +1441,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             heldChunkCache.prune();
             tickChunkRadius();
             chunkCache.tick();
+            chunkBlobCache.expire();
 
             worldBorder.tick();
 

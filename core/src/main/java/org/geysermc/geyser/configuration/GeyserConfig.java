@@ -604,6 +604,13 @@ public interface GeyserConfig {
             and STUN discovery do. Useful when players cannot connect over NetherNet.""")
         @DefaultBoolean
         boolean nethernetDebug();
+
+        @Comment("""
+            Whether to send chunks through the Bedrock client's chunk cache, if the client supports it.
+            The client then only downloads the parts of a chunk it has not stored before, which saves bandwidth
+            when players return to areas they have seen.""")
+        @DefaultBoolean
+        boolean chunkCaching();
     }
 
     @ConfigSerializable
