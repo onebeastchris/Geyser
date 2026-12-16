@@ -41,7 +41,7 @@ import java.util.List;
 @ToString(callSuper = true)
 public final class UntypedEntityType<T extends Entity> extends EntityTypeDefinition<T> {
     public UntypedEntityType(BedrockEntityDefinition defaultBedrockDefinition) {
-        super(null, null, 0, 0, 0, defaultBedrockDefinition, List.of());
+        super(null, null, 0, 0, 0, null, null, defaultBedrockDefinition, List.of());
     }
 
     @Override
