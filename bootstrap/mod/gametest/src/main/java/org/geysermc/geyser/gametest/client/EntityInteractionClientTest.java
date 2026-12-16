@@ -311,11 +311,12 @@ public class EntityInteractionClientTest implements FabricClientGameTest {
             tally.compare("interact", subject, mainItem + " main", geyserInteracts(geyserEntity, Hand.MAIN_HAND), String.valueOf(main), context);
             tally.compare("interact", subject, offItem + " off", geyserInteracts(geyserEntity, Hand.OFF_HAND), String.valueOf(off), context);
 
-            // Minecraft#startUseItem: the first hand whose entity click succeeds. The main hand's item use, which comes
-            // before the offhand's entity click, isn't part of the prediction: the Bedrock client takes that step itself.
-            String javaHand = main ? "MAIN_HAND" : off ? "OFF_HAND" : "none";
+            // Minecraft#startUseItem: for each hand, the entity click, then the item's use; the first success ends it.
+            // A main hand item that's used stops the offhand's entity click; that's counted on its own.
+            boolean mainUseFirst = !main && off && !setup.mainHand().isEmpty() && javaUses(setup);
+            String javaHand = main ? "MAIN_HAND" : off && !mainUseFirst ? "OFF_HAND" : "none";
             Hand predicted = predictInteractionHand(geyserEntity);
-            tally.compare("predictInteractionHand", subject,
+            tally.compare(mainUseFirst ? "predictInteractionHand after main item use" : "predictInteractionHand", subject,
                 mainItem + " + " + offItem, predicted == null ? "none" : predicted.name(), javaHand, context);
         }
 
@@ -330,6 +331,14 @@ public class EntityInteractionClientTest implements FabricClientGameTest {
             } finally {
                 entity.discard();
             }
+        }
+
+        private boolean javaUses(ClickSetup setup) {
+            Player player = setup.javaPlayer(level);
+            player.snapTo(new Vec3(0, 0, 2), 180, -90);
+            ItemStack stack = player.getMainHandItem();
+            return !player.getCooldowns().isOnCooldown(stack)
+                && stack.use(level, player, InteractionHand.MAIN_HAND) instanceof InteractionResult.Success;
         }
 
         private String geyserInteracts(org.geysermc.geyser.entity.type.Entity entity, Hand hand) {

@@ -73,6 +73,8 @@ public final class BedrockPlayerAuthInputTranslator extends PacketTranslator<Pla
     public void translate(GeyserSession session, PlayerAuthInputPacket packet) {
         SessionPlayerEntity entity = session.getPlayerEntity();
 
+        // Finishes the right click the client sent before this input, as its offhand steps would have been sent before it
+        session.getItemUseHandLoop().onAuthInput(packet);
         session.setClientTicks(packet.getTick());
         session.setInClientPredictedVehicle(packet.getInputData().contains(PlayerAuthInputData.IN_CLIENT_PREDICTED_IN_VEHICLE) && entity.getVehicle() != null);
 
