@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.type;
 
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.level.particle.ParticleMapping;
 import org.geysermc.geyser.registry.Registries;
@@ -37,6 +38,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.particle.ColorParticl
 import org.geysermc.mcprotocollib.protocol.data.game.level.particle.Particle;
 
 public class AreaEffectCloudEntity extends Entity {
+    private float radius = 3f;
 
     public AreaEffectCloudEntity(EntitySpawnContext context) {
         super(context);
@@ -57,9 +59,15 @@ public class AreaEffectCloudEntity extends Entity {
         setFlag(EntityFlag.FIRE_IMMUNE, true);
     }
 
+    @Override
+    public EntitySize getSize() {
+        return EntitySize.of(radius * 2f, 0.5f);
+    }
+
     public void setRadius(FloatEntityMetadata entityMetadata) {
+        radius = entityMetadata.getPrimitiveValue();
         // Anything less than 0.5 will cause the cloud to despawn
-        float value = MathUtils.clamp(entityMetadata.getPrimitiveValue(), 0.5f, 32.0f);
+        float value = MathUtils.clamp(radius, 0.5f, 32.0f);
         metadata.put(EntityDataTypes.AREA_EFFECT_CLOUD_RADIUS, value);
         metadata.put(EntityDataTypes.WIDTH, 2.0f * value);
     }

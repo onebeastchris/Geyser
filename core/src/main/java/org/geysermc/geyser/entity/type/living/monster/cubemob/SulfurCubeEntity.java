@@ -106,7 +106,8 @@ public class SulfurCubeEntity extends AbstractCubeEntity {
 
     @Override
     public void setCubeScale(IntEntityMetadata entityMetadata) {
-        // Ignore, sulfur cubes use age and baby tags instead
+        // The visual scale comes from age and baby tags instead; Java's size still use the size
+        size = entityMetadata.getPrimitiveValue();
     }
 
     @Override

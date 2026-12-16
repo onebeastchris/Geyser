@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,6 +29,7 @@ import org.cloudburstmc.math.GenericMath;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.PlaySoundPacket;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.util.MathUtils;
@@ -60,6 +61,12 @@ public class WardenEntity extends MonsterEntity implements Tickable {
         setFlag(EntityFlag.ROARING, pose == Pose.ROARING);
         setFlag(EntityFlag.SNIFFING, pose == Pose.SNIFFING);
         super.setPose(pose);
+    }
+
+    @Override
+    protected EntitySize getBaseSize() {
+        EntitySize size = super.getBaseSize();
+        return getPose() == Pose.DIGGING || getPose() == Pose.EMERGING ? EntitySize.unscaled(size.width(), 1f) : size;
     }
 
     public void setAngerLevel(IntEntityMetadata entityMetadata) {

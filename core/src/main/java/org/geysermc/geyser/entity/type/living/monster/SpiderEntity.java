@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,8 +25,11 @@
 
 package org.geysermc.geyser.entity.type.living.monster;
 
+import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 
 import java.util.EnumMap;
@@ -50,6 +53,14 @@ public class SpiderEntity extends MonsterEntity {
         EnumMap<EntityFlag, Boolean> overridden = super.spectateHiddenFlags();
         overridden.put(EntityFlag.RENDER_WHEN_INVISIBLE, false);
         return overridden;
+    }
+
+    @Override
+    public Vector3f getRidingOffset(Entity vehicle) {
+        if (vehicle.getSize().width() <= getSize().width()) {
+            return Vector3f.from(0, (javaDefinition == VanillaEntities.CAVE_SPIDER ? 0.21875f : 0.3125f) * attributeScale, 0);
+        }
+        return super.getRidingOffset(vehicle);
     }
 
     public void setSpiderFlags(ByteEntityMetadata entityMetadata) {

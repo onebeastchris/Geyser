@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -314,7 +314,7 @@ public class SessionPlayerEntity extends PlayerEntity {
     }
 
     @Override
-    protected void setAttributeScale(float scale) {
+    public void setAttributeScale(float scale) {
         super.setAttributeScale(scale);
         session.getCollisionManager().setScale(this.attributeScale);
         session.getCollisionManager().updatePlayerBoundingBox();
@@ -339,6 +339,12 @@ public class SessionPlayerEntity extends PlayerEntity {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public Pose getPose() {
+        // The Bedrock client changes the pose without a Java metadata update
+        return session.getPose();
     }
 
     @Override

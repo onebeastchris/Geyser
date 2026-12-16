@@ -25,16 +25,32 @@
 
 package org.geysermc.geyser.entity.type.living.monster.cubemob;
 
+import org.cloudburstmc.math.vector.Vector3f;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.living.AgeableEntity;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 public class AbstractCubeEntity extends AgeableEntity {
+    protected int size = 1;
+
     public AbstractCubeEntity(EntitySpawnContext context) {
         super(context);
     }
 
     public void setCubeScale(IntEntityMetadata entityMetadata) {
-        setScale(0.10f + entityMetadata.getPrimitiveValue());
+        size = entityMetadata.getPrimitiveValue();
+        setScale(0.10f + size);
+    }
+
+    @Override
+    protected EntitySize getBaseSize() {
+        return javaDefinition.size().scaled(size);
+    }
+
+    @Override
+    protected Vector3f getSeatPoint(Entity passenger, EntitySize entitySize, float scale) {
+        return Vector3f.from(0, entitySize.height() - 0.015625f * size * scale, 0);
     }
 }

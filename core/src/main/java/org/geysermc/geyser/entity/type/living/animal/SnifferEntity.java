@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -32,6 +32,7 @@ import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.LevelEventPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LevelSoundEventPacket;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.item.type.Item;
@@ -44,19 +45,13 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.Object
 public class SnifferEntity extends AnimalEntity implements Tickable {
     private static final int DIG_END = 120;
     private static final int DIG_START = DIG_END - 34;
+    private static final EntitySize DIGGING_SIZE = EntitySize.of(1.9f, 1.35f);
     private final float diggingHeight;
-    private Pose pose = Pose.STANDING; // Needed to call setDimensions for DIGGING state
     private int digTicks;
 
     public SnifferEntity(EntitySpawnContext context) {
         super(context);
         diggingHeight = javaDefinition.height() - 0.4f;
-    }
-
-    @Override
-    public void setPose(Pose pose) {
-        this.pose = pose;
-        super.setPose(pose);
     }
 
     @Override
@@ -67,6 +62,11 @@ public class SnifferEntity extends AnimalEntity implements Tickable {
         } else {
             super.setDimensionsFromPose(pose);
         }
+    }
+
+    @Override
+    protected EntitySize getBaseSize() {
+        return getFlag(EntityFlag.DIGGING) ? DIGGING_SIZE.scaled(getBabyScale()) : super.getBaseSize();
     }
 
     @Override

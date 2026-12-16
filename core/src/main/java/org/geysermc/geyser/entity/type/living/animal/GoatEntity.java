@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -30,6 +30,7 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.SoundEvent;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
@@ -66,6 +67,12 @@ public class GoatEntity extends AnimalEntity {
         } else {
             super.setDimensionsFromPose(pose);
         }
+    }
+
+    @Override
+    protected EntitySize getBaseSize() {
+        EntitySize size = super.getBaseSize();
+        return getPose() == Pose.LONG_JUMPING ? size.scaled(0.7f) : size;
     }
 
     // TODO testMobInteraction?

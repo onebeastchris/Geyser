@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,23 +25,31 @@
 
 package org.geysermc.geyser.entity.type.living.monster;
 
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.FlyingEntity;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 public class PhantomEntity extends FlyingEntity {
+    private int size;
+
     public PhantomEntity(EntitySpawnContext context) {
         super(context);
     }
 
     public void setPhantomScale(IntEntityMetadata entityMetadata) {
-        int size = entityMetadata.getPrimitiveValue();
+        size = entityMetadata.getPrimitiveValue();
         float modelScale = 1f + 0.15f * size;
         float boundsScale = (1f + (0.2f * size) / javaDefinition.width()) / modelScale;
 
         setBoundingBoxWidth(boundsScale * javaDefinition.width());
         setBoundingBoxHeight(boundsScale * javaDefinition.height());
         setScale(modelScale);
+    }
+
+    @Override
+    protected EntitySize getBaseSize() {
+        return super.getBaseSize().scaled(1f + 0.15f * size);
     }
 
     @Override

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,14 +26,18 @@
 package org.geysermc.geyser.entity.type.living.animal.horse;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.AttributeData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.EntityEventPacket;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.entity.type.living.animal.AnimalEntity;
 import org.geysermc.geyser.entity.vehicle.CamelVehicleComponent;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.vehicle.VehicleComponent;
@@ -49,6 +53,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.LongEn
 
 public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
     public static final float SITTING_HEIGHT_DIFFERENCE = 1.43F;
+    private static final EntitySize SITTING_SIZE = EntitySize.of(1.7f, 0.945f);
+    private static final EntitySize BABY_SITTING_SIZE = EntitySize.of(0.95f, 0.425f);
 
     private final CamelVehicleComponent vehicleComponent = new CamelVehicleComponent(this);
 
@@ -113,6 +119,37 @@ public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
         } else {
             super.setDimensionsFromPose(pose);
         }
+    }
+
+    @Override
+    protected EntitySize getBaseSize() {
+        if (getPose() == Pose.SITTING) {
+            return isBaby() ? BABY_SITTING_SIZE : SITTING_SIZE;
+        }
+        return super.getBaseSize();
+    }
+
+    @Override
+    protected float getBabyScale() {
+        return isBaby() ? 0.6f : 1f;
+    }
+
+    @Override
+    protected Vector3f getSeatPoint(Entity passenger, EntitySize size, float scale) {
+        float y = size.height() - (isBaby() ? 0.09375f : 0.375f);
+        if (getPose() == Pose.SITTING) {
+            y += 0.2f * scale;
+        }
+        float z = 0.5f;
+        if (passengerIds.size() > 1) {
+            if (getPassengerIndex(passenger) > 0) {
+                z = -0.7f;
+            }
+            if (passenger instanceof AnimalEntity) {
+                z += 0.2f;
+            }
+        }
+        return Vector3f.from(0, y, z * scale);
     }
 
     public void setDashing(BooleanEntityMetadata entityMetadata) {

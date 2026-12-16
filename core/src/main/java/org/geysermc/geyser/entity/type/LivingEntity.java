@@ -43,6 +43,7 @@ import org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityDeltaPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateAttributesPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.entity.EntitySize;
 import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.animal.HappyGhastEntity;
@@ -84,6 +85,8 @@ import java.util.Optional;
 @Getter
 @Setter
 public class LivingEntity extends Entity implements Tickable {
+    private static final EntitySize SLEEPING_SIZE = EntitySize.unscaled(0.2f, 0.2f);
+
     protected EnumMap<EquipmentSlot, GeyserItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
 
     @Getter(value = AccessLevel.NONE)
@@ -384,9 +387,37 @@ public class LivingEntity extends Entity implements Tickable {
         return freezingPercentage;
     }
 
-    protected void setAttributeScale(float scale) {
-        this.attributeScale = MathUtils.clamp(scale, GeyserAttributeType.SCALE.getMinimum(), GeyserAttributeType.SCALE.getMaximum());
+    public void setAttributeScale(float scale) {
+        this.attributeScale = clampScale(MathUtils.clamp(scale, GeyserAttributeType.SCALE.getMinimum(), GeyserAttributeType.SCALE.getMaximum()));
         applyScale();
+    }
+
+    /**
+     * Some entity types limit the scale attribute.
+     */
+    protected float clampScale(float scale) {
+        return scale;
+    }
+
+    @Override
+    public EntitySize getSize() {
+        if (getPose() == Pose.SLEEPING) {
+            return SLEEPING_SIZE;
+        }
+        return getBaseSize().scaled(attributeScale);
+    }
+
+    protected EntitySize getBaseSize() {
+        return getFlag(EntityFlag.BABY) ? javaDefinition.babySize() : javaDefinition.size();
+    }
+
+    protected float getBabyScale() {
+        return getFlag(EntityFlag.BABY) ? 0.5f : 1f;
+    }
+
+    @Override
+    public Vector3f getRiderPosition(Entity passenger) {
+        return getSeatPoint(passenger, getSize(), attributeScale * getBabyScale());
     }
 
     @Override
