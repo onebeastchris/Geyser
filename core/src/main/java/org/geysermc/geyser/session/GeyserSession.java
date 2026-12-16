@@ -1877,11 +1877,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public void setClientRenderDistance(int clientRenderDistance) {
-        boolean oldSquareToCircle = this.clientRenderDistance < this.serverRenderDistance;
         this.clientRenderDistance = clientRenderDistance;
-        boolean newSquareToCircle = this.clientRenderDistance < this.serverRenderDistance;
 
-        if (this.serverRenderDistance != -1 && oldSquareToCircle != newSquareToCircle) {
+        // Answer every request, as BDS does: in #5386, chunks at the edge of Java's view went missing after a request below the
+        // server's view distance was left unanswered, and Java never sends them again.
+        // Mid dimension switch the radius is capped instead, and restored on spawn.
+        if (this.serverRenderDistance != -1 && (this.spawned || !this.sentSpawnPacket)) {
             recalculateBedrockRenderDistance();
         }
     }
@@ -1889,20 +1890,28 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     public void setServerRenderDistance(int renderDistance) {
         // Ensure render distance is not above 96 as sending a larger value at any point crashes mobile clients and 96 is the max of any bedrock platform
         renderDistance = Math.min(renderDistance, 96);
+        boolean changed = this.serverRenderDistance != renderDistance;
         this.serverRenderDistance = renderDistance;
 
         recalculateBedrockRenderDistance();
+
+        if (changed && spawned) {
+            // The publisher radius is part of the publisher update; re-send it for plugins that change the view distance at runtime
+            lastChunkPosition = null;
+            ChunkUtils.updateChunkPosition(this, playerEntity.position().toInt());
+        }
+    }
+
+    private void recalculateBedrockRenderDistance() {
+        sendChunkRadius(ChunkUtils.bedrockChunkRadius(this.serverRenderDistance));
     }
 
     /**
-     * Ensures that the ChunkRadiusUpdatedPacket uses the correct render distance for whatever the client distance is set as.
-     * If the server render distance is larger than the client's, then account for this and add some extra padding.
-     * We don't want to apply this for every render distance, if at all possible, because
+     * Sends the Bedrock chunk radius in a ChunkRadiusUpdatedPacket.
      */
-    private void recalculateBedrockRenderDistance() {
-        int renderDistance = ChunkUtils.squareToCircle(this.serverRenderDistance);
+    public void sendChunkRadius(int radius) {
         ChunkRadiusUpdatedPacket chunkRadiusUpdatedPacket = new ChunkRadiusUpdatedPacket();
-        chunkRadiusUpdatedPacket.setRadius(renderDistance);
+        chunkRadiusUpdatedPacket.setRadius(radius);
         upstream.sendPacket(chunkRadiusUpdatedPacket);
     }
 
