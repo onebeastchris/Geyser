@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,19 +26,26 @@
 package org.geysermc.geyser.entity.type.living.animal;
 
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.AbstractFishEntity;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 public class PufferFishEntity extends AbstractFishEntity {
+    private int puffState;
 
     public PufferFishEntity(EntitySpawnContext context) {
         super(context);
     }
 
+    @Override
+    protected EntityDimensions getDefaultDimensions() {
+        return super.getDefaultDimensions().scale(puffState == 0 ? 0.5f : puffState == 1 ? 0.7f : 1f);
+    }
+
     public void setPufferfishSize(IntEntityMetadata entityMetadata) {
-        int puffsize = entityMetadata.getPrimitiveValue();
-        metadata.put(EntityDataTypes.PUFFED_STATE, (byte) puffsize);
-        metadata.put(EntityDataTypes.VARIANT, puffsize);
+        puffState = entityMetadata.getPrimitiveValue();
+        metadata.put(EntityDataTypes.PUFFED_STATE, (byte) puffState);
+        metadata.put(EntityDataTypes.VARIANT, puffState);
     }
 }

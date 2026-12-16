@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -46,6 +46,7 @@ import org.cloudburstmc.protocol.bedrock.packet.MovePlayerPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.entity.type.player.GeyserAvatarEntity;
 import org.geysermc.geyser.api.skin.SkinData;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.LivingEntity;
@@ -72,6 +73,9 @@ import org.jetbrains.annotations.ApiStatus;
 
 public abstract class AvatarEntity extends LivingEntity implements GeyserAvatarEntity {
     public static final float SNEAKING_POSE_HEIGHT = 1.5f;
+    private static final EntityDimensions SNEAKING_DIMENSIONS = EntityDimensions.scalable(0.6f, SNEAKING_POSE_HEIGHT).withVehicleAttachment(0.6f);
+    private static final EntityDimensions FLAT_DIMENSIONS = EntityDimensions.scalable(0.6f, 0.6f);
+    private static final EntityDimensions DYING_DIMENSIONS = EntityDimensions.fixed(0.2f, 0.2f);
     protected static final List<AbilityLayer> BASE_ABILITY_LAYER;
 
     @Getter
@@ -352,6 +356,16 @@ public abstract class AvatarEntity extends LivingEntity implements GeyserAvatarE
         }
         setBoundingBoxWidth(width);
         setBoundingBoxHeight(height);
+    }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions() {
+        return switch (getPose()) {
+            case SNEAKING -> SNEAKING_DIMENSIONS;
+            case FALL_FLYING, SPIN_ATTACK, SWIMMING -> FLAT_DIMENSIONS;
+            case DYING -> DYING_DIMENSIONS;
+            default -> super.getDefaultDimensions();
+        };
     }
 
     @Override

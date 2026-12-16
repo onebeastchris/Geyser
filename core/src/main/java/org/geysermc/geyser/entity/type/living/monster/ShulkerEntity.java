@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.type.living.monster;
 
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.GolemEntity;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
@@ -36,6 +37,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import java.util.EnumMap;
 
 public class ShulkerEntity extends GolemEntity {
+    private Direction attachedFace = Direction.DOWN;
+    private int peekAmount;
 
     public ShulkerEntity(EntitySpawnContext context) {
         super(context);
@@ -71,13 +74,25 @@ public class ShulkerEntity extends GolemEntity {
     }
 
     public void setAttachedFace(EntityMetadata<Direction, ?> entityMetadata) {
-        Direction direction = entityMetadata.getValue();
-        metadata.put(EntityDataTypes.SHULKER_ATTACH_FACE, direction.ordinal());
+        attachedFace = entityMetadata.getValue();
+        metadata.put(EntityDataTypes.SHULKER_ATTACH_FACE, attachedFace.ordinal());
     }
 
     public void setShulkerHeight(ByteEntityMetadata entityMetadata) {
-        int height = entityMetadata.getPrimitiveValue();
-        metadata.put(EntityDataTypes.SHULKER_PEEK_AMOUNT, height);
+        peekAmount = entityMetadata.getPrimitiveValue();
+        metadata.put(EntityDataTypes.SHULKER_PEEK_AMOUNT, peekAmount);
+    }
+
+    @Override
+    protected float sanitizeScale(float scale) {
+        return Math.min(scale, 3f);
+    }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions() {
+        EntityDimensions dimensions = super.getDefaultDimensions();
+        // The lid's final extent; Java animates towards it
+        return attachedFace == Direction.DOWN && peekAmount > 0 ? dimensions.scale(1f, 1f + peekAmount * 0.01f) : dimensions;
     }
 
     public void setShulkerColor(ByteEntityMetadata entityMetadata) {

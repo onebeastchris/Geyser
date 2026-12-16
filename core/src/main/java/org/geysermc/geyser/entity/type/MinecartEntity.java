@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,6 +31,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityDeltaPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.util.InteractionResult;
@@ -313,6 +314,14 @@ public class MinecartEntity extends Entity implements Tickable {
         // This is a little bit misleading because jumping is literally the only way to dismount for Touch users.
         // Therefore, do this so we won't lock jumping to let Touch user able to dismount.
         return false;
+    }
+
+    @Override
+    protected Vector3f getPassengerAttachmentPoint(Entity passenger, EntityDimensions dimensions, float scale) {
+        if (passenger.getJavaDefinition() == VanillaEntities.VILLAGER || passenger.getJavaDefinition() == VanillaEntities.WANDERING_TRADER) {
+            return Vector3f.ZERO;
+        }
+        return super.getPassengerAttachmentPoint(passenger, dimensions, scale);
     }
 
     @Override

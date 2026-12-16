@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,7 +31,9 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityAbsolutePacket;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.entity.type.living.animal.AnimalEntity;
 import org.geysermc.geyser.entity.vehicle.BoatVehicleComponent;
 import org.geysermc.geyser.entity.vehicle.ClientVehicle;
 import org.geysermc.geyser.entity.vehicle.VehicleComponent;
@@ -233,6 +235,23 @@ public class BoatEntity extends Entity implements Tickable, Leashable, ClientVeh
 
     @Override
     public float getVehicleSpeed() {
+        return 0;
+    }
+
+    @Override
+    protected Vector3f getPassengerAttachmentPoint(Entity passenger, EntityDimensions dimensions, float scale) {
+        float z = getSinglePassengerXOffset();
+        if (passengerIds.size() > 1) {
+            z = getPassengerIndex(passenger) == 0 ? 0.2f : -0.6f;
+            if (passenger instanceof AnimalEntity) {
+                z += 0.2f;
+            }
+        }
+        float y = variant == BoatVariant.BAMBOO ? dimensions.height() * 0.8888889f : dimensions.height() / 3f;
+        return Vector3f.from(0, y, z);
+    }
+
+    protected float getSinglePassengerXOffset() {
         return 0;
     }
 

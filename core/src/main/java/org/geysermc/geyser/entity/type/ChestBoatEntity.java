@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -33,6 +33,11 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 public class ChestBoatEntity extends BoatEntity {
     public ChestBoatEntity(EntitySpawnContext context, BoatVariant variant) {
         super(context, variant);
+    }
+
+    @Override
+    protected float getSinglePassengerXOffset() {
+        return 0.15f;
     }
 
     @Override

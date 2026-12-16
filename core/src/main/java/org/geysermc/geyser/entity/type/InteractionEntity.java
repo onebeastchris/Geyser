@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,6 +31,7 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
@@ -49,6 +50,10 @@ public class InteractionEntity extends Entity {
      * false - java client hears no swing sound when attacking, and arm does not swing when right-clicking
      */
     private boolean response = false;
+    // Java's size; the Bedrock box caps the height
+    private float width = 1f;
+    private float height = 1f;
+    private boolean resized;
 
     public InteractionEntity(EntitySpawnContext context) {
         super(context);
@@ -125,11 +130,21 @@ public class InteractionEntity extends Entity {
         super.moveAbsoluteRaw(position, yaw, pitch, headYaw, isOnGround, teleported);
     }
 
+    @Override
+    public EntityDimensions getDimensions() {
+        // Java keeps the empty size of the entity type until a size is sent
+        return resized ? EntityDimensions.scalable(width, height) : super.getDimensions();
+    }
+
     public void setWidth(FloatEntityMetadata width) {
-        setBoundingBoxWidth(width.getPrimitiveValue());
+        this.width = width.getPrimitiveValue();
+        resized = true;
+        setBoundingBoxWidth(this.width);
     }
 
     public void setHeight(FloatEntityMetadata height) {
+        this.height = height.getPrimitiveValue();
+        resized = true;
         // Bedrock does *not* like high values being placed here
         // https://gist.github.com/Owen1212055/f5d59169d3a6a5c32f0c173d57eb199d recommend(s/ed) using the tactic
         // https://github.com/GeyserMC/Geyser/issues/4688

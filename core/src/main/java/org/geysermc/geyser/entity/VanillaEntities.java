@@ -95,6 +95,7 @@ import org.geysermc.geyser.entity.type.living.animal.PandaEntity;
 import org.geysermc.geyser.entity.type.living.animal.PolarBearEntity;
 import org.geysermc.geyser.entity.type.living.animal.PufferFishEntity;
 import org.geysermc.geyser.entity.type.living.animal.RabbitEntity;
+import org.geysermc.geyser.entity.type.living.animal.SalmonEntity;
 import org.geysermc.geyser.entity.type.living.animal.SheepEntity;
 import org.geysermc.geyser.entity.type.living.animal.SnifferEntity;
 import org.geysermc.geyser.entity.type.living.animal.StriderEntity;
@@ -287,7 +288,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<PufferFishEntity> PUFFERFISH;
     public static final VanillaEntityType<RabbitEntity> RABBIT;
     public static final VanillaEntityType<RavagerEntity> RAVAGER;
-    public static final VanillaEntityType<AbstractFishEntity> SALMON;
+    public static final VanillaEntityType<SalmonEntity> SALMON;
     public static final VanillaEntityType<SheepEntity> SHEEP;
     public static final VanillaEntityType<ShulkerEntity> SHULKER;
     public static final VanillaEntityType<SnifferEntity> SNIFFER;
@@ -979,11 +980,11 @@ public final class VanillaEntities {
                     .heightAndWidth(0.7f)
                     .addTranslator(MetadataTypes.INT, PufferFishEntity::setPufferfishSize)
                     .build();
-            SALMON = VanillaEntityType.inherited(AbstractFishEntity::new, abstractFishEntityBase)
+            SALMON = VanillaEntityType.inherited(SalmonEntity::new, abstractFishEntityBase)
                     .type(EntityType.SALMON)
                     .dimensions(scalable(0.7f, 0.4f))
                     .height(0.5f).width(0.7f)
-                    .addTranslator(null) // Scale/variant - TODO
+                    .addTranslator(MetadataTypes.INT, SalmonEntity::setVariant)
                     .build();
             TADPOLE = VanillaEntityType.inherited(TadpoleEntity::new, abstractFishEntityBase)
                     .type(EntityType.TADPOLE)

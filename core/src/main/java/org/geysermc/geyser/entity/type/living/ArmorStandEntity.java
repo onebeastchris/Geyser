@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -32,6 +32,7 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.LivingEntity;
@@ -49,6 +50,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import java.util.Optional;
 
 public class ArmorStandEntity extends LivingEntity {
+    private static final EntityDimensions MARKER_DIMENSIONS = EntityDimensions.fixed(0, 0);
 
     // These are used to store the state of the armour stand for use when handling invisibility
     @Getter
@@ -409,6 +411,11 @@ public class ArmorStandEntity extends LivingEntity {
         // This is required so that EntityUtils#updateMountOffset() calculates the correct offset for small
         // armor stands. The bounding box height is not changed as the SCALE entity data handles that for us.
         return super.getBoundingBoxHeight() * getScale();
+    }
+
+    @Override
+    protected EntityDimensions getDefaultDimensions() {
+        return isMarker ? MARKER_DIMENSIONS : super.getDefaultDimensions();
     }
 
     /**

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,6 +25,8 @@
 
 package org.geysermc.geyser.entity.type;
 
+import it.unimi.dsi.fastutil.ints.IntList;
+import it.unimi.dsi.fastutil.ints.IntLists;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
@@ -49,6 +51,7 @@ import org.geysermc.geyser.api.entity.property.BatchPropertyUpdater;
 import org.geysermc.geyser.api.entity.property.GeyserEntityProperty;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
+import org.geysermc.geyser.entity.EntityDimensions;
 import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.entity.EntitySpectateHelper;
 import org.geysermc.geyser.entity.GeyserEntityDataManager;
@@ -152,7 +155,14 @@ public class Entity implements GeyserEntity {
     protected boolean silent = false;
     /* Metadata end */
 
+    protected Pose pose = Pose.STANDING;
+
     protected List<Entity> passengers = Collections.emptyList();
+    /**
+     * The passengers as the server sent them, including entities that are not known (yet).
+     * A passenger's seat is its position in this list.
+     */
+    protected IntList passengerIds = IntLists.EMPTY_LIST;
     protected Entity vehicle;
 
     /**
@@ -722,6 +732,7 @@ public class Entity implements GeyserEntity {
      * Usually used for bounding box and not animation.
      */
     public void setPose(Pose pose) {
+        this.pose = pose;
         setFlag(EntityFlag.SLEEPING, pose.equals(Pose.SLEEPING));
         // FALL_FLYING is instead set via setFlags
         // Triggered when crawling
@@ -816,6 +827,35 @@ public class Entity implements GeyserEntity {
             return position;
         }
         return position.up(offset);
+    }
+
+    /**
+     * @return Java's dimensions of this entity in its current state
+     */
+    public EntityDimensions getDimensions() {
+        return javaDefinition.dimensions();
+    }
+
+    public int getPassengerIndex(Entity passenger) {
+        return passengerIds.indexOf(passenger.getEntityId());
+    }
+
+    /**
+     * @return where the passenger sits, relative to this entity's position and not rotated
+     */
+    public Vector3f getPassengerRidingPosition(Entity passenger) {
+        return getPassengerAttachmentPoint(passenger, getDimensions(), 1f);
+    }
+
+    protected Vector3f getPassengerAttachmentPoint(Entity passenger, EntityDimensions dimensions, float scale) {
+        return dimensions.passengerAttachment(getPassengerIndex(passenger));
+    }
+
+    /**
+     * @return where this entity sits on the vehicle it rides, relative to its own position and not rotated
+     */
+    public Vector3f getVehicleAttachmentPoint(Entity vehicle) {
+        return getDimensions().vehicleAttachment();
     }
 
     /**
