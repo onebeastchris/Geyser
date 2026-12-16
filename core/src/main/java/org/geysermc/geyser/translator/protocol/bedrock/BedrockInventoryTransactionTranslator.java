@@ -40,7 +40,6 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryActionData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventorySource;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
-import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
 import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.LegacySetItemSlotData;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
@@ -127,10 +126,8 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
         // which means that if the player quickly switch to an item then drop it/use it within a single tick,
         // we will receive the use item first, causing Geyser to send use item/drop item for the wrong item.
         // which is pretty important for thing like attribute swapping, so we have to check if the slot has changed.
-        // But **only** switch the slot if we're even going to process this
-        // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot.
-        boolean offhandClient = GameProtocol.is26_70orHigher(session.protocolVersion());
-        if (!(offhandClient && packet.getTransactionType() == InventoryTransactionType.ITEM_USE && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) && packet.getHand() == HandSlot.MAINHAND) {
+        // Only `ITEM_USE`, `ITEM_USE_ON_ENTITY`, and `ITEM_RELEASE` carry the selected hotbar slot; offhand transactions always send slot 0.
+        if (packet.getHand() == HandSlot.MAINHAND) {
             switch (packet.getTransactionType()) {
                 case ITEM_USE, ITEM_USE_ON_ENTITY, ITEM_RELEASE -> session.switchHeldSlot(packet.getHotbarSlot());
             }
@@ -200,9 +197,6 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                 }
                 switch (packet.getActionType()) {
                     case 0 -> {
-                        // TODO we might need to check this, but it allows offhand interactions to work
-                        if (GameProtocol.is26_70orHigher(session.protocolVersion()) && packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.FAILURE) return;
-
                         final Vector3i packetBlockPosition = packet.getBlockPosition();
                         Vector3i blockPos = BlockUtils.getBlockPosition(packetBlockPosition, Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace));
 
@@ -225,10 +219,12 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                         // Based on Nukkit 1.0, with changes to ensure holding down still works
                         boolean hasAlreadyClicked = System.currentTimeMillis() - session.getLastInteractionTime() < 110.0 &&
                                 packetBlockPosition.distanceSquared(session.getLastInteractionBlockPosition()) < 0.00001 &&
-                                packet.getBlockFace() == session.getLastInteractionBlockFace();
+                                packet.getBlockFace() == session.getLastInteractionBlockFace() &&
+                                packet.getHand() == session.getLastInteractionHand();
                         session.setLastInteractionBlockPosition(packetBlockPosition);
                         session.setLastInteractionPlayerPosition(session.getPlayerEntity().position());
                         session.setLastInteractionBlockFace(packet.getBlockFace());
+                        session.setLastInteractionHand(packet.getHand());
 
                         if (hasAlreadyClicked) {
                             if (packet.getHand() == HandSlot.MAINHAND) {
@@ -332,42 +328,22 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
                         Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
 
-                        Hand[] hands;
                         Item item = session.getPlayerInventory().getItemInHand(hand).asItem();
 
-                        // TODO this might be a bit troubling, we need to check if the player is doing an interaction
-                        // this includes stuff like eating or using a spear, so we'll need checks for *all* items,
-                        // then even some blocks have special certain interactions we'll need to implement
-
-                        // TODO composter, cauldron, campfire, flower pot
-                        if (
-                            packet.getHand() == HandSlot.MAINHAND && (
-                                packet.getClientInteractPrediction() == ItemUseTransaction.PredictedResult.SUCCESS ||
-                                item instanceof BlockItem ||
-                                BlockRegistries.INTERACTIVE.get().get(blockState.javaId())
-                            )
-                        ) {
-                            // We are doing an interaction in this case
-                            hands = new Hand[]{Hand.MAIN_HAND};
-                        } else {
-                            // A java client sends both if it fails or the offhand succeeded, so we don't need to check
-                            hands = new Hand[]{Hand.MAIN_HAND, Hand.OFF_HAND};
-                        }
-
-                        for (Hand currentHand : hands) {
-                            // Storing the block position allows inconsistencies in block place checking from post-1.19 - pre-1.20.5 to be resolved.
-                            int sequence = session.getWorldCache().nextPredictionSequence();
-                            session.getWorldCache().markPositionInSequence(blockPos);
-                            ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
-                                packet.getBlockPosition(),
-                                Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace).mcpl(),
-                                currentHand,
-                                cursorX, cursorY, cursorZ,
-                                false,
-                                false,
-                                sequence);
-                            session.sendDownstreamGamePacket(blockPacket);
-                        }
+                        // 26.70+ clients try the main hand, then the offhand, and send one transaction per hand tried,
+                        // in the same order as a Java client sends its packets. So each transaction maps to one packet for its own hand.
+                        // Storing the block position allows inconsistencies in block place checking from post-1.19 - pre-1.20.5 to be resolved.
+                        int sequence = session.getWorldCache().nextPredictionSequence();
+                        session.getWorldCache().markPositionInSequence(blockPos);
+                        ServerboundUseItemOnPacket blockPacket = new ServerboundUseItemOnPacket(
+                            packet.getBlockPosition(),
+                            Direction.getUntrusted(packet, InventoryTransactionPacket::getBlockFace).mcpl(),
+                            hand,
+                            cursorX, cursorY, cursorZ,
+                            false,
+                            false,
+                            sequence);
+                        session.sendDownstreamGamePacket(blockPacket);
 
                         if (packet.getItemInHand() != null) {
                             ItemDefinition definition = packet.getItemInHand().getDefinition();
@@ -394,11 +370,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 }
                             }
 
-                            // TODO Fix with bedrock offhand
                             // Fix https://github.com/GeyserMC/Geyser/issues/5295
                             // This is not an issue on 1.21.8, as there the Java server matches the client prediction
                             // However, plugins might change that, so, let's always stop Bedrock shenanigans
                             if (blockState.block() instanceof FlowerPotBlock flowerPotBlock && flowerPotBlock.flower() != Blocks.AIR) {
+                                // Java stacks the flower onto the selected slot or the offhand before the rest
+                                session.getPlayerInventoryHolder().updateSlot(session.getPlayerInventory().getOffsetForHotbar(session.getPlayerInventory().getHeldItemSlot()));
+                                session.getPlayerInventoryHolder().updateSlot(PlayerInventory.OFFHAND_SLOT);
                                 Item mightStackHere = flowerPotBlock.flower().asItem();
                                 for (int i = 0; i < 36; i++) {
                                     int slot = i;
@@ -442,15 +420,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                     }
                     case 1 -> {
                         PlayerInventory inventory = session.getPlayerInventory();
+                        boolean offhand = packet.getHand() == HandSlot.OFFHAND;
+                        GeyserItemStack usedItem = offhand ? inventory.getOffhand() : inventory.getItemInHand();
 
                         // MCBE: while the client is holding interact, it can send another `InventoryTransactionPacket` + `InventoryTransactionType.ITEM_USE` before receiving `EntityEventType.FINISHED_CHARGING_ITEM` (due to latency).
                         // A `ServerboundUseItemPacket` would fire MCJE's loaded crossbow, so Geyser resends the held slot with an `InventorySlotPacket`.
-                        if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(inventory.getItemInHand(), packet.getItemInHand())) {
-                            if (packet.getHand() == HandSlot.MAINHAND) {
-                                session.getPlayerInventoryHolder().updateSlot(inventory.getOffsetForHotbar(packet.getHotbarSlot()));
-                            } else {
-                                session.getPlayerInventoryHolder().updateSlot(PlayerInventory.OFFHAND_SLOT);
-                            }
+                        if (isIncorrectHeldItem(session, packet) || isStaleCrossbowUse(usedItem, packet.getItemInHand())) {
+                            session.getPlayerInventoryHolder().updateSlot(offhand ? PlayerInventory.OFFHAND_SLOT : inventory.getOffsetForHotbar(packet.getHotbarSlot()));
                             break;
                         }
 
@@ -475,12 +451,10 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                                 break;
                             } else if (packet.getItemInHand().getDefinition() == session.getItemMappings().getStoredItems().writtenBook().getBedrockDefinition()) {
                                 session.setCurrentBook(packet.getItemInHand());
-                            } else if (session.getPlayerInventory().getItemInHand().is(Items.GOAT_HORN)) {
+                            } else if (usedItem.is(Items.GOAT_HORN)) {
                                 // Temporary workaround while we don't have full item/block use tracking.
-                                if (!session.getWorldCache().hasCooldown(session.getPlayerInventory().getItemInHand())) {
-                                    Holder<Instrument> component = session.getPlayerInventory()
-                                        .getItemInHand()
-                                        .getComponent(DataComponentTypes.INSTRUMENT);
+                                if (!session.getWorldCache().hasCooldown(usedItem)) {
+                                    Holder<Instrument> component = usedItem.getComponent(DataComponentTypes.INSTRUMENT);
                                     if (component != null) {
                                         GeyserInstrument instrument = GeyserInstrument.fromComponent(session.javaRegistries(), component);
                                         if (instrument.bedrockInstrument() != null) {
@@ -501,9 +475,15 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
                             }
                         }
 
-                        session.useItem(packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND);
+                        Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
+                        boolean used = session.useItem(hand);
+                        if (used && usedItem.is(Items.GOAT_HORN)) {
+                            // Java holds a goat horn's use until the button is released; Bedrock uses it instantly and
+                            // sends no release, which would block every other use for the instrument's duration
+                            session.releaseItem();
+                        }
 
-                        session.getBundleCache().awaitRelease();
+                        session.getBundleCache().awaitRelease(hand);
 
                         List<LegacySetItemSlotData> legacySlots = packet.getLegacySlots();
                         if (packet.getActions().size() == 1 && !legacySlots.isEmpty()) {
@@ -542,13 +522,19 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             case ITEM_RELEASE:
                 if (packet.getActionType() == 0) {
                     session.getPlayerEntity().setFlag(EntityFlag.USING_ITEM, false);
+                    if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+                        // The client stopped blocking too; Java's update of the flags arrives later, and would make
+                        // useItem ignore a use until then
+                        session.getPlayerEntity().setFlag(EntityFlag.BLOCKING, false);
+                        session.getPlayerEntity().setFlag(EntityFlag.TRANSITION_BLOCKING, false);
+                    }
                     session.releaseItem();
                     session.getBundleCache().markRelease();
                 }
                 break;
             case ITEM_USE_ON_ENTITY:
                 // The player can only stab in this case, not attack!
-                if (session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
+                if (packet.getActionType() == 1 && session.getPlayerInventory().getItemInHand().getComponent(DataComponentTypes.PIERCING_WEAPON) != null && session.getGameMode() != GameMode.SPECTATOR) {
                     return;
                 }
 
@@ -607,6 +593,20 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
 
         Vector3f clickPosition = packet.getClickPosition().sub(entity.bedrockPosition());
         boolean isSpectator = session.getGameMode() == GameMode.SPECTATOR;
+        if (GameProtocol.is26_70orHigher(session.protocolVersion())) {
+            // The client sends one transaction per hand it tries, main hand first
+            Hand hand = packet.getHand() == HandSlot.MAINHAND ? Hand.MAIN_HAND : Hand.OFF_HAND;
+            session.sendDownstreamGamePacket(new ServerboundInteractPacket(entity.getEntityId(),
+                hand, Vector3d.from(clickPosition.getX(), clickPosition.getY(), clickPosition.getZ()),
+                session.isSneaking()));
+
+            if (!isSpectator && !entity.interactAt(hand).consumesAction()) {
+                // Client-side effects of the interaction, such as sounds
+                entity.interact(hand);
+            }
+            return;
+        }
+
         for (Hand hand : EntityUtils.HANDS) {
             session.sendDownstreamGamePacket(new ServerboundInteractPacket(entity.getEntityId(),
                 hand, Vector3d.from(clickPosition.getX(), clickPosition.getY(), clickPosition.getZ()),
