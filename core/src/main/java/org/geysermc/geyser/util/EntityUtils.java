@@ -28,7 +28,6 @@ package org.geysermc.geyser.util;
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
-import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.GameType;
@@ -47,7 +46,6 @@ import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.CustomBedrockEntityDefinition;
 import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.entity.GeyserEntityType;
-import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.properties.type.BooleanProperty;
 import org.geysermc.geyser.entity.properties.type.EnumProperty;
 import org.geysermc.geyser.entity.properties.type.FloatProperty;
@@ -55,13 +53,7 @@ import org.geysermc.geyser.entity.properties.type.IntProperty;
 import org.geysermc.geyser.entity.properties.type.PropertyType;
 import org.geysermc.geyser.entity.properties.type.StringEnumProperty;
 import org.geysermc.geyser.entity.type.BoatEntity;
-import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
-import org.geysermc.geyser.entity.type.TextDisplayEntity;
-import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
-import org.geysermc.geyser.entity.type.living.animal.AnimalEntity;
-import org.geysermc.geyser.entity.type.living.animal.HappyGhastEntity;
-import org.geysermc.geyser.entity.type.living.animal.horse.CamelEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.registry.Registries;
@@ -104,170 +96,6 @@ public final class EntityUtils {
         }
 
         return identifiers;
-    }
-
-    private static float getMountedHeightOffset(Entity mount) {
-        if (mount instanceof BoatEntity boat && boat.getVariant() != BoatEntity.BoatVariant.BAMBOO) {
-            return -0.1f;
-        }
-
-        float height = mount.getBoundingBoxHeight();
-        float mountedHeightOffset = height * 0.75f;
-        switch (mount.getEntityType()) {
-            case CAMEL -> {
-                boolean isBaby = mount.getFlag(EntityFlag.BABY);
-                mountedHeightOffset = height - (isBaby ? 0.35f : 0.6f);
-            }
-            case CAVE_SPIDER, CHICKEN, SPIDER -> mountedHeightOffset = height * 0.5f;
-            case DONKEY, MULE -> mountedHeightOffset -= 0.25f;
-            case TRADER_LLAMA, LLAMA -> mountedHeightOffset = height * 0.6f;
-            case MINECART, HOPPER_MINECART, TNT_MINECART, CHEST_MINECART, FURNACE_MINECART, SPAWNER_MINECART,
-                    COMMAND_BLOCK_MINECART -> mountedHeightOffset = 0;
-            case BAMBOO_RAFT, BAMBOO_CHEST_RAFT -> mountedHeightOffset = 0.25f;
-            case HOGLIN, ZOGLIN -> {
-                boolean isBaby = mount.getFlag(EntityFlag.BABY);
-                mountedHeightOffset = height - (isBaby ? 0.2f : 0.15f);
-            }
-            case PIGLIN -> mountedHeightOffset = height * 0.92f;
-            case PHANTOM -> mountedHeightOffset = height * 0.35f;
-            case PLAYER, MANNEQUIN -> mountedHeightOffset = height;
-            case RAVAGER -> mountedHeightOffset = 2.1f;
-            case SKELETON_HORSE -> mountedHeightOffset -= 0.1875f;
-            case SNIFFER -> mountedHeightOffset = 1.8f;
-            case STRIDER -> mountedHeightOffset = height - 0.19f;
-        }
-        return mountedHeightOffset;
-    }
-
-    private static float getHeightOffset(Entity passenger) {
-        boolean isBaby;
-        switch (passenger.getEntityType()) {
-            case ALLAY, VEX:
-                return 0.4f;
-            case SKELETON, STRAY, WITHER_SKELETON:
-                return -0.6f;
-            case ARMOR_STAND:
-                if (((ArmorStandEntity) passenger).isMarker()) {
-                    return 0.0f;
-                } else {
-                    return 0.1f;
-                }
-            case ENDERMITE, SILVERFISH:
-                return 0.1f;
-            case PIGLIN, PIGLIN_BRUTE, ZOMBIFIED_PIGLIN:
-                isBaby = passenger.getFlag(EntityFlag.BABY);
-                return isBaby ? -0.05f : -0.45f;
-            case DROWNED, HUSK, ZOMBIE_VILLAGER, ZOMBIE:
-                isBaby = passenger.getFlag(EntityFlag.BABY);
-                return isBaby ? 0.0f : -0.45f;
-            case EVOKER, ILLUSIONER, PILLAGER, RAVAGER, VINDICATOR, WITCH:
-                return -0.45f;
-            case PLAYER:
-                return -0.35f;
-            case SHULKER:
-                Entity vehicle = passenger.getVehicle();
-                if (vehicle instanceof BoatEntity || vehicle.getJavaDefinition() == VanillaEntities.MINECART) {
-                    return 0.1875f - getMountedHeightOffset(vehicle);
-                }
-        }
-        if (passenger instanceof AnimalEntity) {
-            return 0.14f;
-        }
-        return 0f;
-    }
-
-    /**
-     * Adjust an entity's height if they have mounted/dismounted an entity.
-     */
-    public static void updateMountOffset(Entity passenger, Entity mount, boolean rider, boolean riding, int index, int passengers) {
-        passenger.setFlag(EntityFlag.RIDING, riding);
-        if (riding) {
-            // Without the Y offset, Bedrock players will find themselves in the floor when mounting
-            float mountedHeightOffset = getMountedHeightOffset(mount);
-            float heightOffset = getHeightOffset(passenger);
-
-            float xOffset = 0;
-            float yOffset = mountedHeightOffset + heightOffset;
-            float zOffset = 0;
-            if (passenger instanceof TextDisplayEntity textDisplay) {
-                xOffset = 0;
-                yOffset = 0.2f;
-                zOffset = 0;
-
-                // Mark the text display as requiring an update
-                textDisplay.setDisplayDataDirty();
-            }
-            switch (mount.getEntityType()) {
-                case CAMEL -> {
-                    zOffset = 0.5f;
-                    if (passengers > 1) {
-                        if (!rider) {
-                            zOffset = -0.7f;
-                        }
-                        if (passenger instanceof AnimalEntity) {
-                            zOffset += 0.2f;
-                        }
-                    }
-                    if (mount.getFlag(EntityFlag.SITTING)) {
-                        if (mount.getFlag(EntityFlag.BABY)) {
-                            yOffset += CamelEntity.SITTING_HEIGHT_DIFFERENCE * 0.5f;
-                        } else {
-                            yOffset += CamelEntity.SITTING_HEIGHT_DIFFERENCE;
-                        }
-                    }
-                }
-                case CHICKEN -> zOffset = -0.1f;
-                case TRADER_LLAMA, LLAMA -> zOffset = -0.3f;
-                case HAPPY_GHAST -> {
-                    int seatingIndex = Math.clamp(index, 0, HappyGhastEntity.X_OFFSETS.length - 1);
-                    xOffset = HappyGhastEntity.X_OFFSETS[seatingIndex];
-                    yOffset = 3.4f;
-                    zOffset = HappyGhastEntity.Z_OFFSETS[seatingIndex];
-                }
-            }
-            if (mount instanceof ChestBoatEntity) {
-                xOffset = 0.15F;
-            } else if (mount instanceof BoatEntity) {
-                // Without the X offset, more than one entity on a boat is stacked on top of each other
-                if (passengers > 1) {
-                    xOffset = rider ? 0.2f : -0.6f;
-                    if (passenger instanceof AnimalEntity) {
-                        xOffset += 0.2f;
-                    }
-                }
-            }
-            /*
-             * Bedrock Differences
-             * Zoglin & Hoglin seem to be taller in Bedrock edition
-             * Horses are tinier
-             * Players, Minecarts, and Boats have different origins
-             */
-            if (mount.getJavaDefinition() == VanillaEntities.PLAYER) {
-                yOffset -= VanillaEntities.PLAYER.offset();
-            }
-            if (passenger.getJavaDefinition() == VanillaEntities.PLAYER) {
-                yOffset += VanillaEntities.PLAYER.offset();
-            }
-            switch (mount.getEntityType()) {
-                case MINECART, HOPPER_MINECART, TNT_MINECART, CHEST_MINECART, FURNACE_MINECART, SPAWNER_MINECART,
-                        COMMAND_BLOCK_MINECART -> yOffset -= mount.getJavaDefinition().height() * 0.5f;
-            }
-            switch (passenger.getEntityType()) {
-                case MINECART, HOPPER_MINECART, TNT_MINECART, CHEST_MINECART, FURNACE_MINECART, SPAWNER_MINECART,
-                     COMMAND_BLOCK_MINECART, SHULKER -> yOffset += passenger.getJavaDefinition().height() * 0.5f;
-                case FALLING_BLOCK -> yOffset += 0.995f;
-            }
-            if (mount instanceof BoatEntity) {
-                yOffset -= mount.getJavaDefinition().height() * 0.5f;
-            }
-            if (passenger instanceof BoatEntity) {
-                yOffset += passenger.getJavaDefinition().height() * 0.5f;
-            }
-            if (mount instanceof ArmorStandEntity armorStand) {
-                yOffset -= armorStand.getYOffset();
-            }
-            passenger.setRiderSeatPosition(Vector3f.from(xOffset, yOffset, zOffset));
-        }
     }
 
     public static void updateRiderRotationLock(Entity passenger, Entity mount, boolean isRiding) {

@@ -102,11 +102,6 @@ public class SessionPlayerEntity extends PlayerEntity {
     private double submergedMiningSpeed = GeyserAttributeType.SUBMERGED_MINING_SPEED.getDefaultValue();
 
     /**
-     * Used in PlayerInputTranslator for movement checks.
-     */
-    @Getter
-    private boolean isRidingInFront;
-    /**
      * Used when emulating client-side vehicles
      */
     @Getter
@@ -387,12 +382,6 @@ public class SessionPlayerEntity extends PlayerEntity {
         setFlag(EntityFlag.BREATHING, amount >= this.lastAirSupply);
         this.lastAirSupply = amount;
         super.setAirSupply(amount);
-    }
-
-    @Override
-    public void setRiderSeatPosition(Vector3f position) {
-        super.setRiderSeatPosition(position);
-        this.isRidingInFront = position != null && position.getX() > 0;
     }
 
     @Override

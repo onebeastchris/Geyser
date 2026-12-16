@@ -146,8 +146,6 @@ public class ArmorStandEntity extends LivingEntity {
         if (newIsSmall != isSmall) {
             isSmall = newIsSmall;
             offsetChanged = true;
-            // Update the passenger offset as the armor stand's height has changed
-            updatePassengerOffsets();
         }
 
         // setMarker
@@ -162,7 +160,6 @@ public class ArmorStandEntity extends LivingEntity {
                 setBoundingBoxHeight(javaDefinition.height());
             }
 
-            updateMountOffset();
             offsetChanged = true;
         }
 
@@ -237,6 +234,8 @@ public class ArmorStandEntity extends LivingEntity {
 
     @Override
     public void updateBedrockMetadata() {
+        // Passengers are seated against the current offset
+        setOffset(getYOffset());
         if (secondEntity != null) {
             secondEntity.updateBedrockMetadata();
         }
@@ -408,8 +407,7 @@ public class ArmorStandEntity extends LivingEntity {
 
     @Override
     public float getBoundingBoxHeight() {
-        // This is required so that EntityUtils#updateMountOffset() calculates the correct offset for small
-        // armor stands. The bounding box height is not changed as the SCALE entity data handles that for us.
+        // Small armor stands report their Java height. The bounding box itself is not changed as the SCALE entity data handles that for us.
         return super.getBoundingBoxHeight() * getScale();
     }
 
@@ -442,8 +440,6 @@ public class ArmorStandEntity extends LivingEntity {
         if (newValue != positionRequiresOffset) {
             this.positionRequiresOffset = newValue;
             this.positionUpdateRequired = true;
-            // Update the passenger offset as the armor stand's y offset has changed
-            updatePassengerOffsets();
         }
     }
 

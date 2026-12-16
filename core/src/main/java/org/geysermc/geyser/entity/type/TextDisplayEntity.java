@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -316,20 +316,10 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         return super.bedrockPosition().sub(getBaseTranslation());
     }
 
-    @Override
-    public void setVehicle(Entity vehicle) {
-        super.setVehicle(vehicle);
-
-        // This is important, there are some cases where this method is called and
-        // EntityUtils#updateMountOffset isn't, so we'll mark here regardless in order
-        // to ensure an update is pushed
-        setDisplayDataDirty();
-    }
-
     public void updatePrimitiveText() {
         if (!sendUpdates || hidden) return;
 
-        // Called here as this method can be called without checking the dirty flag (#setVehicle(Entity)),
+        // Called here as this method can be called without checking the dirty flag,
         // *but* this method will **always** clear the dirty flag, so it should do so
         clearDisplayDataDirty();
 
@@ -347,12 +337,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
                     textOpacity < 0 ? (textOpacity + 256) : textOpacity
                 )
         );
-        if (getVehicle() != null) {
-            text.setAttachedToEntityId(getVehicle().geyserId);
-            text.setPosition(text.getPosition().add(0, getVehicle().getBoundingBoxHeight() - 0.2f, 0));
-        } else {
-            text.setAttachedToEntityId(geyserId);
-        }
+        // Also while riding: this entity sits in the right seat, and the client does not always move text to another entity
+        text.setAttachedToEntityId(geyserId);
         text.setUseRotation(!getBillboard().equals(Billboard.CENTER));
         // Java's view range is a multiplier of 64 blocks, Bedrock wants the distance itself
         text.setMaximumRenderDistance(getViewDistance() < 0 ? 0 : getViewDistance() * 64);
