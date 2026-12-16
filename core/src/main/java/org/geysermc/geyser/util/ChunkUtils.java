@@ -102,6 +102,14 @@ public class ChunkUtils {
         return (yzx >> 8) | (yzx & 0x0F0) | ((yzx & 0x00F) << 8);
     }
 
+    /**
+     * Moves the publisher to the player, or while spectating to Java's view centre.
+     */
+    public static void updateChunkPosition(GeyserSession session) {
+        Vector2i centre = session.spectateViewCentre();
+        updateChunkPosition(session, centre == null ? session.getPlayerEntity().position().toInt() : Vector3i.from(centre.getX() << 4, 0, centre.getY() << 4));
+    }
+
     public static void updateChunkPosition(GeyserSession session, Vector3i position) {
         Vector2i chunkPos = session.getLastChunkPosition();
         Vector2i newChunkPos = Vector2i.from(position.getX() >> 4, position.getZ() >> 4);
