@@ -19,7 +19,8 @@
       "org.geysermc.geyser.gametest.GeyserGameTestBootstrap"
     ],
     "fabric-client-gametest": [
-      "org.geysermc.geyser.gametest.client.EntityInteractionClientTest"
+      "org.geysermc.geyser.gametest.client.EntityInteractionClientTest",
+      "org.geysermc.geyser.gametest.client.JavaClickRulesClientTest"
     ],
     "fabric-datagen": [
       "org.geysermc.geyser.gametest.datagen.GeyserGameTestGenerator"
