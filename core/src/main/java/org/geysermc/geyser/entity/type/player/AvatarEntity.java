@@ -359,6 +359,13 @@ public abstract class AvatarEntity extends LivingEntity implements GeyserAvatarE
     }
 
     @Override
+    protected Vector3f getPassengerSeat(Entity passenger) {
+        // The Bedrock client lowers the riders of a sneaking player itself
+        Vector3f seat = super.getPassengerSeat(passenger);
+        return getFlag(EntityFlag.SNEAKING) ? seat.up(0.2f) : seat;
+    }
+
+    @Override
     protected EntitySize getBaseSize() {
         return switch (getPose()) {
             case SNEAKING -> SNEAKING_SIZE;

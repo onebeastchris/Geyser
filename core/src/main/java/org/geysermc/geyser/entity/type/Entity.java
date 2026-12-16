@@ -164,6 +164,12 @@ public class Entity implements GeyserEntity {
      */
     protected IntList passengerIds = IntLists.EMPTY_LIST;
     protected Entity vehicle;
+    /**
+     * The seat last computed for the client, so unchanged seats are not sent again.
+     */
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Vector3f seatOffset;
 
     /**
      * The metadata handler for this entity, including:
@@ -335,7 +341,6 @@ public class Entity implements GeyserEntity {
         for (Entity passenger : passengers) { // Make sure all passengers on the despawned entity are updated
             if (passenger == null) continue;
             passenger.stopRiding(this);
-            passenger.setFlag(EntityFlag.RIDING, false);
             passenger.updateBedrockMetadata();
 
             if (passenger instanceof SessionPlayerEntity entity) {
@@ -508,6 +513,14 @@ public class Entity implements GeyserEntity {
      * Sends the Bedrock metadata to the client
      */
     public void updateBedrockMetadata() {
+        updateSeatOffset();
+        for (Entity passenger : passengers) {
+            // Only passengers whose seat moved: entities may ride each other, which would recurse forever
+            if (passenger != null && passenger.updateSeatOffset()) {
+                passenger.updateBedrockMetadata();
+            }
+        }
+
         if (!isValid()) {
             return;
         }
@@ -753,8 +766,6 @@ public class Entity implements GeyserEntity {
         if (height != boundingBoxHeight) {
             boundingBoxHeight = height;
             metadata.put(EntityDataTypes.HEIGHT, boundingBoxHeight);
-
-            updatePassengerOffsets();
             return true;
         }
         return false;
@@ -859,28 +870,39 @@ public class Entity implements GeyserEntity {
     }
 
     /**
-     * Update the mount offsets of each passenger on this vehicle
+     * Bedrock's seat for the passenger: Java's seat plus what the Bedrock client does differently.
      */
-    protected void updatePassengerOffsets() {
-        for (int i = 0; i < passengers.size(); i++) {
-            Entity passenger = passengers.get(i);
-            if (passenger != null) {
-                boolean rider = i == 0;
-                EntityUtils.updateMountOffset(passenger, this, rider, true, i, passengers.size());
-                passenger.updateBedrockMetadata();
-            }
-        }
+    protected Vector3f getPassengerSeat(Entity passenger) {
+        return getRiderPosition(passenger);
     }
 
     /**
-     * Update this entity's mount offset
+     * @return the seat offset this entity needs on its vehicle, as the Bedrock client applies it
      */
-    protected void updateMountOffset() {
-        if (vehicle != null) {
-            boolean rider = vehicle.getPassengers().getFirst() == this;
-            EntityUtils.updateMountOffset(this, vehicle, rider, true, vehicle.getPassengers().indexOf(this), vehicle.getPassengers().size());
-            updateBedrockMetadata();
+    protected Vector3f seatOffset() {
+        return vehicle.getPassengerSeat(this).sub(getRidingOffset(vehicle)).add(0, getOffset() - vehicle.getOffset(), 0);
+    }
+
+    public void setVehicle(@Nullable Entity vehicle) {
+        this.vehicle = vehicle;
+        this.seatOffset = null; // a passengers packet always sends the seat again
+        setFlag(EntityFlag.RIDING, vehicle != null);
+    }
+
+    /**
+     * @return whether the seat changed
+     */
+    private boolean updateSeatOffset() {
+        if (vehicle == null) {
+            return false;
         }
+        Vector3f seatOffset = seatOffset();
+        if (seatOffset.equals(this.seatOffset)) {
+            return false;
+        }
+        this.seatOffset = seatOffset;
+        setRiderSeatPosition(seatOffset);
+        return true;
     }
 
     @Override
@@ -1060,6 +1082,7 @@ public class Entity implements GeyserEntity {
         this.offsetOverride = offset;
         if (isValid()) {
             this.moveRelativeRaw(0, 0, 0, 0, 0, 0, isOnGround());
+            this.updateBedrockMetadata(); // seats depend on the offset
         }
     }
 

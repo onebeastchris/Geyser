@@ -251,6 +251,13 @@ public class BoatEntity extends Entity implements Tickable, Leashable, ClientVeh
         return Vector3f.from(0, y, z);
     }
 
+    @Override
+    protected Vector3f getPassengerSeat(Entity passenger) {
+        // The Bedrock boat is turned 90 degrees from Java's
+        Vector3f seat = super.getPassengerSeat(passenger);
+        return Vector3f.from(seat.getZ(), seat.getY(), -seat.getX());
+    }
+
     protected float getSoloSeatOffset() {
         return 0;
     }

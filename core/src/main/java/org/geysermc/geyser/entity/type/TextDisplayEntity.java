@@ -323,20 +323,10 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         return super.bedrockPosition().sub(getBaseTranslation());
     }
 
-    @Override
-    public void setVehicle(Entity vehicle) {
-        super.setVehicle(vehicle);
-
-        // This is important, there are some cases where this method is called and
-        // EntityUtils#updateMountOffset isn't, so we'll mark here regardless in order
-        // to ensure an update is pushed
-        setDisplayDataDirty();
-    }
-
     public void updatePrimitiveText() {
         if (!sendUpdates || hidden) return;
 
-        // Called here as this method can be called without checking the dirty flag (#setVehicle(Entity)),
+        // Called here as this method can be called without checking the dirty flag,
         // *but* this method will **always** clear the dirty flag, so it should do so
         clearDisplayDataDirty();
 
@@ -346,12 +336,8 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // Always send a color, as Bedrock keeps the previous one when an update leaves it out. -1 is the fully opaque default
         Color baseColor = color == null ? Color.WHITE : color;
         text.setColor(new Color(baseColor.getRed(), baseColor.getGreen(), baseColor.getBlue(), textOpacity < 0 ? (textOpacity + 256) : textOpacity));
-        if (getVehicle() != null) {
-            text.setAttachedToEntityId(getVehicle().geyserId);
-            text.setPosition(text.getPosition().add(0, getVehicle().getBoundingBoxHeight() - 0.2f, 0));
-        } else {
-            text.setAttachedToEntityId(geyserId);
-        }
+        // Also while riding: this entity sits in the right seat, and the client does not always move text to another entity
+        text.setAttachedToEntityId(geyserId);
         // Bedrock can only billboard on both axes, which is closer to Java's VERTICAL than a fixed rotation
         // https://mcsrc.dev/2/26.3/net/minecraft/client/renderer/entity/DisplayRenderer#L104
         text.setUseRotation(followsEntityRotation());

@@ -58,9 +58,6 @@ import java.util.List;
 
 public class HappyGhastEntity extends AnimalEntity implements ClientVehicle {
 
-    public static final float[] X_OFFSETS = {0.0F, -1.7F, 0.0F, 1.7F};
-    public static final float[] Z_OFFSETS = {1.7F, 0.0F, -1.7F, 0.0F};
-
     public static final BooleanProperty CAN_MOVE_PROPERTY = new BooleanProperty(
         IdentifierImpl.parse("can_move"),
         true

@@ -152,6 +152,13 @@ public class CamelEntity extends AbstractHorseEntity implements ClientVehicle {
         return Vector3f.from(0, y, z * scale);
     }
 
+    @Override
+    protected Vector3f getPassengerSeat(Entity passenger) {
+        // The Bedrock client lowers the riders of a sitting camel itself
+        Vector3f seat = super.getPassengerSeat(passenger);
+        return getFlag(EntityFlag.SITTING) ? seat.up(1.25f) : seat;
+    }
+
     public void setDashing(BooleanEntityMetadata entityMetadata) {
         // Java sends true to show dash animation and start the dash cooldown,
         // false ends the dash animation, not the cooldown.
