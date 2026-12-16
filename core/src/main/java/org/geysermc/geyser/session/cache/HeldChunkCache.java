@@ -138,6 +138,14 @@ public class HeldChunkCache {
     }
 
     /**
+     * @return true if Java loaded this chunk since the last dimension change and the client may still hold it
+     */
+    public boolean wasSent(int chunkX, int chunkZ) {
+        long key = key(chunkX, chunkZ);
+        return sent.containsKey(key) || held.containsKey(key);
+    }
+
+    /**
      * Called when Java unloads a chunk.
      *
      * @return true if the client must be told to clear the chunk

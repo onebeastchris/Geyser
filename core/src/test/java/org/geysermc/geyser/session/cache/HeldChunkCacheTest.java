@@ -239,6 +239,18 @@ public class HeldChunkCacheTest {
     }
 
     @Test
+    void sentChunksAreKnownUntilTheDimensionChanges() {
+        assertFalse(cache.wasSent(1, 0));
+        cache.shouldSend(1, 0, 42);
+        cache.shouldSend(2, 0, 42);
+        cache.clearOnForget(2, 0);
+        assertTrue(cache.wasSent(1, 0));
+        assertTrue(cache.wasSent(2, 0)); // unloaded by Java, still held by the client
+        cache.clear();
+        assertFalse(cache.wasSent(1, 0));
+    }
+
+    @Test
     void chunkThatWasNeverSentIsNotCleared() {
         assertFalse(cache.clearOnForget(3, 3));
         cache.shouldSend(3, 3, 42);
