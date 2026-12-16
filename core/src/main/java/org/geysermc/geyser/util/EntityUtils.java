@@ -219,7 +219,7 @@ public final class EntityUtils {
                 case CHICKEN -> zOffset = -0.1f;
                 case TRADER_LLAMA, LLAMA -> zOffset = -0.3f;
                 case HAPPY_GHAST -> {
-                    int seatingIndex = Math.min(index, 4);
+                    int seatingIndex = Math.clamp(index, 0, HappyGhastEntity.X_OFFSETS.length - 1);
                     xOffset = HappyGhastEntity.X_OFFSETS[seatingIndex];
                     yOffset = 3.4f;
                     zOffset = HappyGhastEntity.Z_OFFSETS[seatingIndex];
