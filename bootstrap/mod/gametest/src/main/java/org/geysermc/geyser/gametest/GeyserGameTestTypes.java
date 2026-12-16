@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -34,6 +34,7 @@ import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
 import org.geysermc.geyser.gametest.tests.ComponentHashTestInstance;
 import org.geysermc.geyser.gametest.tests.EnderDragonPartsTestInstance;
+import org.geysermc.geyser.gametest.tests.EntityAttachmentsTest;
 import org.geysermc.geyser.gametest.tests.EntityMetadataTest;
 import org.geysermc.geyser.gametest.tests.GeyserHolderSetTestInstance;
 import org.geysermc.geyser.gametest.tests.MinecraftVersionTestInstance;
@@ -44,6 +45,7 @@ import org.geysermc.geyser.gametest.tests.ResolvableComponentLoadingTestInstance
 public interface GeyserGameTestTypes {
     Identifier COMPONENT_HASH = createKey("component_hash");
     SingletonTestType REQUIRED_COMPONENTS_FOR_HASHING = createSingleton("required_components_for_hashing", RequiredComponentsForHashingTestInstance::new);
+    Identifier ENTITY_ATTACHMENTS = createKey("entity_attachments");
     Identifier ENTITY_METADATA = createKey("entity_metadata");
     SingletonTestType ENDER_DRAGON_PARTS = createSingleton("ender_dragon_parts", EnderDragonPartsTestInstance::new);
     SingletonTestType MINECRAFT_VERSION = createSingleton("minecraft_version", MinecraftVersionTestInstance::new);
@@ -70,6 +72,7 @@ public interface GeyserGameTestTypes {
     static void bootstrap() {
         register(COMPONENT_HASH, ComponentHashTestInstance.MAP_CODEC);
         register(REQUIRED_COMPONENTS_FOR_HASHING, RequiredComponentsForHashingTestInstance.MAP_CODEC);
+        register(ENTITY_ATTACHMENTS, EntityAttachmentsTest.MAP_CODEC);
         register(ENTITY_METADATA, EntityMetadataTest.MAP_CODEC);
         register(ENDER_DRAGON_PARTS, EnderDragonPartsTestInstance.MAP_CODEC);
         register(MINECRAFT_VERSION, MinecraftVersionTestInstance.MAP_CODEC);

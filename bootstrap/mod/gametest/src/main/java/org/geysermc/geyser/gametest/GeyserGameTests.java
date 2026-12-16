@@ -59,6 +59,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import org.geysermc.geyser.gametest.tests.EntityAttachmentsTest;
 import org.geysermc.geyser.gametest.tests.EntityMetadataTest;
 import org.geysermc.geyser.gametest.tests.GeyserHolderSetTestInstance;
 import org.geysermc.geyser.gametest.tests.JavaPacketTranslatorExistenceTest;
@@ -103,8 +104,10 @@ public final  class GeyserGameTests {
 
     private static void registerEntityTypeTests(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, FabricDynamicRegistryProvider.Entries entries) {
         for (EntityType<?> entityType : BuiltInRegistries.ENTITY_TYPE) {
-            entries.add(createKey(GeyserGameTestTypes.ENTITY_METADATA, BuiltInRegistries.ENTITY_TYPE.getKey(entityType)),
-                new EntityMetadataTest(testEnvironments, !UNSUPPORTED_ENTITY_TYPES.contains(entityType), entityType));
+            Identifier name = BuiltInRegistries.ENTITY_TYPE.getKey(entityType);
+            boolean required = !UNSUPPORTED_ENTITY_TYPES.contains(entityType);
+            entries.add(createKey(GeyserGameTestTypes.ENTITY_METADATA, name), new EntityMetadataTest(testEnvironments, required, entityType));
+            entries.add(createKey(GeyserGameTestTypes.ENTITY_ATTACHMENTS, name), new EntityAttachmentsTest(testEnvironments, required, entityType));
         }
     }
 

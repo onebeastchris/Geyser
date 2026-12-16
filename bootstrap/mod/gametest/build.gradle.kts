@@ -23,6 +23,7 @@ dependencies {
     api(project(":mod"))
     // implementation(libs.cloud.fabric)
     implementation(libs.mini.cloud.fabric)
+    implementation(libs.mockito)
 }
 
 relocate("org.cloudburstmc.netty")

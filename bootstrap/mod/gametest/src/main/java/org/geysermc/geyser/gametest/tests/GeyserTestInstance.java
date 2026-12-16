@@ -44,7 +44,11 @@ import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 public abstract class GeyserTestInstance extends GameTestInstance {
 
     protected GeyserTestInstance(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, boolean required) {
-        super(createEmptyTestData(testEnvironments, required));
+        this(testEnvironments, required, 1);
+    }
+
+    protected GeyserTestInstance(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, boolean required, int setupTicks) {
+        super(createEmptyTestData(testEnvironments, required, setupTicks));
     }
 
     protected JavaRegistryProvider createRegistryProvider(GameTestHelper helper) {
@@ -58,8 +62,8 @@ public abstract class GeyserTestInstance extends GameTestInstance {
         );
     }
 
-    private static TestData<Holder<TestEnvironmentDefinition<?>>> createEmptyTestData(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, boolean required) {
+    private static TestData<Holder<TestEnvironmentDefinition<?>>> createEmptyTestData(HolderGetter<TestEnvironmentDefinition<?>> testEnvironments, boolean required, int setupTicks) {
         return new TestData<>(testEnvironments.getOrThrow(GameTestEnvironments.DEFAULT_KEY),
-            Identifier.withDefaultNamespace("empty"), 1, 1, required);
+            Identifier.withDefaultNamespace("empty"), 1, setupTicks, required);
     }
 }
