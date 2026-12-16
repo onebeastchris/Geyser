@@ -403,6 +403,7 @@ public final class VanillaEntities {
             FALLING_BLOCK = VanillaEntityType.<FallingBlockEntity>inherited(null, entityBase)
                     .type(EntityType.FALLING_BLOCK)
                     .heightAndWidth(0.98f)
+                    .offset(0.49f)
                     .addTranslator(null) // "start block position"
                     .build();
             FIREWORK_ROCKET = VanillaEntityType.inherited(FireworkEntity::new, entityBase)
