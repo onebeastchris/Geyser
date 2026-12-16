@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,6 +31,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import lombok.experimental.Accessors;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.entity.factory.EntityFactory;
 import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
 import org.geysermc.geyser.entity.properties.type.PropertyType;
@@ -59,8 +60,8 @@ public abstract class EntityTypeDefinition<T extends Entity> extends EntityTypeB
     private final GeyserEntityType type;
     private final BedrockEntityDefinition defaultBedrockDefinition;
 
-    public EntityTypeDefinition(EntityFactory<T> factory, GeyserEntityType type, float width, float height, float offset, BedrockEntityDefinition defaultBedrockDefinition, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
-        super(width, height, offset, translators);
+    public EntityTypeDefinition(EntityFactory<T> factory, GeyserEntityType type, float width, float height, float offset, @Nullable EntityDimensions dimensions, @Nullable EntityDimensions babyDimensions, BedrockEntityDefinition defaultBedrockDefinition, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
+        super(width, height, offset, dimensions, babyDimensions, translators);
         this.type = type;
         this.factory = factory;
         this.defaultBedrockDefinition = defaultBedrockDefinition;
@@ -81,8 +82,8 @@ public abstract class EntityTypeDefinition<T extends Entity> extends EntityTypeB
             this.factory = factory;
         }
 
-        protected Builder(EntityFactory<T> factory, float width, float height, float offset, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
-            super(width, height, offset, translators);
+        protected Builder(EntityFactory<T> factory, float width, float height, float offset, @Nullable EntityDimensions dimensions, @Nullable EntityDimensions babyDimensions, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
+            super(width, height, offset, dimensions, babyDimensions, translators);
             this.factory = factory;
         }
 
@@ -104,6 +105,16 @@ public abstract class EntityTypeDefinition<T extends Entity> extends EntityTypeB
         @Override
         public Builder<T> offset(float offset) {
             return (Builder<T>) super.offset(offset);
+        }
+
+        @Override
+        public Builder<T> dimensions(EntityDimensions dimensions) {
+            return (Builder<T>) super.dimensions(dimensions);
+        }
+
+        @Override
+        public Builder<T> babyDimensions(EntityDimensions babyDimensions) {
+            return (Builder<T>) super.babyDimensions(babyDimensions);
         }
 
         @Override

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,6 +31,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import lombok.experimental.Accessors;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.translator.entity.EntityMetadataTranslator;
@@ -57,13 +58,27 @@ public class EntityTypeBase<T extends Entity> {
      * The vertical offset for the default Bedrock entity.
      */
     protected final float offset;
+    /**
+     * Java's dimensions and attachment points; the Bedrock box ({@link #width}, {@link #height}) may differ.
+     */
+    protected final @Nullable EntityDimensions dimensions, babyDimensions;
     protected final List<EntityMetadataTranslator<? super T, ?, ?>> translators;
 
-    public EntityTypeBase(float width, float height, float offset, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
+    public EntityTypeBase(float width, float height, float offset, @Nullable EntityDimensions dimensions, @Nullable EntityDimensions babyDimensions, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
         this.width = width;
         this.height = height;
         this.offset = offset;
+        this.dimensions = dimensions;
+        this.babyDimensions = babyDimensions;
         this.translators = translators;
+    }
+
+    public EntityDimensions dimensions() {
+        return dimensions != null ? dimensions : EntityDimensions.scalable(width, height);
+    }
+
+    public EntityDimensions babyDimensions() {
+        return babyDimensions != null ? babyDimensions : dimensions().scale(0.5f);
     }
 
     public static <T extends Entity> Builder<T> baseBuilder(Class<T> clazz) {
@@ -73,7 +88,7 @@ public class EntityTypeBase<T extends Entity> {
     // Unused param so Java knows what entity we're talking about
     @SuppressWarnings("unused")
     public static <T extends Entity> Builder<T> baseInherited(Class<T> clazz, EntityTypeBase<? super T> parent) {
-        return new Builder<T>(parent.width, parent.height, parent.offset, new ObjectArrayList<>(parent.translators));
+        return new Builder<T>(parent.width, parent.height, parent.offset, parent.dimensions, parent.babyDimensions, new ObjectArrayList<>(parent.translators));
     }
 
     @SuppressWarnings("unchecked")
@@ -101,6 +116,8 @@ public class EntityTypeBase<T extends Entity> {
         protected float width;
         protected float height;
         protected float offset;
+        protected @Nullable EntityDimensions dimensions;
+        protected @Nullable EntityDimensions babyDimensions;
         protected final List<EntityMetadataTranslator<? super T, ?, ?>> translators;
 
         protected Builder() {
@@ -113,10 +130,12 @@ public class EntityTypeBase<T extends Entity> {
             this();
         }
 
-        protected Builder(float width, float height, float offset, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
+        protected Builder(float width, float height, float offset, @Nullable EntityDimensions dimensions, @Nullable EntityDimensions babyDimensions, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
             this.width = width;
             this.height = height;
             this.offset = offset;
+            this.dimensions = dimensions;
+            this.babyDimensions = babyDimensions;
             this.translators = translators;
         }
 
@@ -145,7 +164,7 @@ public class EntityTypeBase<T extends Entity> {
         }
 
         public EntityTypeBase<T> build() {
-            return new EntityTypeBase<>(width, height, offset, translators);
+            return new EntityTypeBase<>(width, height, offset, dimensions, babyDimensions, translators);
         }
     }
 }

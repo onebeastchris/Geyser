@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -30,6 +30,7 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
 import lombok.experimental.Accessors;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.factory.EntityFactory;
 import org.geysermc.geyser.entity.properties.type.PropertyType;
@@ -53,8 +54,8 @@ import java.util.function.BiConsumer;
 public class VanillaEntityType<T extends Entity> extends EntityTypeDefinition<T> {
     private final GeyserEntityType entityType;
 
-    public VanillaEntityType(EntityFactory<T> factory, GeyserEntityType entityType, float width, float height, float offset, BedrockEntityDefinition bedrockDefinition, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
-        super(factory, entityType, width, height, offset, bedrockDefinition, translators);
+    public VanillaEntityType(EntityFactory<T> factory, GeyserEntityType entityType, float width, float height, float offset, @Nullable EntityDimensions dimensions, @Nullable EntityDimensions babyDimensions, BedrockEntityDefinition bedrockDefinition, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
+        super(factory, entityType, width, height, offset, dimensions, babyDimensions, bedrockDefinition, translators);
         this.entityType = entityType;
     }
 
@@ -68,7 +69,7 @@ public class VanillaEntityType<T extends Entity> extends EntityTypeDefinition<T>
     }
 
     public static <T extends Entity> Builder<T> inherited(EntityFactory<T> factory, EntityTypeBase<? super T> parent) {
-        return new Builder<>(factory, parent.width, parent.height, parent.offset, new ObjectArrayList<>(parent.translators));
+        return new Builder<>(factory, parent.width, parent.height, parent.offset, parent.dimensions, parent.babyDimensions, new ObjectArrayList<>(parent.translators));
     }
 
     public static class Builder<T extends Entity> extends EntityTypeDefinition.Builder<T> {
@@ -79,8 +80,8 @@ public class VanillaEntityType<T extends Entity> extends EntityTypeDefinition<T>
             super(factory);
         }
 
-        protected Builder(EntityFactory<T> factory, float width, float height, float offset, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
-            super(factory, width, height, offset, translators);
+        protected Builder(EntityFactory<T> factory, float width, float height, float offset, @Nullable EntityDimensions dimensions, @Nullable EntityDimensions babyDimensions, List<EntityMetadataTranslator<? super T, ?, ?>> translators) {
+            super(factory, width, height, offset, dimensions, babyDimensions, translators);
         }
 
         /**
@@ -115,6 +116,16 @@ public class VanillaEntityType<T extends Entity> extends EntityTypeDefinition<T>
         @Override
         public Builder<T> offset(float offset) {
             return (Builder<T>) super.offset(offset);
+        }
+
+        @Override
+        public Builder<T> dimensions(EntityDimensions dimensions) {
+            return (Builder<T>) super.dimensions(dimensions);
+        }
+
+        @Override
+        public Builder<T> babyDimensions(EntityDimensions babyDimensions) {
+            return (Builder<T>) super.babyDimensions(babyDimensions);
         }
 
         @Override
@@ -156,7 +167,7 @@ public class VanillaEntityType<T extends Entity> extends EntityTypeDefinition<T>
                 Registries.BEDROCK_ENTITY_DEFINITIONS.register(identifier, bedrockDefinition);
             }
 
-            VanillaEntityType<T> definition = new VanillaEntityType<>(factory, type, width, height, offset, bedrockDefinition, translators);
+            VanillaEntityType<T> definition = new VanillaEntityType<>(factory, type, width, height, offset, dimensions, babyDimensions, bedrockDefinition, translators);
             BuiltInJavaRegistries.ENTITY_TYPE.register(type.mcpl().ordinal(), MinecraftKey.identifierToKey(type.identifier()), definition);
             return definition;
         }

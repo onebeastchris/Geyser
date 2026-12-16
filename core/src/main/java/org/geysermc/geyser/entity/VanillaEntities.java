@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,6 +25,7 @@
 
 package org.geysermc.geyser.entity;
 
+import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.geysermc.geyser.api.util.Identifier;
@@ -166,6 +167,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTyp
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.BooleanEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
+
+import static org.geysermc.geyser.entity.EntityDimensions.scalable;
 
 public final class VanillaEntities {
     public static final VanillaEntityType<BoatEntity> ACACIA_BOAT;
@@ -354,6 +357,7 @@ public final class VanillaEntities {
         {
             AREA_EFFECT_CLOUD = VanillaEntityType.inherited(AreaEffectCloudEntity::new, entityBase)
                     .type(EntityType.AREA_EFFECT_CLOUD)
+                    .dimensions(scalable(6f, 0.5f))
                     .height(0.5f).width(1.0f)
                     .addTranslator(MetadataTypes.FLOAT, AreaEffectCloudEntity::setRadius)
                     .addTranslator(null) // Waiting
@@ -378,6 +382,7 @@ public final class VanillaEntities {
                     .build();
             EXPERIENCE_ORB = VanillaEntityType.inherited(ExpOrbEntity::new, entityBase)
                     .type(EntityType.EXPERIENCE_ORB)
+                    .dimensions(scalable(0.5f, 0.5f))
                     .addTranslator(null) // int determining xb orb texture
                     .bedrockIdentifier("minecraft:xp_orb")
                     .build();
@@ -407,6 +412,7 @@ public final class VanillaEntities {
                     .build();
             FISHING_BOBBER = VanillaEntityType.<FishingHookEntity>inherited(null, entityBase)
                     .type(EntityType.FISHING_BOBBER)
+                    .dimensions(scalable(0.25f, 0.25f))
                     .bedrockIdentifier("minecraft:fishing_hook")
                     .addTranslator(MetadataTypes.INT, FishingHookEntity::setHookedEntity)
                     .addTranslator(null) // Biting TODO check
@@ -474,6 +480,7 @@ public final class VanillaEntities {
 
             INTERACTION = VanillaEntityType.inherited(InteractionEntity::new, entityBase)
                     .type(EntityType.INTERACTION)
+                    .dimensions(scalable(0f, 0f))
                     .heightAndWidth(1.0f) // default size until server specifies otherwise
                     .bedrockDefinition(BedrockEntityDefinitions.ARMOR_STAND)
                     .addTranslator(MetadataTypes.FLOAT, InteractionEntity::setWidth)
@@ -538,6 +545,7 @@ public final class VanillaEntities {
                     .build();
 
             EntityTypeBase<AbstractArrowEntity> abstractArrowBase = EntityTypeBase.baseInherited(AbstractArrowEntity.class, entityBase)
+                    .dimensions(scalable(0.5f, 0.5f))
                     .addTranslator(MetadataTypes.BYTE, AbstractArrowEntity::setArrowFlags)
                     .addTranslator(null) // "Piercing level"
                     .addTranslator(MetadataTypes.BOOLEAN, AbstractArrowEntity::setInGround) // If the arrow is in the ground
@@ -561,6 +569,7 @@ public final class VanillaEntities {
                     .build();
 
             EntityTypeBase<HangingEntity> hangingEntityBase = EntityTypeBase.baseInherited(HangingEntity.class, entityBase)
+                .dimensions(scalable(0.5f, 0.5f))
                 .addTranslator(MetadataTypes.DIRECTION, HangingEntity::setDirectionMetadata)
                 .build();
 
@@ -581,6 +590,7 @@ public final class VanillaEntities {
 
             MINECART = VanillaEntityType.inherited(MinecartEntity::new, entityBase)
                     .type(EntityType.MINECART)
+                    .dimensions(scalable(0.98f, 0.7f).withPassengerAttachments(0.1875f))
                     .height(0.7f).width(0.98f)
                     .offset(0.35f)
                     .bedrockDefinition(BedrockEntityDefinitions.MINECART)
@@ -633,6 +643,7 @@ public final class VanillaEntities {
         // Boats
         {
             EntityTypeBase<BoatEntity> boatBase = EntityTypeBase.baseInherited(BoatEntity.class, entityBase)
+                .dimensions(scalable(1.375f, 0.5625f))
                 .height(0.6f).width(1.6f)
                 .offset(0.375f)
                 .addTranslator(MetadataTypes.INT, (boatEntity, entityMetadata) -> boatEntity.getMetadata().put(EntityDataTypes.HURT_TICKS, entityMetadata.getValue())) // Time since last hit
@@ -698,6 +709,7 @@ public final class VanillaEntities {
                 .build();
 
         EntityTypeBase<AvatarEntity> avatarEntityBase = EntityTypeBase.baseInherited(AvatarEntity.class, livingEntityBase)
+            .dimensions(scalable(0.6f, 1.8f).withVehicleAttachment(0.6f))
             .height(1.8f).width(0.6f)
             // This is the offset sent by Bedrock in its player position. Verified on Bedrock 26.23.
             .offset(1.62001f)
@@ -732,6 +744,7 @@ public final class VanillaEntities {
         {
             ALLAY = VanillaEntityType.inherited(AllayEntity::new, mobEntityBase)
                     .type(EntityType.ALLAY)
+                    .dimensions(scalable(0.35f, 0.6f).withVehicleAttachment(-0.04f))
                     .height(0.6f).width(0.35f)
                     .addTranslator(MetadataTypes.BOOLEAN, AllayEntity::setDancing)
                     .addTranslator(MetadataTypes.BOOLEAN, AllayEntity::setCanDuplicate)
@@ -743,6 +756,7 @@ public final class VanillaEntities {
                     .build();
             BOGGED = VanillaEntityType.inherited(BoggedEntity::new, mobEntityBase)
                     .type(EntityType.BOGGED)
+                    .dimensions(scalable(0.6f, 1.99f).withVehicleAttachment(0.7f))
                     .height(1.99f).width(0.6f)
                     .addTranslator(MetadataTypes.BOOLEAN, BoggedEntity::setSheared)
                     .build();
@@ -757,6 +771,7 @@ public final class VanillaEntities {
                     .build();
             COPPER_GOLEM = VanillaEntityType.inherited(CopperGolemEntity::new, mobEntityBase)
                     .type(EntityType.COPPER_GOLEM)
+                    .dimensions(scalable(0.49f, 0.98f))
                     .height(0.49f).width(0.98f)
                     .addTranslator(MetadataTypes.WEATHERING_COPPER_STATE, CopperGolemEntity::setWeatheringState)
                     .addTranslator(MetadataTypes.COPPER_GOLEM_STATE, CopperGolemEntity::setGolemState)
@@ -783,6 +798,7 @@ public final class VanillaEntities {
                     .build();
             ENDERMAN = VanillaEntityType.inherited(EndermanEntity::new, mobEntityBase)
                     .type(EntityType.ENDERMAN)
+                    .dimensions(scalable(0.6f, 2.9f).withPassengerAttachments(2.80625f))
                     .height(2.9f).width(0.6f)
                     .addTranslator(MetadataTypes.OPTIONAL_BLOCK_STATE, EndermanEntity::setCarriedBlock)
                     .addTranslator(MetadataTypes.BOOLEAN, EndermanEntity::setScreaming)
@@ -790,19 +806,23 @@ public final class VanillaEntities {
                     .build();
             ENDERMITE = VanillaEntityType.inherited(MonsterEntity::new, mobEntityBase)
                     .type(EntityType.ENDERMITE)
+                    .dimensions(scalable(0.4f, 0.3f).withPassengerAttachments(0.2375f))
                     .height(0.3f).width(0.4f)
                     .build();
             ENDER_DRAGON = VanillaEntityType.inherited(EnderDragonEntity::new, mobEntityBase)
                     .type(EntityType.ENDER_DRAGON)
+                    .dimensions(scalable(16f, 8f).withPassengerAttachments(3f))
                     .addTranslator(MetadataTypes.INT, EnderDragonEntity::setPhase)
                     .build();
             GHAST = VanillaEntityType.inherited(GhastEntity::new, mobEntityBase)
                     .type(EntityType.GHAST)
+                    .dimensions(scalable(4f, 4f).withPassengerAttachments(4.0625f).withVehicleAttachment(-0.5f))
                     .heightAndWidth(4.0f)
                     .addTranslator(MetadataTypes.BOOLEAN, GhastEntity::setGhastAttacking)
                     .build();
             GIANT = VanillaEntityType.inherited(GiantEntity::new, mobEntityBase)
                     .type(EntityType.GIANT)
+                    .dimensions(scalable(3.6f, 12f).withVehicleAttachment(3.75f))
                     .height(1.8f).width(1.6f)
                     .bedrockDefinition(BedrockEntityDefinitions.ZOMBIE)
                     .build();
@@ -813,11 +833,13 @@ public final class VanillaEntities {
                     .build();
             PHANTOM = VanillaEntityType.inherited(PhantomEntity::new, mobEntityBase)
                     .type(EntityType.PHANTOM)
+                    .dimensions(scalable(0.9f, 0.5f).withPassengerAttachments(0.3375f).withVehicleAttachment(0.125f))
                     .height(0.5f).width(0.9f)
                     .addTranslator(MetadataTypes.INT, PhantomEntity::setPhantomScale)
                     .build();
             SILVERFISH = VanillaEntityType.inherited(MonsterEntity::new, mobEntityBase)
                     .type(EntityType.SILVERFISH)
+                    .dimensions(scalable(0.4f, 0.3f).withPassengerAttachments(0.2375f))
                     .height(0.3f).width(0.4f)
                     .build();
             SHULKER = VanillaEntityType.inherited(ShulkerEntity::new, mobEntityBase)
@@ -829,6 +851,7 @@ public final class VanillaEntities {
                     .build();
             SKELETON = VanillaEntityType.inherited(SkeletonEntity::new, mobEntityBase)
                     .type(EntityType.SKELETON)
+                    .dimensions(scalable(0.6f, 1.99f).withVehicleAttachment(0.7f))
                     .height(1.8f).width(0.6f)
                     .addTranslator(MetadataTypes.BOOLEAN, SkeletonEntity::setConvertingToStray)
                     .build();
@@ -839,28 +862,34 @@ public final class VanillaEntities {
                     .build();
             SPIDER = VanillaEntityType.inherited(SpiderEntity::new, mobEntityBase)
                     .type(EntityType.SPIDER)
+                    .dimensions(scalable(1.4f, 0.9f).withPassengerAttachments(0.765f))
                     .height(0.9f).width(1.4f)
                     .addTranslator(MetadataTypes.BYTE, SpiderEntity::setSpiderFlags)
                     .build();
             CAVE_SPIDER = VanillaEntityType.inherited(SpiderEntity::new, SPIDER)
                     .type(EntityType.CAVE_SPIDER)
+                    .dimensions(scalable(0.7f, 0.5f))
                     .height(0.5f).width(0.7f)
                     .build();
             STRAY = VanillaEntityType.inherited(AbstractSkeletonEntity::new, mobEntityBase)
                     .type(EntityType.STRAY)
+                    .dimensions(scalable(0.6f, 1.99f).withVehicleAttachment(0.7f))
                     .height(1.8f).width(0.6f)
                     .build();
             PARCHED = VanillaEntityType.inherited(AbstractSkeletonEntity::new, mobEntityBase)
                     .type(EntityType.PARCHED)
+                    .dimensions(scalable(0.6f, 1.99f).withVehicleAttachment(0.7f))
                     .height(1.8f).width(0.6f)
                     .build();
             VEX = VanillaEntityType.inherited(VexEntity::new, mobEntityBase)
                     .type(EntityType.VEX)
+                    .dimensions(scalable(0.4f, 0.8f).withPassengerAttachments(0.7375f).withVehicleAttachment(-0.04f))
                     .height(0.8f).width(0.4f)
                     .addTranslator(MetadataTypes.BYTE, VexEntity::setVexFlags)
                     .build();
             WARDEN = VanillaEntityType.inherited(WardenEntity::new, mobEntityBase)
                     .type(EntityType.WARDEN)
+                    .dimensions(scalable(0.9f, 2.9f).withPassengerAttachments(3.15f))
                     .height(2.9f).width(0.9f)
                     .addTranslator(MetadataTypes.INT, WardenEntity::setAngerLevel)
                     .build();
@@ -874,15 +903,20 @@ public final class VanillaEntities {
                     .build();
             WITHER_SKELETON = VanillaEntityType.inherited(AbstractSkeletonEntity::new, mobEntityBase)
                     .type(EntityType.WITHER_SKELETON)
+                    .dimensions(scalable(0.7f, 2.4f).withVehicleAttachment(0.875f))
                     .height(2.4f).width(0.7f)
                     .build();
             ZOGLIN = VanillaEntityType.inherited(ZoglinEntity::new, mobEntityBase)
                     .type(EntityType.ZOGLIN)
+                    .dimensions(scalable(1.3964844f, 1.4f).withPassengerAttachments(1.49375f))
+                    .babyDimensions(scalable(0.75f, 0.85f).withPassengerAttachments(0.875f))
                     .height(1.4f).width(1.3965f)
                     .addTranslator(MetadataTypes.BOOLEAN, ZoglinEntity::setBaby)
                     .build();
             ZOMBIE = VanillaEntityType.inherited(ZombieEntity::new, mobEntityBase)
                     .type(EntityType.ZOMBIE)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.0125f).withVehicleAttachment(0.7f))
+                    .babyDimensions(scalable(0.49f, 0.98f).withVehicleAttachment(0.1875f))
                     .height(1.8f).width(0.6f)
                     .bedrockDefinition(BedrockEntityDefinitions.ZOMBIE)
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieEntity::setZombieBaby)
@@ -891,6 +925,8 @@ public final class VanillaEntities {
                     .build();
             ZOMBIE_VILLAGER = VanillaEntityType.inherited(ZombieVillagerEntity::new, ZOMBIE)
                     .type(EntityType.ZOMBIE_VILLAGER)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.125f).withVehicleAttachment(0.7f))
+                    .babyDimensions(scalable(0.49f, 0.98f).withVehicleAttachment(0.125f))
                     .height(1.8f).width(0.6f)
                     .bedrockIdentifier("minecraft:zombie_villager_v2")
                     .addTranslator(MetadataTypes.BOOLEAN, ZombieVillagerEntity::setTransforming)
@@ -899,26 +935,34 @@ public final class VanillaEntities {
                     .build();
             ZOMBIFIED_PIGLIN = VanillaEntityType.inherited(ZombifiedPiglinEntity::new, ZOMBIE) //TODO test how zombie entity metadata is handled?
                     .type(EntityType.ZOMBIFIED_PIGLIN)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2f).withVehicleAttachment(0.7f))
+                    .babyDimensions(scalable(0.49f, 0.98f).withVehicleAttachment(0.1875f))
                     .height(1.95f).width(0.6f)
                     .bedrockIdentifier("minecraft:zombie_pigman")
                     .build();
 
             DROWNED = VanillaEntityType.inherited(ZOMBIE.factory(), ZOMBIE)
                     .type(EntityType.DROWNED)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.0125f).withVehicleAttachment(0.7f))
+                    .babyDimensions(scalable(0.49f, 0.98f).withVehicleAttachment(0.1875f))
                     .height(1.95f).width(0.6f)
                     .build();
             HUSK = VanillaEntityType.inherited(ZOMBIE.factory(), ZOMBIE)
                     .type(EntityType.HUSK)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.075f).withVehicleAttachment(0.7f))
+                    .babyDimensions(scalable(0.49f, 0.98f).withVehicleAttachment(0.1875f))
                     .build();
 
             GUARDIAN = VanillaEntityType.inherited(GuardianEntity::new, mobEntityBase)
                     .type(EntityType.GUARDIAN)
+                    .dimensions(scalable(0.85f, 0.85f).withPassengerAttachments(0.975f))
                     .heightAndWidth(0.85f)
                     .addTranslator(null) // Moving //TODO
                     .addTranslator(MetadataTypes.INT, GuardianEntity::setGuardianTarget)
                     .build();
             ELDER_GUARDIAN = VanillaEntityType.inherited(ElderGuardianEntity::new, GUARDIAN)
                     .type(EntityType.ELDER_GUARDIAN)
+                    .dimensions(scalable(1.9975f, 1.9975f).withPassengerAttachments(2.350625f))
                     .heightAndWidth(1.9975f)
                     .build();
 
@@ -927,6 +971,7 @@ public final class VanillaEntities {
                     .build();
             COD = VanillaEntityType.inherited(AbstractFishEntity::new, abstractFishEntityBase)
                     .type(EntityType.COD)
+                    .dimensions(scalable(0.5f, 0.3f))
                     .height(0.25f).width(0.5f)
                     .build();
             PUFFERFISH = VanillaEntityType.inherited(PufferFishEntity::new, abstractFishEntityBase)
@@ -936,6 +981,7 @@ public final class VanillaEntities {
                     .build();
             SALMON = VanillaEntityType.inherited(AbstractFishEntity::new, abstractFishEntityBase)
                     .type(EntityType.SALMON)
+                    .dimensions(scalable(0.7f, 0.4f))
                     .height(0.5f).width(0.7f)
                     .addTranslator(null) // Scale/variant - TODO
                     .build();
@@ -946,6 +992,7 @@ public final class VanillaEntities {
                     .build();
             TROPICAL_FISH = VanillaEntityType.inherited(TropicalFishEntity::new, abstractFishEntityBase)
                     .type(EntityType.TROPICAL_FISH)
+                    .dimensions(scalable(0.5f, 0.4f))
                     .heightAndWidth(0.6f)
                     .bedrockIdentifier("minecraft:tropicalfish")
                     .addTranslator(MetadataTypes.INT, TropicalFishEntity::setFishVariant)
@@ -956,6 +1003,8 @@ public final class VanillaEntities {
                     .build();
             PIGLIN = VanillaEntityType.inherited(PiglinEntity::new, abstractPiglinEntityBase)
                     .type(EntityType.PIGLIN)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.0125f).withVehicleAttachment(0.7f))
+                    .babyDimensions(scalable(0.49f, 0.98f).withVehicleAttachment(0.1875f))
                     .height(1.95f).width(0.6f)
                     .addTranslator(MetadataTypes.BOOLEAN, PiglinEntity::setBaby)
                     .addTranslator(MetadataTypes.BOOLEAN, PiglinEntity::setChargingCrossbow)
@@ -963,6 +1012,7 @@ public final class VanillaEntities {
                     .build();
             PIGLIN_BRUTE = VanillaEntityType.inherited(BasePiglinEntity::new, abstractPiglinEntityBase)
                     .type(EntityType.PIGLIN_BRUTE)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.0125f).withVehicleAttachment(0.7f))
                     .height(1.95f).width(0.6f)
                     .build();
 
@@ -974,29 +1024,35 @@ public final class VanillaEntities {
                     .build();
             EVOKER = VanillaEntityType.inherited(SpellcasterIllagerEntity::new, spellcasterEntityBase)
                     .type(EntityType.EVOKER)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2f).withVehicleAttachment(0.6f))
                     .height(1.95f).width(0.6f)
                     .bedrockDefinition(BedrockEntityDefinitions.EVOCATION_ILLAGER)
                     .build();
             ILLUSIONER = VanillaEntityType.inherited(SpellcasterIllagerEntity::new, spellcasterEntityBase)
                     .type(EntityType.ILLUSIONER)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2f).withVehicleAttachment(0.6f))
                     .height(1.95f).width(0.6f)
                     .bedrockDefinition(BedrockEntityDefinitions.EVOCATION_ILLAGER)
                     .build();
             PILLAGER = VanillaEntityType.inherited(PillagerEntity::new, raidParticipantEntityBase)
                     .type(EntityType.PILLAGER)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2f).withVehicleAttachment(0.6f))
                     .height(1.8f).width(0.6f)
                     .addTranslator(MetadataTypes.BOOLEAN, PillagerEntity::setChargingCrossbow)
                     .build();
             RAVAGER = VanillaEntityType.inherited(RavagerEntity::new, raidParticipantEntityBase)
                     .type(EntityType.RAVAGER)
+                    .dimensions(scalable(1.95f, 2.2f).withPassengerAttachments(Vector3f.from(0f, 2.2625f, -0.0625f)))
                     .height(1.9f).width(1.2f)
                     .build();
             VINDICATOR = VanillaEntityType.inherited(VindicatorEntity::new, raidParticipantEntityBase)
                     .type(EntityType.VINDICATOR)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2f).withVehicleAttachment(0.6f))
                     .height(1.8f).width(0.6f)
                     .build();
             WITCH = VanillaEntityType.inherited(RaidParticipantEntity::new, raidParticipantEntityBase)
                     .type(EntityType.WITCH)
+                    .dimensions(scalable(0.6f, 1.95f).withPassengerAttachments(2.2625f))
                     .height(1.8f).width(0.6f)
                     .addTranslator(null) // Using item
                     .build();
@@ -1011,12 +1067,15 @@ public final class VanillaEntities {
         {
             ARMADILLO = VanillaEntityType.inherited(ArmadilloEntity::new, ageableEntityBase)
                     .type(EntityType.ARMADILLO)
+                    .babyDimensions(scalable(0.42f, 0.39f))
                     .height(0.65f).width(0.7f)
                     .property(ArmadilloEntity.STATE_PROPERTY)
                     .addTranslator(MetadataTypes.ARMADILLO_STATE, ArmadilloEntity::setArmadilloState)
                     .build();
             AXOLOTL = VanillaEntityType.inherited(AxolotlEntity::new, ageableEntityBase)
                     .type(EntityType.AXOLOTL)
+                    .dimensions(scalable(0.75f, 0.42f))
+                    .babyDimensions(scalable(0.375f, 0.21f).withPassengerAttachments(0.1875f))
                     .height(0.42f).width(0.7f)
                     .addTranslator(MetadataTypes.INT, AxolotlEntity::setVariant)
                     .addTranslator(MetadataTypes.BOOLEAN, AxolotlEntity::setPlayingDead)
@@ -1024,6 +1083,7 @@ public final class VanillaEntities {
                     .build();
             BEE = VanillaEntityType.inherited(BeeEntity::new, ageableEntityBase)
                     .type(EntityType.BEE)
+                    .dimensions(scalable(0.55f, 0.5f))
                     .heightAndWidth(0.6f)
                     .property(BeeEntity.NECTAR_PROPERTY)
                     .addTranslator(MetadataTypes.BYTE, BeeEntity::setBeeFlags)
@@ -1031,6 +1091,8 @@ public final class VanillaEntities {
                     .build();
             CHICKEN = VanillaEntityType.inherited(ChickenEntity::new, ageableEntityBase)
                     .type(EntityType.CHICKEN)
+                    .dimensions(scalable(0.4f, 0.7f).withPassengerAttachments(Vector3f.from(0f, 0.7f, -0.1f)))
+                    .babyDimensions(scalable(0.3f, 0.4f).withPassengerAttachments(0.375f))
                     .height(0.7f).width(0.4f)
                     .property(TemperatureVariantAnimal.TEMPERATE_VARIANT_PROPERTY)
                     .addTranslator(MetadataTypes.CHICKEN_VARIANT, ChickenEntity::setVariant)
@@ -1038,6 +1100,8 @@ public final class VanillaEntities {
                     .build();
             COW = VanillaEntityType.inherited(CowEntity::new, ageableEntityBase)
                     .type(EntityType.COW)
+                    .dimensions(scalable(0.9f, 1.4f).withPassengerAttachments(1.36875f))
+                    .babyDimensions(scalable(0.45f, 0.7f).withPassengerAttachments(0.75f))
                     .height(1.4f).width(0.9f)
                     .property(TemperatureVariantAnimal.TEMPERATE_VARIANT_PROPERTY)
                     .addTranslator(MetadataTypes.COW_VARIANT, CowEntity::setVariant)
@@ -1045,6 +1109,8 @@ public final class VanillaEntities {
                     .build();
             FOX = VanillaEntityType.inherited(FoxEntity::new, ageableEntityBase)
                     .type(EntityType.FOX)
+                    .dimensions(scalable(0.6f, 0.7f).withPassengerAttachments(Vector3f.from(0f, 0.6375f, -0.25f)))
+                    .babyDimensions(scalable(0.36f, 0.42f).withPassengerAttachments(0.375f))
                     .height(0.7f).width(0.6f)
                     .addTranslator(MetadataTypes.INT, FoxEntity::setFoxVariant)
                     .addTranslator(MetadataTypes.BYTE, FoxEntity::setFoxFlags)
@@ -1053,12 +1119,15 @@ public final class VanillaEntities {
                     .build();
             FROG = VanillaEntityType.inherited(FrogEntity::new, ageableEntityBase)
                     .type(EntityType.FROG)
+                    .dimensions(scalable(0.5f, 0.5f).withPassengerAttachments(Vector3f.from(0f, 0.375f, -0.25f)))
                     .heightAndWidth(0.5f)
                     .addTranslator(MetadataTypes.FROG_VARIANT, FrogEntity::setVariant)
                     .addTranslator(MetadataTypes.OPTIONAL_UNSIGNED_INT, FrogEntity::setTongueTarget)
                     .build();
             HAPPY_GHAST = VanillaEntityType.inherited(HappyGhastEntity::new, ageableEntityBase)
                     .type(EntityType.HAPPY_GHAST)
+                    .dimensions(scalable(4f, 4f).withPassengerAttachments(Vector3f.from(0f, 4f, 1.7f), Vector3f.from(-1.7f, 4f, 0f), Vector3f.from(0f, 4f, -1.7f), Vector3f.from(1.7f, 4f, 0f)).withVehicleAttachment(-0.5f))
+                    .babyDimensions(scalable(0.95f, 0.95f).withPassengerAttachments(Vector3f.from(0f, 0.95f, 0.40375f), Vector3f.from(-0.40375f, 0.95f, 0f), Vector3f.from(0f, 0.95f, -0.40375f), Vector3f.from(0.40375f, 0.95f, 0f)).withVehicleAttachment(-0.11875f))
                     .heightAndWidth(4f)
                     .property(HappyGhastEntity.CAN_MOVE_PROPERTY)
                     .addTranslator(null) // Is leash holder
@@ -1066,11 +1135,15 @@ public final class VanillaEntities {
                     .build();
             HOGLIN = VanillaEntityType.inherited(HoglinEntity::new, ageableEntityBase)
                     .type(EntityType.HOGLIN)
+                    .dimensions(scalable(1.3964844f, 1.4f).withPassengerAttachments(1.49375f))
+                    .babyDimensions(scalable(0.75f, 0.85f).withPassengerAttachments(0.875f))
                     .height(1.4f).width(1.3965f)
                     .addTranslator(MetadataTypes.BOOLEAN, HoglinEntity::setImmuneToZombification)
                     .build();
             GOAT = VanillaEntityType.inherited(GoatEntity::new, ageableEntityBase)
                     .type(EntityType.GOAT)
+                    .dimensions(scalable(0.9f, 1.3f).withPassengerAttachments(1.1125f))
+                    .babyDimensions(scalable(0.45f, 0.65f).withPassengerAttachments(0.53125f))
                     .height(1.3f).width(0.9f)
                     .addTranslator(MetadataTypes.BOOLEAN, GoatEntity::setScreamer)
                     .addTranslator(MetadataTypes.BOOLEAN, GoatEntity::setHasLeftHorn)
@@ -1078,16 +1151,22 @@ public final class VanillaEntities {
                     .build();
             MOOSHROOM = VanillaEntityType.inherited(MooshroomEntity::new, ageableEntityBase)
                     .type(EntityType.MOOSHROOM)
+                    .dimensions(scalable(0.9f, 1.4f).withPassengerAttachments(1.36875f))
+                    .babyDimensions(scalable(0.45f, 0.7f).withPassengerAttachments(0.75f))
                     .height(1.4f).width(0.9f)
                     .addTranslator(MetadataTypes.INT, MooshroomEntity::setMooshroomVariant)
                     .build();
             OCELOT = VanillaEntityType.inherited(OcelotEntity::new, ageableEntityBase)
                     .type(EntityType.OCELOT)
+                    .dimensions(scalable(0.6f, 0.7f).withPassengerAttachments(0.6375f))
+                    .babyDimensions(scalable(0.3f, 0.35f).withPassengerAttachments(0.3125f))
                     .height(0.7f).width(0.6f)
                     .addTranslator(MetadataTypes.BOOLEAN, (ocelotEntity, entityMetadata) -> ocelotEntity.setFlag(EntityFlag.TRUSTING, ((BooleanEntityMetadata) entityMetadata).getPrimitiveValue()))
                     .build();
             PANDA = VanillaEntityType.inherited(PandaEntity::new, ageableEntityBase)
                     .type(EntityType.PANDA)
+                    .dimensions(scalable(1.3f, 1.25f))
+                    .babyDimensions(scalable(0.65f, 0.625f).withPassengerAttachments(0.5625f))
                     .height(1.25f).width(1.125f)
                     .addTranslator(null) // Unhappy counter
                     .addTranslator(null) // Sneeze counter
@@ -1098,6 +1177,8 @@ public final class VanillaEntities {
                     .build();
             PIG = VanillaEntityType.inherited(PigEntity::new, ageableEntityBase)
                     .type(EntityType.PIG)
+                    .dimensions(scalable(0.9f, 0.9f).withPassengerAttachments(0.86875f))
+                    .babyDimensions(scalable(0.45f, 0.45f).withPassengerAttachments(0.5f))
                     .heightAndWidth(0.9f)
                     .property(TemperatureVariantAnimal.TEMPERATE_VARIANT_PROPERTY)
                     .addTranslator(MetadataTypes.INT, PigEntity::setBoost)
@@ -1106,33 +1187,43 @@ public final class VanillaEntities {
                     .build();
             POLAR_BEAR = VanillaEntityType.inherited(PolarBearEntity::new, ageableEntityBase)
                     .type(EntityType.POLAR_BEAR)
+                    .dimensions(scalable(1.4f, 1.4f))
+                    .babyDimensions(scalable(0.7f, 0.7f).withPassengerAttachments(0.625f))
                     .height(1.4f).width(1.3f)
                     .addTranslator(MetadataTypes.BOOLEAN, (entity, entityMetadata) -> entity.setFlag(EntityFlag.STANDING, ((BooleanEntityMetadata) entityMetadata).getPrimitiveValue()))
                     .build();
             RABBIT = VanillaEntityType.inherited(RabbitEntity::new, ageableEntityBase)
                     .type(EntityType.RABBIT)
+                    .dimensions(scalable(0.49f, 0.6f))
+                    .babyDimensions(scalable(0.24f, 0.4f))
                     .height(0.5f).width(0.4f)
                     .addTranslator(MetadataTypes.INT, RabbitEntity::setRabbitVariant)
                     .build();
             SHEEP = VanillaEntityType.inherited(SheepEntity::new, ageableEntityBase)
                     .type(EntityType.SHEEP)
+                    .dimensions(scalable(0.9f, 1.3f).withPassengerAttachments(1.2375f))
+                    .babyDimensions(scalable(0.45f, 0.65f).withPassengerAttachments(0.5625f))
                     .height(1.3f).width(0.9f)
                     .addTranslator(MetadataTypes.BYTE, SheepEntity::setSheepFlags)
                     .build();
             SNIFFER = VanillaEntityType.inherited(SnifferEntity::new, ageableEntityBase)
                     .type(EntityType.SNIFFER)
+                    .dimensions(scalable(1.9f, 1.75f).withPassengerAttachments(2.09375f))
                     .height(1.75f).width(1.9f)
                     .addTranslator(MetadataTypes.SNIFFER_STATE, SnifferEntity::setSnifferState)
                     .addTranslator(null) // Integer, drop seed at tick
                     .build();
             STRIDER = VanillaEntityType.inherited(StriderEntity::new, ageableEntityBase)
                     .type(EntityType.STRIDER)
+                    .babyDimensions(scalable(0.45f, 0.85f).withPassengerAttachments(0.65625f))
                     .height(1.7f).width(0.9f)
                     .addTranslator(MetadataTypes.INT, StriderEntity::setBoost)
                     .addTranslator(MetadataTypes.BOOLEAN, StriderEntity::setCold)
                     .build();
             TURTLE = VanillaEntityType.inherited(TurtleEntity::new, ageableEntityBase)
                     .type(EntityType.TURTLE)
+                    .dimensions(scalable(1.2f, 0.4f).withPassengerAttachments(Vector3f.from(0f, 0.55625f, -0.25f)))
+                    .babyDimensions(scalable(0.36f, 0.12f).withPassengerAttachments(Vector3f.from(0f, 0.12f, -0.075f)))
                     .height(0.4f).width(1.2f)
                     .addTranslator(MetadataTypes.BOOLEAN, TurtleEntity::setPregnant)
                     .addTranslator(MetadataTypes.BOOLEAN, TurtleEntity::setLayingEgg)
@@ -1140,6 +1231,7 @@ public final class VanillaEntities {
 
             // Slime entities
             EntityTypeBase<AbstractCubeEntity> cubeEntityBase = VanillaEntityType.baseInherited(AbstractCubeEntity.class, ageableEntityBase)
+                    .dimensions(scalable(0.52f, 0.52f))
                     .heightAndWidth(0.51f)
                     .addTranslator(MetadataTypes.INT, AbstractCubeEntity::setCubeScale)
                     .build();
@@ -1152,6 +1244,7 @@ public final class VanillaEntities {
                     .build();
             SULFUR_CUBE = VanillaEntityType.inherited(SulfurCubeEntity::new, cubeEntityBase)
                     .type(EntityType.SULFUR_CUBE)
+                    .dimensions(scalable(0.49f, 0.49f))
                     .property(SulfurCubeEntity.SULFUR_CUBE_ARCHETYPE_PROPERTY)
                     .heightAndWidth(0.98f)
                     .addTranslator(MetadataTypes.INT, SulfurCubeEntity::setMaxFuse)
@@ -1163,6 +1256,8 @@ public final class VanillaEntities {
                     .build();
             VILLAGER = VanillaEntityType.inherited(VillagerEntity::new, abstractVillagerEntityBase)
                     .type(EntityType.VILLAGER)
+                    .dimensions(scalable(0.6f, 1.95f))
+                    .babyDimensions(scalable(0.49f, 0.98f))
                     .height(1.8f).width(0.6f)
                     .bedrockIdentifier("minecraft:villager_v2")
                     .addTranslator(MetadataTypes.VILLAGER_DATA, VillagerEntity::setVillagerData)
@@ -1170,6 +1265,7 @@ public final class VanillaEntities {
                     .build();
             WANDERING_TRADER = VanillaEntityType.inherited(AbstractMerchantEntity::new, abstractVillagerEntityBase)
                     .type(EntityType.WANDERING_TRADER)
+                    .dimensions(scalable(0.6f, 1.95f))
                     .height(1.8f).width(0.6f)
                     .build();
         }
@@ -1178,12 +1274,14 @@ public final class VanillaEntities {
         {
             DOLPHIN = VanillaEntityType.inherited(DolphinEntity::new, ageableEntityBase)
                 .type(EntityType.DOLPHIN)
+                .babyDimensions(scalable(0.585f, 0.39f).withPassengerAttachments(0.3125f))
                 .height(0.6f).width(0.9f)
                 .addTranslator(null) // "got fish"
                 .addTranslator(null) // "moistness level"
                 .build();
             SQUID = VanillaEntityType.inherited(SquidEntity::new, ageableEntityBase)
                 .type(EntityType.SQUID)
+                .babyDimensions(scalable(0.5f, 0.5f))
                 .heightAndWidth(0.8f)
                 .build();
             GLOW_SQUID = VanillaEntityType.inherited(GlowSquidEntity::new, SQUID)
@@ -1199,6 +1297,7 @@ public final class VanillaEntities {
                     .build();
             CAMEL = VanillaEntityType.inherited(CamelEntity::new, abstractHorseEntityBase)
                     .type(EntityType.CAMEL)
+                    .babyDimensions(scalable(0.95f, 1.4f))
                     .height(2.375f).width(1.7f)
                     .addTranslator(MetadataTypes.BOOLEAN, CamelEntity::setDashing)
                     .addTranslator(MetadataTypes.LONG, CamelEntity::setLastPoseTick)
@@ -1208,15 +1307,21 @@ public final class VanillaEntities {
                     .build();
             HORSE = VanillaEntityType.inherited(HorseEntity::new, abstractHorseEntityBase)
                     .type(EntityType.HORSE)
+                    .dimensions(scalable(1.3964844f, 1.6f).withPassengerAttachments(1.44375f))
+                    .babyDimensions(scalable(0.97753906f, 1.12f).withPassengerAttachments(1.0325f))
                     .height(1.6f).width(1.3965f)
                     .addTranslator(MetadataTypes.INT, HorseEntity::setHorseVariant)
                     .build();
             SKELETON_HORSE = VanillaEntityType.inherited(SkeletonHorseEntity::new, abstractHorseEntityBase)
                     .type(EntityType.SKELETON_HORSE)
+                    .dimensions(scalable(1.3964844f, 1.6f).withPassengerAttachments(1.31875f))
+                    .babyDimensions(scalable(0.97753906f, 1.12f).withPassengerAttachments(0.945f))
                     .height(1.6f).width(1.3965f)
                     .build();
             ZOMBIE_HORSE = VanillaEntityType.inherited(ZombieHorseEntity::new, abstractHorseEntityBase)
                     .type(EntityType.ZOMBIE_HORSE)
+                    .dimensions(scalable(1.3964844f, 1.6f).withPassengerAttachments(1.31875f))
+                    .babyDimensions(scalable(0.97753906f, 1.12f).withPassengerAttachments(0.945f))
                     .height(1.6f).width(1.3965f)
                     .build();
             EntityTypeBase<ChestedHorseEntity> chestedHorseEntityBase = EntityTypeBase.baseInherited(ChestedHorseEntity.class, abstractHorseEntityBase)
@@ -1224,14 +1329,20 @@ public final class VanillaEntities {
                     .build();
             DONKEY = VanillaEntityType.inherited(ChestedHorseEntity::new, chestedHorseEntityBase)
                     .type(EntityType.DONKEY)
+                    .dimensions(scalable(1.3964844f, 1.5f).withPassengerAttachments(1.1125f))
+                    .babyDimensions(scalable(0.6982422f, 0.75f).withPassengerAttachments(Vector3f.from(0f, 0.765625f, -0.15625f)))
                     .height(1.6f).width(1.3965f)
                     .build();
             MULE = VanillaEntityType.inherited(ChestedHorseEntity::new, chestedHorseEntityBase)
                     .type(EntityType.MULE)
+                    .dimensions(scalable(1.3964844f, 1.6f).withPassengerAttachments(1.2125f))
+                    .babyDimensions(scalable(0.6982422f, 0.8f).withPassengerAttachments(Vector3f.from(0f, 0.815625f, -0.15625f)))
                     .height(1.6f).width(1.3965f)
                     .build();
             LLAMA = VanillaEntityType.inherited(LlamaEntity::new, chestedHorseEntityBase)
                     .type(EntityType.LLAMA)
+                    .dimensions(scalable(0.9f, 1.87f).withPassengerAttachments(Vector3f.from(0f, 1.37f, -0.3f)))
+                    .babyDimensions(scalable(0.45f, 0.935f).withPassengerAttachments(Vector3f.from(0f, 0.81f, -0.15f)))
                     .height(1.87f).width(0.9f)
                     .bedrockDefinition(BedrockEntityDefinitions.LLAMA)
                     .addTranslator(MetadataTypes.INT, LlamaEntity::setStrength)
@@ -1250,12 +1361,14 @@ public final class VanillaEntities {
 
         {
             EntityTypeBase<AbstractNautilusEntity> abstractNautilusBase = EntityTypeBase.<AbstractNautilusEntity>baseInherited(null, tameableEntityBase) // No factory, is abstract
+                .dimensions(scalable(0.875f, 0.95f).withPassengerAttachments(1.1375f))
                 .width(0.95f).height(0.875f)
                 .addTranslator(MetadataTypes.BOOLEAN, AbstractNautilusEntity::setDashing)
                 .build();
 
             NAUTILUS = VanillaEntityType.inherited(NautilusEntity::new, abstractNautilusBase)
                 .type(EntityType.NAUTILUS)
+                .babyDimensions(scalable(0.4375f, 0.475f).withPassengerAttachments(0.5f))
                 .build();
 
             ZOMBIE_NAUTILUS = VanillaEntityType.inherited(ZombieNautilusEntity::new, abstractNautilusBase)
@@ -1267,6 +1380,8 @@ public final class VanillaEntities {
 
         CAT = VanillaEntityType.inherited(CatEntity::new, tameableEntityBase)
                 .type(EntityType.CAT)
+                .dimensions(scalable(0.6f, 0.7f).withPassengerAttachments(0.5125f))
+                .babyDimensions(scalable(0.3f, 0.35f).withPassengerAttachments(0.3125f))
                 .height(0.35f).width(0.3f)
                 .addTranslator(MetadataTypes.CAT_VARIANT, CatEntity::setVariant)
                 .addTranslator(MetadataTypes.BOOLEAN, CatEntity::setResting)
@@ -1276,11 +1391,14 @@ public final class VanillaEntities {
                 .build();
         PARROT = VanillaEntityType.inherited(ParrotEntity::new, tameableEntityBase)
                 .type(EntityType.PARROT)
+                .dimensions(scalable(0.5f, 0.9f).withPassengerAttachments(0.4625f))
                 .height(0.9f).width(0.5f)
                 .addTranslator(MetadataTypes.INT, (parrotEntity, entityMetadata) -> parrotEntity.getMetadata().put(EntityDataTypes.VARIANT, entityMetadata.getValue())) // Parrot color
                 .build();
         WOLF = VanillaEntityType.inherited(WolfEntity::new, tameableEntityBase)
                 .type(EntityType.WOLF)
+                .dimensions(scalable(0.6f, 0.85f).withPassengerAttachments(Vector3f.from(0f, 0.81875f, -0.0625f)))
+                .babyDimensions(scalable(0.3f, 0.425f).withPassengerAttachments(0.4375f))
                 .height(0.85f).width(0.6f)
                 .property(WolfEntity.SOUND_VARIANT)
                 // "Begging" on wiki.vg, "Interested" in Nukkit - the tilt of the head
