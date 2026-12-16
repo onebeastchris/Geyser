@@ -153,9 +153,8 @@ public class DimensionUtils {
         ackPacket.setFace(0);
         session.sendUpstreamPacket(ackPacket);
 
-        // TODO - fix this hack of a fix by sending the final dimension switching logic after sections have been sent.
-        // The client wants sections sent to it before it can successfully respawn.
-        ChunkUtils.sendEmptyChunks(session, player.position().toInt(), 3, true);
+        // Empty chunks around the player for the client to finish the dimension change on; 3x3 was enough in live tests (#6954)
+        ChunkUtils.sendEmptyChunks(session, player.position().toInt(), 1);
     }
 
     public static void setBedrockDimension(GeyserSession session, int bedrockDimension) {
