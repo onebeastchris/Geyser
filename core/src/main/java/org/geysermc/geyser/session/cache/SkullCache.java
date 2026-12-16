@@ -147,6 +147,16 @@ public class SkullCache {
         }
     }
 
+    public void removeSkullsInChunk(int chunkX, int chunkZ) {
+        List<Vector3i> removed = new ArrayList<>();
+        for (Vector3i position : skulls.keySet()) {
+            if ((position.getX() >> 4) == chunkX && (position.getZ() >> 4) == chunkZ) {
+                removed.add(position);
+            }
+        }
+        removed.forEach(this::removeSkull);
+    }
+
     public Skull updateSkull(Vector3i position, BlockState blockState) {
         Skull skull = skulls.get(position);
         if (skull != null) {

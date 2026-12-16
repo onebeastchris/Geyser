@@ -58,6 +58,9 @@ public class JavaRespawnTranslator extends PacketTranslator<ClientboundRespawnPa
         }
 
         session.setSpawned(false);
+        // Also without a dimension change, e.g. after death: Java sends the chunks around the respawn point again, and
+        // doesn't necessarily forget the old ones first, so nothing sent before can be trusted to be up to date
+        session.getHeldChunkCache().clear();
         entity.setMotion(Vector3f.ZERO);
         entity.setLastTickEndVelocity(Vector3f.ZERO);
 
