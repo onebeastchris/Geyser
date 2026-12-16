@@ -224,6 +224,16 @@ public abstract class InventoryTranslator<Type extends Inventory> {
     }
 
     /**
+     * @return the item a {@link #shouldRejectItemPlace} call moves: the cursor for slot -1, or the offhand for an offhand swap
+     */
+    protected static GeyserItemStack placedItem(GeyserSession session, Inventory container, ContainerSlotType sourceContainer, int javaSourceSlot) {
+        if (sourceContainer == ContainerSlotType.OFFHAND) {
+            return session.getPlayerInventory().getOffhand();
+        }
+        return javaSourceSlot == -1 ? session.getPlayerInventory().getCursor() : container.getItem(javaSourceSlot);
+    }
+
+    /**
      * Should be overwritten in cases where specific inventories should reject an item being in a specific spot.
      * For examples, looms use this to reject items that are dyes in Bedrock but not in Java.
      * <p>
@@ -303,6 +313,7 @@ public abstract class InventoryTranslator<Type extends Inventory> {
         IntSet affectedSlots = new IntOpenHashSet();
         int pendingOutput = 0;
         int savedTempSlot = -1;
+        int offhandBedrockSlot = -1;
 
         for (ItemStackRequestAction action : request.getActions()) {
             GeyserItemStack cursor = session.getPlayerInventory().getCursor();
@@ -310,6 +321,19 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                 case TAKE:
                 case PLACE: {
                     TransferItemStackRequestAction transferAction = (TransferItemStackRequestAction) action;
+                    ItemStackRequestSlotData transferSource = transferAction.getSource();
+                    ItemStackRequestSlotData transferDestination = transferAction.getDestination();
+                    if (!(inventory instanceof PlayerInventory) && isOffhand(transferSource) != isOffhand(transferDestination)) {
+                        // Moving a whole stack to an empty spot is the same as swapping the two
+                        GeyserItemStack moved = simulatedItem(plan, transferSource);
+                        if (moved.isEmpty() || transferAction.getCount() != moved.getAmount()
+                            || !simulatedItem(plan, transferDestination).isEmpty()
+                            || !planOffhandSwap(session, inventory, plan, transferSource, transferDestination)) {
+                            return rejectRequest(request);
+                        }
+                        offhandBedrockSlot = (isOffhand(transferSource) ? transferSource : transferDestination).getSlot();
+                        break;
+                    }
                     if (!(checkNetId(session, inventory, transferAction.getSource()) && checkNetId(session, inventory, transferAction.getDestination()))) {
                         if (session.getGeyser().config().debugMode()) {
                             session.getGeyser().getLogger().error("DEBUG: About to reject TAKE/PLACE request made by " + session.bedrockUsername());
@@ -481,6 +505,14 @@ public abstract class InventoryTranslator<Type extends Inventory> {
                     ItemStackRequestSlotData source = swapAction.getSource();
                     ItemStackRequestSlotData destination = swapAction.getDestination();
 
+                    if (!(inventory instanceof PlayerInventory) && isOffhand(source) != isOffhand(destination)) {
+                        if (!planOffhandSwap(session, inventory, plan, source, destination)) {
+                            return rejectRequest(request);
+                        }
+                        offhandBedrockSlot = (isOffhand(source) ? source : destination).getSlot();
+                        break;
+                    }
+
                     if (!(checkNetId(session, inventory, source) && checkNetId(session, inventory, destination))) {
                         if (session.getGeyser().config().debugMode()) {
                             session.getGeyser().getLogger().error("DEBUG: About to reject SWAP request made by " + session.bedrockUsername());
@@ -629,7 +661,13 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         plan.execute(false);
         affectedSlots.addAll(plan.getAffectedSlots());
-        return acceptRequest(request, makeContainerEntries(session, inventory, affectedSlots));
+        List<ItemStackResponseContainer> containerEntries = makeContainerEntries(session, inventory, affectedSlots);
+        if (plan.isOffhandChanged()) {
+            containerEntries.add(new ItemStackResponseContainer(ContainerSlotType.OFFHAND,
+                Collections.singletonList(makeItemEntry(offhandBedrockSlot, session.getPlayerInventory().getOffhand())),
+                new FullContainerName(ContainerSlotType.OFFHAND, null)));
+        }
+        return acceptRequest(request, containerEntries);
     }
     
     public ItemStackResponse translateCraftingRequest(GeyserSession session, Type inventory, ItemStackRequest request) {
@@ -1025,6 +1063,50 @@ public abstract class InventoryTranslator<Type extends Inventory> {
 
         GeyserItemStack currentItem = isCursor(slotInfoData) ? session.getPlayerInventory().getCursor() : inventory.getItem(bedrockSlotToJava(slotInfoData));
         return currentItem.getNetId() == netId;
+    }
+
+    private static boolean isOffhand(ItemStackRequestSlotData slotData) {
+        return slotData.getContainerName().getContainer() == ContainerSlotType.OFFHAND;
+    }
+
+    private GeyserItemStack simulatedItem(ClickPlan plan, ItemStackRequestSlotData slotData) {
+        if (isOffhand(slotData)) {
+            return plan.getOffhand();
+        }
+        return isCursor(slotData) ? plan.getCursor() : plan.getItem(bedrockSlotToJava(slotData));
+    }
+
+    /**
+     * Swaps a slot or the cursor with the offhand. Menus other than the player's own have no offhand slot, but Java's
+     * offhand swap key works in all of them (https://mcsrc.dev/2/26.3/net/minecraft/world/inventory/AbstractContainerMenu#L475).
+     *
+     * @return false if the request doesn't match Geyser's inventory, or no empty slot is left for the cursor to go through
+     */
+    private boolean planOffhandSwap(GeyserSession session, Type inventory, ClickPlan plan, ItemStackRequestSlotData source, ItemStackRequestSlotData destination) {
+        ItemStackRequestSlotData offhand = isOffhand(source) ? source : destination;
+        ItemStackRequestSlotData slot = isOffhand(source) ? destination : source;
+        int offhandNetId = offhand.getStackNetworkId();
+        if (!checkNetId(session, inventory, slot) || (offhandNetId > 1 && offhandNetId != session.getPlayerInventory().getOffhand().getNetId())) {
+            return false;
+        }
+        if (!isCursor(slot)) {
+            int javaSlot = bedrockSlotToJava(slot);
+            // The offhand item lands in this slot, so the menu's own place checks (looms, chest padding) apply
+            if (shouldRejectItemPlace(session, inventory, offhand.getContainerName().getContainer(), -1, slot.getContainerName().getContainer(), javaSlot)) {
+                return false;
+            }
+            plan.add(Click.SWAP_TO_OFFHAND, javaSlot);
+            return true;
+        }
+        // The cursor can't swap with the offhand, so it goes through an empty slot
+        int tempSlot = findTempSlot(plan, plan.getCursor(), true);
+        if (tempSlot == -1) {
+            return false;
+        }
+        plan.add(Click.LEFT, tempSlot);
+        plan.add(Click.SWAP_TO_OFFHAND, tempSlot);
+        plan.add(Click.LEFT, tempSlot);
+        return true;
     }
 
     /**
