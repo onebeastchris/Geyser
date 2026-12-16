@@ -197,6 +197,7 @@ import org.geysermc.geyser.session.cache.waypoint.WaypointCache;
 import org.geysermc.geyser.session.dialog.BuiltInDialog;
 import org.geysermc.geyser.session.dialog.Dialog;
 import org.geysermc.geyser.session.dialog.DialogManager;
+import org.geysermc.geyser.session.shared.SessionSharedCaches;
 import org.geysermc.geyser.skin.SkinManager;
 import org.geysermc.geyser.skin.SkinProvider;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -854,6 +855,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final List<BedrockPacket> queuedImmediatelyPackets = new ArrayList<>();
 
     /**
+     * UUID to use with {@link org.geysermc.geyser.session.shared.SessionSharedCache} instances.
+     */
+    @Accessors(fluent = true)
+    private final UUID sharedCacheUuid = UUID.randomUUID();
+
+    /**
      * Stores the book that is currently being read. Used in {@link org.geysermc.geyser.translator.protocol.java.inventory.JavaOpenBookTranslator}
      */
     @Setter
@@ -916,7 +923,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.lodestoneCache = new LodestoneCache();
         this.pistonCache = new PistonCache(this);
         this.preferencesCache = new PreferencesCache(this);
-        this.javaRegistries = new JavaRegistryTagCache();
+        this.javaRegistries = new JavaRegistryTagCache(sharedCacheUuid);
         this.componentCache = new ComponentCache(this.javaRegistries);
         this.skullCache = new SkullCache(this);
         this.structureBlockCache = new StructureBlockCache();
@@ -1329,6 +1336,14 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // Mark session as closed before cancelling erosion futures
         closed = true;
         erosionHandler.close();
+
+        // Translations acquire shared values on the event loop and don't start once the session is closed; releasing there
+        // lets one that is still running finish first, so it can't acquire after the release
+        if (tickEventLoop.isShuttingDown()) {
+            SessionSharedCaches.releaseAll(sharedCacheUuid);
+        } else {
+            tickEventLoop.execute(() -> SessionSharedCaches.releaseAll(sharedCacheUuid));
+        }
     }
 
     /**
@@ -1418,6 +1433,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             pistonCache.tick();
             heldChunkCache.prune();
             tickChunkRadius();
+            chunkCache.tick();
 
             worldBorder.tick();
 
