@@ -65,6 +65,7 @@ import org.geysermc.geyser.platform.spigot.world.GeyserSpigotBlockPlaceListener;
 import org.geysermc.geyser.platform.spigot.world.manager.GeyserSpigotLegacyNativeWorldManager;
 import org.geysermc.geyser.platform.spigot.world.manager.GeyserSpigotNativeWorldManager;
 import org.geysermc.geyser.platform.spigot.world.manager.GeyserSpigotWorldManager;
+import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.util.metrics.MetricsPlatform;
 import org.incendo.cloud.bukkit.BukkitCommandManager;
@@ -75,6 +76,7 @@ import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 
 public class GeyserSpigotPlugin extends JavaPlugin implements GeyserBootstrap {
 
@@ -414,6 +416,16 @@ public class GeyserSpigotPlugin extends JavaPlugin implements GeyserBootstrap {
     @Override
     public SocketAddress getSocketAddress() {
         return this.geyserInjector.getServerSocketAddress();
+    }
+
+    @Override
+    public OptionalInt backendProtocolVersion(GeyserSession session) {
+        if (Bukkit.getPluginManager().getPlugin("ViaVersion") == null) {
+            // Without ViaVersion the server speaks Geyser's version
+            return OptionalInt.of(GameProtocol.getJavaProtocolVersion());
+        }
+        ProtocolVersion version = getServerProtocolVersion();
+        return version == null ? OptionalInt.empty() : OptionalInt.of(version.getVersion());
     }
 
     /**

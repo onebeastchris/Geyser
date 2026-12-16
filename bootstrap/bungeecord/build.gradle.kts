@@ -6,6 +6,8 @@ plugins {
 dependencies {
     api(projects.core)
 
+    compileOnly(libs.viaversion)
+
     implementation(libs.cloud.bungee)
     compileOnlyApi(libs.bungeecord.proxy) {
         isTransitive = false
