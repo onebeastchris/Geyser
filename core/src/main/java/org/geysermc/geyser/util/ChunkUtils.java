@@ -29,7 +29,6 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.ints.IntLists;
 import lombok.experimental.UtilityClass;
-import org.cloudburstmc.math.GenericMath;
 import org.cloudburstmc.math.vector.Vector2i;
 import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.packet.LevelChunkPacket;
@@ -57,6 +56,14 @@ public class ChunkUtils {
     public static final BlockStorage[] EMPTY_BLOCK_STORAGE;
     public static final int EMPTY_CHUNK_SECTION_SIZE;
     private static final ConcurrentHashMap<Integer, byte[]> EMPTY_CHUNK_PAYLOAD_CACHE = new ConcurrentHashMap<>(3);
+    /**
+     * Java clamps the view distance a client requests to at least 2.
+     */
+    private static final int MIN_JAVA_VIEW_DISTANCE = 2;
+    /**
+     * The farthest chunk Java sends on either axis: a view distance of at most 32, plus one up to 1.17.
+     */
+    public static final int MAX_JAVA_VIEW_REACH = 33;
 
     static {
         EMPTY_BLOCK_STORAGE = new BlockStorage[0];
@@ -97,30 +104,80 @@ public class ChunkUtils {
         Vector2i newChunkPos = Vector2i.from(position.getX() >> 4, position.getZ() >> 4);
 
         if (chunkPos == null || !chunkPos.equals(newChunkPos)) {
-            NetworkChunkPublisherUpdatePacket chunkPublisherUpdatePacket = new NetworkChunkPublisherUpdatePacket();
-            chunkPublisherUpdatePacket.setPosition(position);
-            // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
-            // https://github.com/GeyserMC/Geyser/issues/3490
-            chunkPublisherUpdatePacket.setRadius(bedrockChunkRadius(session.getServerRenderDistance()) << 4);
-            session.sendUpstreamPacket(chunkPublisherUpdatePacket);
-
+            sendPublisherUpdate(session, position);
             session.setLastChunkPosition(newChunkPos);
         }
     }
 
-    /**
-     * Converts a Java render distance number to the equivalent in Bedrock.
-     */
-    public static int squareToCircle(int renderDistance) {
-        return GenericMath.ceil((renderDistance + 1) * MathUtils.SQRT_OF_TWO);
+    public static void sendPublisherUpdate(GeyserSession session, Vector3i position) {
+        NetworkChunkPublisherUpdatePacket chunkPublisherUpdatePacket = new NetworkChunkPublisherUpdatePacket();
+        chunkPublisherUpdatePacket.setPosition(position);
+        // Mitigates chunks not loading on 1.17.1 Paper and 1.19.3 Fabric. As of Bedrock 1.19.60.
+        // https://github.com/GeyserMC/Geyser/issues/3490
+        chunkPublisherUpdatePacket.setRadius(Math.max(session.getBedrockChunkRadius(), 0) << 4);
+        session.sendUpstreamPacket(chunkPublisherUpdatePacket);
     }
 
     /**
-     * The chunk radius to send to Bedrock for a Java view distance: a circle that covers Java's square.
+     * The chunk radius to send to Bedrock. Geyser assumes the client renders and keeps chunks out to this radius + 1.
+     * <p>
+     * Java's view for a Geyser player is the server's view distance, lowered to the client's request that Geyser forwards
+     * in ClientInformation. From 1.18 on its shape is a circle that reaches one chunk past the view distance on the axes,
+     * so view + 1 shows everything Java sends without a ring of chunks that never load.
+     * Servers before 1.18 send a square, whose corners need a larger radius; {@code loadedRadius} raises the radius to
+     * keep those.
      * Capped at 96, as a larger value crashes mobile clients and 96 is the maximum of any Bedrock platform.
+     *
+     * @param serverViewDistance the view distance the server sent; above 32 it is ViaVersion's placeholder for servers
+     *                           before 1.14, which send their own view distance, so only the chunks sent count
+     * @param clientViewDistance the radius the client requested, or -1
+     * @param loadedRadius the largest {@link #radiusToKeep} of the chunks Java has loaded, or 0
      */
-    public static int bedrockChunkRadius(int javaViewDistance) {
-        return Math.min(squareToCircle(javaViewDistance), 96);
+    public static int bedrockChunkRadius(int serverViewDistance, int clientViewDistance, int loadedRadius) {
+        int view = serverViewDistance > 32 ? MIN_JAVA_VIEW_DISTANCE : serverViewDistance;
+        if (clientViewDistance > 0) {
+            view = Math.min(view, clientViewDistance);
+        }
+        int radius = Math.max(view, MIN_JAVA_VIEW_DISTANCE) + 1;
+        return Math.min(Math.max(radius, loadedRadius), 96);
+    }
+
+    /**
+     * Raises the radius for a player high above the terrain, as the client measures it vertically too.
+     * <p>
+     * Geyser assumes the client's fog ends a chunk inside the radius, and that it renders a chunk past the radius.
+     * So the terrain at the edge of the fog on the ground must be within that distance from the camera as well.
+     * The radius stays until that needs more than the chunk rendered past it: raising it near the ground only shows a
+     * ring of chunks Java never sends.
+     *
+     * @param blocksAboveTerrain the player's height above the terrain below, or 0 if not known
+     */
+    public static int coverHeight(int radius, int blocksAboveTerrain) {
+        if (blocksAboveTerrain <= 0) {
+            return radius;
+        }
+        double needed = Math.hypot(radius - 1, blocksAboveTerrain / 16.0) + 1;
+        return needed <= radius + 1 ? radius : Math.min((int) Math.ceil(needed), 96);
+    }
+
+    /**
+     * Geyser's model of the client keeps a chunk while {@code max(|dx|, |dz|) <= radius + 1} and
+     * {@code dx² + dz² < (radius + 1.5 + √3)²}, measured from the player's chunk.
+     * This leaves out one chunk in both for movement Geyser has not received yet.
+     */
+    public static boolean isKept(int dx, int dz, int radius) {
+        double keep = radius + 0.5 + MathUtils.SQRT_OF_THREE;
+        return Math.max(Math.abs(dx), Math.abs(dz)) <= radius && dx * dx + dz * dz < keep * keep;
+    }
+
+    /**
+     * @return the smallest chunk radius with which the client keeps a chunk Java sends. Unlike {@link #isKept}, this uses
+     * the whole {@code radius + 1} along the axes: Paper's view reaches that far, and a larger radius shows a ring of
+     * chunks Java never sends.
+     */
+    public static int radiusToKeep(int dx, int dz) {
+        int circle = (int) Math.floor(Math.sqrt(dx * dx + dz * dz) - 0.5 - MathUtils.SQRT_OF_THREE) + 1;
+        return Math.max(Math.max(Math.abs(dx), Math.abs(dz)) - 1, circle);
     }
 
     /**

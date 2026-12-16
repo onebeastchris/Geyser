@@ -95,6 +95,7 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
         }
 
         boolean resend = session.getHeldChunkCache().shouldSend(packet.getX(), packet.getZ(), HeldChunkCache.hash(packet));
+        session.coverChunk(packet.getX(), packet.getZ());
 
         // Ensure that, if the player is using lower world heights, the position is not offset
         int yOffset = session.getChunkCache().getChunkMinY();
@@ -128,6 +129,13 @@ public class JavaLevelChunkWithLightTranslator extends PacketTranslator<Clientbo
             javaSections[sectionY] = javaSection;
             javaChunks[sectionY] = javaSection.getBlockData();
             javaBiomes[sectionY] = javaSection.getBiomeData();
+        }
+
+        for (int sectionY = chunkSize - 1; sectionY >= 0; sectionY--) {
+            if (!javaSections[sectionY].isBlockCountEmpty()) {
+                session.getHeldChunkCache().setTerrainTop(packet.getX(), packet.getZ(), (sectionY + yOffset + 1) << 4);
+                break;
+            }
         }
 
         if (!session.getErosionHandler().isActive()) {

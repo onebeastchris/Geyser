@@ -105,15 +105,11 @@ public class DimensionUtils {
     }
 
     private static void changeDimension(GeyserSession session, int bedrockDimension) {
-        if (session.getServerRenderDistance() > 32 && !session.isEmulatePost1_13Logic()) {
-            // The server-sided view distance wasn't a thing until Minecraft Java 1.14
-            // So ViaVersion compensates by sending a "view distance" of 64
-            // That's fine, except when the actual view distance sent from the server is five chunks
+        if (session.getBedrockChunkRadius() > 32) {
             // The client locks up when switching dimensions, expecting more chunks than it's getting
-            // To solve this, we cap at 32 unless we know that the render distance actually exceeds 32
             // Also, as of 1.19: PS4 crashes with a ChunkRadiusUpdatedPacket too large
-            session.getGeyser().getLogger().debug("Applying dimension switching workaround for Bedrock render distance of "
-                + session.getServerRenderDistance());
+            session.getGeyser().getLogger().debug("Applying dimension switching workaround for Bedrock chunk radius of "
+                + session.getBedrockChunkRadius());
             session.sendChunkRadius(32);
             // Will be re-adjusted on spawn
         }

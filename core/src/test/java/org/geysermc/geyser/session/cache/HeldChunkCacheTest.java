@@ -34,6 +34,7 @@ import org.geysermc.geyser.session.auth.BedrockClientData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -56,7 +57,7 @@ public class HeldChunkCacheTest {
         BedrockClientData clientData = mock(BedrockClientData.class);
         when(clientData.getDeviceOs()).thenReturn(DeviceOs.UWP);
         when(session.getClientData()).thenReturn(clientData);
-        when(session.getBedrockChunkRadius()).thenReturn(15); // squareToCircle(9), a view distance of 10 with Java's ring
+        when(session.getBedrockChunkRadius()).thenReturn(15);
         moveTo(0, 0);
         cache = new HeldChunkCache(session);
     }
@@ -95,11 +96,78 @@ public class HeldChunkCacheTest {
     }
 
     @Test
-    void chunkOutsideTheClientViewIsBlanked() {
-        // Client keeps (R + 0.5 + √3) = 18.2 chunks; the mirror stops at R - 1 = 15
+    void chunkAtTheEdgeOfTheClientViewIsBlanked() {
+        // Client keeps R + 1 = 16 chunks along an axis; held up to a chunk less
         cache.shouldSend(15, 0, 42);
-        assertTrue(cache.clearOnForget(15, 0));
-        assertTrue(cache.shouldSend(15, 0, 42));
+        assertFalse(cache.clearOnForget(15, 0));
+        cache.shouldSend(16, 0, 42);
+        assertTrue(cache.clearOnForget(16, 0));
+        assertTrue(cache.shouldSend(16, 0, 42));
+    }
+
+    /**
+     * Client render distance 8: radius 9, so the client drops a chunk more than 10 away along an axis.
+     */
+    @Test
+    void chunkPassedOnTheWayOutIsSentAgainAfterTurningBack() {
+        when(session.getBedrockChunkRadius()).thenReturn(9);
+        cache.shouldSend(9, 0, 42);
+        assertFalse(cache.clearOnForget(9, 0));
+        moveTo(-2, 0);
+        cache.prune();
+        moveTo(0, 0);
+        assertTrue(cache.shouldSend(9, 0, 42));
+    }
+
+    @Test
+    void chunkTheClientDroppedIsNotBlanked() {
+        // Paper unloads chunks late behind fast flight
+        cache.shouldSend(20, 0, 42);
+        assertFalse(cache.clearOnForget(20, 0));
+        assertTrue(cache.shouldSend(20, 0, 42));
+        when(session.getClientData().getDeviceOs()).thenReturn(DeviceOs.GOOGLE);
+        cache.shouldSend(30, 0, 42);
+        assertFalse(cache.clearOnForget(30, 0));
+    }
+
+    /**
+     * Java 1.20.2+ and Paper track chunks with max(0, |d| - 2)² summed below the view distance squared. With the chunk
+     * of margin while moving fast, view + 2, every chunk Java unloads is held.
+     */
+    @Test
+    void chunksJavaUnloadsWhileFlyingAreHeld() {
+        for (int view = 2; view <= 32; view++) {
+            for (int[] step : new int[][] {{1, 0}, {1, 1}, {0, -1}, {-1, 1}}) {
+                checkUnloadsHeld(view, step, view + 2);
+            }
+        }
+    }
+
+    private void checkUnloadsHeld(int view, int[] step, int radius) {
+        cache.clear();
+        when(session.getBedrockChunkRadius()).thenReturn(radius);
+        int reach = view + 3;
+        for (int x = -reach; x <= reach; x++) {
+            for (int z = -reach; z <= reach; z++) {
+                if (inJavaView(x, z, view)) {
+                    cache.shouldSend(x, z, 1);
+                }
+            }
+        }
+        moveTo(step[0], step[1]);
+        for (int x = -reach; x <= reach; x++) {
+            for (int z = -reach; z <= reach; z++) {
+                if (inJavaView(x, z, view) && !inJavaView(x - step[0], z - step[1], view)) {
+                    assertFalse(cache.clearOnForget(x, z), "view " + view + ": chunk " + x + "," + z + " blanked");
+                }
+            }
+        }
+    }
+
+    private static boolean inJavaView(int dx, int dz, int view) {
+        int a = Math.max(0, Math.abs(dx) - 2);
+        int b = Math.max(0, Math.abs(dz) - 2);
+        return a * a + b * b < view * view;
     }
 
     @Test
@@ -122,6 +190,24 @@ public class HeldChunkCacheTest {
         assertTrue(cache.clearOnForget(10, 0));
         // The chunk was cleared, so it has to be sent again
         assertTrue(cache.shouldSend(10, 0, 42));
+    }
+
+    @Test
+    void terrainTopIsForgottenWithTheChunk() {
+        assertEquals(Integer.MIN_VALUE, cache.terrainTop(2, 3));
+        cache.shouldSend(2, 3, 42);
+        cache.setTerrainTop(2, 3, 64);
+        assertEquals(64, cache.terrainTop(2, 3));
+        cache.clearOnForget(2, 3);
+        assertEquals(Integer.MIN_VALUE, cache.terrainTop(2, 3));
+    }
+
+    @Test
+    void farthestChunkLeavesOutChunksBeyondJavasView() {
+        cache.shouldSend(10, 10, 42);
+        cache.shouldSend(200, 0, 42);
+        // √200 - 0.5 - √3 ≈ 11.9
+        assertEquals(12, cache.radiusToKeepLoadedChunks(0, 0));
     }
 
     @Test

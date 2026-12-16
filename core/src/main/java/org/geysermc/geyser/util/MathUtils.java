@@ -29,7 +29,7 @@ import org.cloudburstmc.math.TrigMath;
 import org.cloudburstmc.math.vector.Vector3f;
 
 public class MathUtils {
-    public static final double SQRT_OF_TWO = Math.sqrt(2);
+    public static final double SQRT_OF_THREE = Math.sqrt(3);
 
     public static Vector3f xYRot(Vector3f velocity, float pitch, float yaw) {
         float pitchCos = TrigMath.cos(pitch);

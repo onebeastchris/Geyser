@@ -27,6 +27,8 @@
 package org.geysermc.geyser.session.cache;
 
 import com.google.common.hash.Hashing;
+import it.unimi.dsi.fastutil.longs.Long2IntMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
@@ -34,6 +36,7 @@ import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.floodgate.util.DeviceOs;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityInfo;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundLevelChunkWithLightPacket;
 
@@ -42,9 +45,9 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.Clien
  * nor sent again when Java re-sends them unchanged.
  * <p>
  * Java unloads a chunk as soon as it leaves the view distance and sends it in full when it comes back.
- * Geyser assumes the Bedrock client keeps every chunk inside a circle around the player of radius
- * ChunkRadiusUpdated + 1, and holds chunks only well inside it. That circle is wider than Java's view, so most of those
- * re-sends would be of chunks the client still has.
+ * Geyser assumes the Bedrock client keeps every chunk that is inside both a circle and a square around the player (see
+ * {@link ChunkUtils#isKept}), and holds chunks only a chunk inside it. That area is larger than Java's view, so some of
+ * those re-sends would be of chunks the client still has.
  */
 public class HeldChunkCache {
     /**
@@ -69,6 +72,10 @@ public class HeldChunkCache {
      * Chunks Java has unloaded that the Bedrock client still holds, with the hash of the data last sent for them.
      */
     private final Long2LongMap held = new Long2LongOpenHashMap();
+    /**
+     * For chunks Java has loaded, the Y just above their highest section that has blocks.
+     */
+    private final Long2IntMap terrainTops = new Long2IntOpenHashMap();
 
     private int prunedChunkX;
     private int prunedChunkZ;
@@ -78,6 +85,19 @@ public class HeldChunkCache {
         this.session = session;
         sent.defaultReturnValue(UNKNOWN);
         held.defaultReturnValue(UNKNOWN);
+        terrainTops.defaultReturnValue(Integer.MIN_VALUE);
+    }
+
+    public void setTerrainTop(int chunkX, int chunkZ, int blockY) {
+        terrainTops.put(key(chunkX, chunkZ), blockY);
+    }
+
+    /**
+     * @return the Y just above the highest section with blocks in a chunk Java has loaded, or
+     * {@link Integer#MIN_VALUE} if not known
+     */
+    public int terrainTop(int chunkX, int chunkZ) {
+        return terrainTops.get(key(chunkX, chunkZ));
     }
 
     /**
@@ -112,16 +132,23 @@ public class HeldChunkCache {
     public boolean clearOnForget(int chunkX, int chunkZ) {
         prune();
         long key = key(chunkX, chunkZ);
+        terrainTops.remove(key);
         long hash = sent.remove(key);
         if (hash == UNKNOWN) {
             // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
             return false;
         }
-        if (clientKeepsItsRadius() && isInClientView(chunkX, chunkZ)) {
+        int radius = session.getBedrockChunkRadius();
+        if (radius < 0) {
+            return true;
+        }
+        if (clientKeepsItsRadius() && isKept(chunkX, chunkZ, radius)) {
             held.put(key, hash);
             return false;
         }
-        return true;
+        // Over a chunk outside the area Geyser assumes the client keeps, assume it dropped the chunk already, e.g. one Java
+        // unloads late behind fast flight
+        return isKept(chunkX, chunkZ, radius + 2);
     }
 
     public boolean isHeld(int chunkX, int chunkZ) {
@@ -132,7 +159,7 @@ public class HeldChunkCache {
      * Forgets the chunks the client dropped because the player moved away or the radius shrank.
      */
     public void prune() {
-        int radius = clientViewRadius();
+        int radius = session.getBedrockChunkRadius();
         Vector3f position = session.getPlayerEntity().position();
         int chunkX = (int) Math.floor(position.getX()) >> 4;
         int chunkZ = (int) Math.floor(position.getZ()) >> 4;
@@ -148,7 +175,7 @@ public class HeldChunkCache {
             long key = iterator.next().getLongKey();
             int x = (int) key;
             int z = (int) (key >> 32);
-            if (!isInCircle(x - chunkX, z - chunkZ, radius)) {
+            if (radius < 0 || !ChunkUtils.isKept(x - chunkX, z - chunkZ, radius)) {
                 iterator.remove();
                 session.getSkullCache().removeSkullsInChunk(x, z);
             }
@@ -165,6 +192,22 @@ public class HeldChunkCache {
     }
 
     /**
+     * @return the smallest chunk radius around the given chunk that keeps every chunk Java has loaded within its view
+     * reach, leaving out chunks of an area the player left, e.g. by a teleport, that Java has not unloaded yet
+     */
+    public int radiusToKeepLoadedChunks(int chunkX, int chunkZ) {
+        int radius = 0;
+        for (long key : sent.keySet()) {
+            int dx = (int) key - chunkX;
+            int dz = (int) (key >> 32) - chunkZ;
+            if (Math.max(Math.abs(dx), Math.abs(dz)) <= ChunkUtils.MAX_JAVA_VIEW_REACH) {
+                radius = Math.max(radius, ChunkUtils.radiusToKeep(dx, dz));
+            }
+        }
+        return radius;
+    }
+
+    /**
      * Forgets every chunk, on a dimension change or a respawn.
      */
     public void clear() {
@@ -173,31 +216,21 @@ public class HeldChunkCache {
         }
         sent.clear();
         held.clear();
+        terrainTops.clear();
         prunedRadius = -1;
     }
 
     private boolean isInClientView(int chunkX, int chunkZ) {
-        Vector3f position = session.getPlayerEntity().position();
-        return isInCircle(chunkX - ((int) Math.floor(position.getX()) >> 4), chunkZ - ((int) Math.floor(position.getZ()) >> 4), clientViewRadius());
-    }
-
-    /**
-     * The radius Geyser assumes the client keeps chunks in: ChunkRadiusUpdated + 1. Geyser answers every radius request
-     * (see GeyserSession#setClientRenderDistance), so the last radius it sent is the one to use.
-     */
-    private int clientViewRadius() {
         int radius = session.getBedrockChunkRadius();
-        return radius < 0 ? 0 : radius + 1;
+        return radius >= 0 && isKept(chunkX, chunkZ, radius);
     }
 
     /**
-     * Geyser's model of the client keeps a chunk while {@code dx² + dz² < (radius + 0.5 + √3)²}, measured from the
-     * player's position. This uses radius - 1 instead, leaving more than three chunks for movement Geyser has not received yet
-     * and for the rounding of the player position to a chunk.
+     * {@link ChunkUtils#isKept} from the player's chunk, where Geyser measures the chunk radius from
      */
-    static boolean isInCircle(int dx, int dz, int radius) {
-        int limit = radius - 1;
-        return limit > 0 && dx * dx + dz * dz < limit * limit;
+    private boolean isKept(int chunkX, int chunkZ, int radius) {
+        Vector3f position = session.getPlayerEntity().position();
+        return ChunkUtils.isKept(chunkX - ((int) Math.floor(position.getX()) >> 4), chunkZ - ((int) Math.floor(position.getZ()) >> 4), radius);
     }
 
     private static long key(int chunkX, int chunkZ) {

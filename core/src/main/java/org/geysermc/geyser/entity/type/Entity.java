@@ -67,7 +67,6 @@ import org.geysermc.geyser.level.physics.BoundingBox;
 import org.geysermc.geyser.scoreboard.Team;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.text.MessageTranslator;
-import org.geysermc.geyser.util.ChunkUtils;
 import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.geyser.util.InteractionResult;
 import org.geysermc.geyser.util.InteractiveTag;
@@ -273,10 +272,7 @@ public class Entity implements GeyserEntity {
      * are tracked on a very long interval.
      */
     protected Vector3f spawnPosition(Vector3f packetPosition) {
-        int radius = ChunkUtils.squareToCircle(session.getServerRenderDistance());
-        if (session.getClientRenderDistance() > 0) {
-            radius = Math.min(radius, session.getClientRenderDistance());
-        }
+        int radius = session.getBedrockChunkRadius();
         if (!session.isSpawned() || radius < 2) {
             return packetPosition;
         }
