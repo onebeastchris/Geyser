@@ -32,6 +32,8 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongMaps;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2i;
@@ -79,6 +81,11 @@ public class HeldChunkCache {
      * For chunks Java has loaded, the Y just above their highest section that has blocks.
      */
     private final Long2IntMap terrainTops = new Long2IntOpenHashMap();
+    /**
+     * Chunks Java has loaded that the client may have dropped on a radius request. Java only sends a chunk again after it
+     * forgot it, so GeyserSession lowers the view distance until Java has forgotten these.
+     */
+    private final LongSet droppedLoaded = new LongOpenHashSet();
 
     private int prunedChunkX;
     private int prunedChunkZ;
@@ -154,6 +161,7 @@ public class HeldChunkCache {
         prune();
         long key = key(chunkX, chunkZ);
         terrainTops.remove(key);
+        droppedLoaded.remove(key);
         long hash = sent.remove(key);
         if (hash == UNKNOWN) {
             // Nothing was sent there since the last dimension change, e.g. Paper forgets the old world's chunks after a respawn
@@ -269,8 +277,23 @@ public class HeldChunkCache {
             // Java still has these loaded, so those outside what the client may keep are marked as not sent
             if ((spectating || !ChunkUtils.isKept(x - chunkX, z - chunkZ, radius)) && !isInPublisherArea(x, z, 0)) {
                 entry.setValue(UNKNOWN);
+                droppedLoaded.add(key);
             }
         }
+    }
+
+    /**
+     * @return true while Java still has chunks loaded that the client may have dropped on a radius request
+     */
+    public boolean hasDroppedLoadedChunks() {
+        return !droppedLoaded.isEmpty();
+    }
+
+    /**
+     * Stops waiting for Java to forget the chunks the client dropped, e.g. after a timeout.
+     */
+    public void clearDroppedLoadedChunks() {
+        droppedLoaded.clear();
     }
 
     /**
@@ -283,6 +306,7 @@ public class HeldChunkCache {
         sent.clear();
         held.clear();
         terrainTops.clear();
+        droppedLoaded.clear();
         prunedRadius = -1;
         // The next publisher update of the new dimension sets it again
         publisherPosition = null;

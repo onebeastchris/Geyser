@@ -271,12 +271,23 @@ public class HeldChunkCacheTest {
 
         // The publisher area is capped at the largest request, 12, so the client keeps 12 chunks along an axis
         cache.onRadiusRequest(12);
+        assertTrue(cache.hasDroppedLoadedChunks());
         assertFalse(cache.shouldSend(11, 0, 42));
         assertTrue(cache.shouldSend(14, 0, 42));
         assertFalse(cache.shouldSend(12, 0, 42));
         // Dropped by the client: not blanked when Java unloads it, and sent again
         assertFalse(cache.clearOnForget(13, 0));
+        assertFalse(cache.hasDroppedLoadedChunks());
         assertTrue(cache.shouldSend(13, 0, 42));
+    }
+
+    @Test
+    void droppedLoadedChunksAreForgottenWithTheDimension() {
+        cache.shouldSend(20, 0, 42);
+        cache.onRadiusRequest(8);
+        assertTrue(cache.hasDroppedLoadedChunks());
+        cache.clear();
+        assertFalse(cache.hasDroppedLoadedChunks());
     }
 
     @Test

@@ -120,6 +120,7 @@ public class JavaLoginTranslator extends PacketTranslator<ClientboundLoginPacket
 
         // A proxy sends a login for every server switch
         session.setBackendProtocolVersion(session.getGeyser().getBootstrap().backendProtocolVersion(session).orElse(-1));
+        session.endForgetViewDistance();
         session.setServerRenderDistance(packet.getViewDistance());
 
         // send this again now that we know the server render distance
