@@ -42,7 +42,7 @@ public class BedrockRequestChunkRadiusTranslator extends PacketTranslator<Reques
         session.setClientRenderDistance(packet.getRadius());
 
         if (session.isLoggedIn()) {
-            session.sendJavaClientSettings();
+            session.sendViewDistanceForRequest();
         }
     }
 }

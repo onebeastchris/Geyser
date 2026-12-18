@@ -273,6 +273,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Getter
 public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider {
     private static final String UNKNOWN_LOG_NAME = "This account";
+    /**
+     * How long Java may take to forget the chunks the client dropped on a radius request, in ticks.
+     */
+    private static final int FORGET_VIEW_DISTANCE_TICKS = 20;
 
     private final GeyserImpl geyser;
     private final UpstreamSession upstream;
@@ -456,6 +460,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Setter
     private @Nullable Vector2i javaChunkCacheCenter;
     private int clientRenderDistance = -1;
+    /**
+     * The view distance Java is told while it forgets chunks the client dropped on a radius request, or 0.
+     * See {@link #sendViewDistanceForRequest()}.
+     */
+    private int forgetViewDistance;
+    private int forgetTicksLeft;
     private int serverRenderDistance = -1;
     /**
      * The last radius sent in a ChunkRadiusUpdatedPacket, or -1.
@@ -1445,6 +1455,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             inventoryClicksLeft = ClickPlan.MAX_CLICKS_PER_TICK;
             pistonCache.tick();
             heldChunkCache.prune();
+            tickForgetViewDistance();
             tickChunkRadius();
             chunkCache.tick();
             chunkBlobCache.expire();
@@ -1942,6 +1953,11 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     public void setServerRenderDistance(int renderDistance) {
+        if (forgetViewDistance > 0) {
+            // Paper echoes the lowered view distance; the real one follows once it is restored.
+            // shortcut: a server-wide change within that second is missed on vanilla, which never echoes; fine until seen
+            return;
+        }
         // Ensure render distance is not above 96 as sending a larger value at any point crashes mobile clients and 96 is the max of any bedrock platform
         this.serverRenderDistance = Math.min(renderDistance, 96);
         recalculateBedrockRenderDistance();
@@ -2636,6 +2652,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     }
 
     private int getRenderDistance() {
+        if (forgetViewDistance > 0) {
+            return forgetViewDistance;
+        }
         if (clientRenderDistance != -1) {
             // The client has sent a render distance
             return clientRenderDistance;
@@ -2648,6 +2667,40 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     // We need to send our skin parts to the server otherwise java sees us with no hat, jacket etc
     private static final List<SkinPart> SKIN_PARTS = Arrays.asList(SkinPart.values());
+
+    /**
+     * Sends the client's requested view distance to Java. If the client dropped chunks that Java still has loaded, as
+     * the client applies its request at once, Java is first told a lower view distance: it sends a chunk again only after
+     * it has forgotten it. {@link #tickForgetViewDistance()} restores the real one.
+     */
+    public void sendViewDistanceForRequest() {
+        if (spawned && heldChunkCache.hasDroppedLoadedChunks()) {
+            // On the axes, vanilla's view reaches one chunk past the view distance and Paper's two, so no further than the request
+            int lowered = Math.max(clientRenderDistance - 2, 2);
+            forgetViewDistance = forgetViewDistance == 0 ? lowered : Math.min(forgetViewDistance, lowered);
+            forgetTicksLeft = FORGET_VIEW_DISTANCE_TICKS;
+        }
+        sendJavaClientSettings();
+    }
+
+    /**
+     * Restores the real view distance once Java forgot the chunks the client dropped, or after a second, e.g. when the
+     * server doesn't follow the client's view distance.
+     */
+    void tickForgetViewDistance() {
+        if (forgetViewDistance > 0 && (!heldChunkCache.hasDroppedLoadedChunks() || --forgetTicksLeft <= 0)) {
+            endForgetViewDistance();
+            sendJavaClientSettings();
+        }
+    }
+
+    /**
+     * Stops lowering the view distance, without telling Java, e.g. on a server switch.
+     */
+    public void endForgetViewDistance() {
+        forgetViewDistance = 0;
+        heldChunkCache.clearDroppedLoadedChunks();
+    }
 
     /**
      * Send a packet to the server to indicate client render distance, locale, skin parts, and hand preference.

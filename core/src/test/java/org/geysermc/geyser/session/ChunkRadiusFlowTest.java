@@ -14,6 +14,8 @@ import org.geysermc.geyser.session.auth.BedrockClientData;
 import org.geysermc.geyser.session.cache.HeldChunkCache;
 import org.geysermc.geyser.translator.protocol.java.level.JavaSetChunkCacheCenterTranslator;
 import org.geysermc.geyser.util.ChunkUtils;
+import org.geysermc.mcprotocollib.network.packet.Packet;
+import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundClientInformationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.ClientboundSetChunkCacheCenterPacket;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,8 +31,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -325,5 +330,80 @@ public class ChunkRadiusFlowTest {
         chunks.shouldSend(2, 0, 1);
         assertFalse(chunks.clearOnForget(2, 0));
         assertTrue(chunks.shouldSend(2, 0, 1));
+    }
+
+    /**
+     * Paper at view distance 10 with a client at 8 has chunks loaded 10 away. Asked for 9, the client keeps only 9.
+     */
+    private void requestNineWithAChunkTenAway() throws ReflectiveOperationException {
+        doReturn("en_us").when(session).locale();
+        doNothing().when(session).sendDownstreamPacket(any());
+        session.setServerRenderDistance(10);
+        session.setClientRenderDistance(8);
+        spawn();
+        chunks.shouldSend(9, 0, 1);
+        chunks.shouldSend(10, 0, 1);
+
+        chunks.onRadiusRequest(9);
+        session.setClientRenderDistance(9);
+        session.sendViewDistanceForRequest();
+    }
+
+    private List<Integer> javaViewDistances() {
+        ArgumentCaptor<Packet> captor = ArgumentCaptor.forClass(Packet.class);
+        verify(session, atLeast(0)).sendDownstreamPacket(captor.capture());
+        clearInvocations(session);
+        return captor.getAllValues().stream()
+            .filter(ServerboundClientInformationPacket.class::isInstance)
+            .map(packet -> ((ServerboundClientInformationPacket) packet).getRenderDistance())
+            .toList();
+    }
+
+    @Test
+    void javaForgetsChunksTheClientDroppedBeforeTheRealViewDistance() throws ReflectiveOperationException {
+        requestNineWithAChunkTenAway();
+        assertEquals(List.of(7), javaViewDistances());
+        assertEquals(10, session.getBedrockChunkRadius());
+
+        // Paper echoes the lowered view distance; the chunk radius stays
+        session.setServerRenderDistance(8);
+        assertEquals(10, session.getBedrockChunkRadius());
+        session.tickForgetViewDistance();
+        assertTrue(javaViewDistances().isEmpty());
+
+        // Once Java forgot the chunk, the real view distance follows, and Java's re-send goes through
+        chunks.clearOnForget(10, 0);
+        session.tickForgetViewDistance();
+        assertEquals(List.of(9), javaViewDistances());
+        assertTrue(chunks.shouldSend(10, 0, 1));
+        session.tickForgetViewDistance();
+        assertTrue(javaViewDistances().isEmpty());
+    }
+
+    @Test
+    void realViewDistanceFollowsAfterASecondAnyway() throws ReflectiveOperationException {
+        requestNineWithAChunkTenAway();
+        javaViewDistances();
+        for (int tick = 0; tick < 19; tick++) {
+            session.tickForgetViewDistance();
+        }
+        assertTrue(javaViewDistances().isEmpty());
+        session.tickForgetViewDistance();
+        assertEquals(List.of(9), javaViewDistances());
+    }
+
+    @Test
+    void aRequestThatDropsNothingSendsOnlyTheRealViewDistance() throws ReflectiveOperationException {
+        doReturn("en_us").when(session).locale();
+        doNothing().when(session).sendDownstreamPacket(any());
+        session.setServerRenderDistance(10);
+        session.setClientRenderDistance(8);
+        spawn();
+        chunks.shouldSend(9, 0, 1);
+
+        chunks.onRadiusRequest(9);
+        session.setClientRenderDistance(9);
+        session.sendViewDistanceForRequest();
+        assertEquals(List.of(9), javaViewDistances());
     }
 }
