@@ -100,9 +100,9 @@ public final class EntityUtils {
 
     public static void updateRiderRotationLock(Entity passenger, Entity mount, boolean isRiding) {
         if (isRiding && mount instanceof BoatEntity) {
-            // Head rotation is locked while riding in a boat
+            // Java limits a boat rider to 105 degrees either side of the boat; the client's limit is also per side
             passenger.getMetadata().put(EntityDataTypes.SEAT_LOCK_RIDER_ROTATION, true);
-            passenger.getMetadata().put(EntityDataTypes.SEAT_LOCK_RIDER_ROTATION_DEGREES, 90f);
+            passenger.getMetadata().put(EntityDataTypes.SEAT_LOCK_RIDER_ROTATION_DEGREES, 105f);
             passenger.getMetadata().put(EntityDataTypes.SEAT_HAS_ROTATION, true);
             passenger.getMetadata().put(EntityDataTypes.SEAT_ROTATION_OFFSET_DEGREES, -90f);
         } else {
