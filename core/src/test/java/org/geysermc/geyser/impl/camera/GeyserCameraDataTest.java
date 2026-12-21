@@ -96,6 +96,10 @@ class GeyserCameraDataTest {
                 scheduled.add(invocation.getArgument(0));
                 return null;
             }).when(session).scheduleInEventLoop(any(), anyLong(), any(TimeUnit.class));
+            doAnswer(invocation -> {
+                invocation.<Runnable>getArgument(0).run();
+                return null;
+            }).when(session).ensureInEventLoop(any());
 
             camera = new GeyserCameraData(session);
             camera.setPresets(CameraPresetRegistry.create(customPresets.get()), Map.of());
