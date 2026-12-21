@@ -847,6 +847,45 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void aFreePresetStopsLookingAtAnEntityAnotherFreePresetLookedAt() {
+        withCamera(() -> List.of(relative()), camera -> {
+            GeyserCameraPreset.Free custom = (GeyserCameraPreset.Free) relative();
+            // The client has a camera for minecraft:free once it was set, and a target lands on that one too
+            camera.setCamera(GeyserCameraPreset.FREE);
+            camera.setCamera(new GeyserCameraSet.Free.Builder(custom).build());
+            camera.lookAt(entity(5));
+            camera.lookAt(null);
+            camera.setCamera(GeyserCameraPreset.FREE);
+            packets.clear();
+            sentImmediately.clear();
+
+            runScheduled();
+            assertRemovesTarget();
+            camera.setCamera(GeyserCameraPreset.FREE);
+            assertTrue(scheduled.isEmpty(), "minecraft:free looks at nothing now");
+        });
+    }
+
+    @Test
+    void spectatingStopsMinecraftFreeLookingAtAnEntityAnotherFreePresetLookedAt() {
+        withCamera(() -> List.of(relative()), camera -> {
+            GeyserCameraPreset.Free custom = (GeyserCameraPreset.Free) relative();
+            camera.setCamera(new GeyserCameraSet.Free.Builder(custom).build());
+            camera.lookAt(entity(5));
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            scheduled.clear();
+            packets.clear();
+            sentImmediately.clear();
+
+            camera.onSpectatingStarted();
+            assertTrue(packets.isEmpty());
+            runScheduled();
+            CameraInstructionPacket removeTarget = assertInstanceOf(CameraInstructionPacket.class, sentImmediately.get(0));
+            assertTrue(removeTarget.getRemoveTarget().orElse(false), "Sent past the spectating hold, for the spectating camera");
+        });
+    }
+
+    @Test
     void itemFramesCannotBeFollowedOrLookedAt() {
         withCamera(camera -> {
             ItemFrameEntity frame = mock(ItemFrameEntity.class);

@@ -162,6 +162,15 @@ public class GeyserCameraData implements CameraData {
      * Orbit and boom presets detached while active since the last attach, which therefore follow the player again.
      */
     private final Set<Identifier> detachedPresets = new HashSet<>();
+    /**
+     * Whether a target was ever sent. Like an attach, the client puts a target on every free preset it has, but a
+     * remove target only reaches the active one (1.26.70), so the others keep looking at the entity.
+     */
+    private boolean targetSent;
+    /**
+     * Free presets whose target was removed while active since the last target, which therefore look at nothing.
+     */
+    private final Set<Identifier> untargetedPresets = new HashSet<>();
     private int activations;
     /**
      * The last pose asked for per free preset. The client keeps each one, even through a clear, but spectating moves
@@ -203,6 +212,7 @@ public class GeyserCameraData implements CameraData {
             // The clear comes later, and not at all if another camera is asked for first, so what it would reset is sent here
             if (lookAtEntity != null) {
                 packet.setRemoveTarget(OptionalBoolean.of(true));
+                untargetedPresets.add(preset);
             }
             if (fov != null) {
                 packet.setFovInstruction(new CameraFovInstruction(0, 0, CameraEase.LINEAR, true));
@@ -480,6 +490,10 @@ public class GeyserCameraData implements CameraData {
             this.attachedEntity = attach;
         }
         resendBindings(packet);
+        if (packet.getRemoveTarget().orElse(false)) {
+            // Applies after the target, which reached every free preset
+            untargetedPresets.add(preset);
+        }
 
         if (set.fov() != null) {
             packet.setFovInstruction(fovInstruction(set.fov(), set.fovEaseType(), set.fovEaseSeconds()));
@@ -535,6 +549,7 @@ public class GeyserCameraData implements CameraData {
                 return;
             }
             packet.setRemoveTarget(OptionalBoolean.of(true));
+            untargetedPresets.add(preset);
             this.lookAtEntity = null;
             this.lookAtOffset = null;
         } else {
@@ -546,6 +561,8 @@ public class GeyserCameraData implements CameraData {
             packet.setTargetInstruction(new CameraTargetInstruction(offset, target.geyserId()));
             this.lookAtEntity = target;
             this.lookAtOffset = offset;
+            this.targetSent = true;
+            this.untargetedPresets.clear();
         }
         send(packet);
     }
@@ -600,6 +617,7 @@ public class GeyserCameraData implements CameraData {
         packet.setSplineInstruction(geyserAnimation.toBedrock());
         if (lookAtEntity != null) {
             packet.setRemoveTarget(OptionalBoolean.of(true));
+            untargetedPresets.add(preset);
             this.lookAtEntity = null;
             this.lookAtOffset = null;
         }
@@ -675,6 +693,7 @@ public class GeyserCameraData implements CameraData {
         }
         if (entity == lookAtEntity) {
             packet.setRemoveTarget(OptionalBoolean.of(true));
+            untargetedPresets.add(preset);
             this.lookAtEntity = null;
             this.lookAtOffset = null;
         }
@@ -706,6 +725,9 @@ public class GeyserCameraData implements CameraData {
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setClear(true);
         send(packet);
+        if (lookAtEntity != null) {
+            untargetedPresets.add(preset);
+        }
         if (fov != null) {
             // The clear also reset the field of view
             CameraInstructionPacket fovPacket = new CameraInstructionPacket();
@@ -733,6 +755,20 @@ public class GeyserCameraData implements CameraData {
             CameraInstructionPacket packet = new CameraInstructionPacket();
             packet.setRemoveTarget(OptionalBoolean.of(true));
             send(packet);
+            untargetedPresets.add(preset);
+        }
+        if (targetSent && !untargetedPresets.contains(GeyserCameraPreset.FREE.identifier())) {
+            // Spectating moves minecraft:free, which still looks at an entity a target was sent for while another free
+            // preset was active. This waits for spectating to make it the active camera.
+            session.scheduleInEventLoop(() -> {
+                synchronized (this) {
+                    if (spectating && untargetedPresets.add(GeyserCameraPreset.FREE.identifier())) {
+                        CameraInstructionPacket removeTarget = new CameraInstructionPacket();
+                        removeTarget.setRemoveTarget(OptionalBoolean.of(true));
+                        session.sendUpstreamPacketImmediately(removeTarget);
+                    }
+                }
+            }, 100, TimeUnit.MILLISECONDS);
         }
         this.spectating = true;
         this.offsetOverridesBeforeSpectating.clear();
@@ -868,6 +904,8 @@ public class GeyserCameraData implements CameraData {
     private void resendBindings(CameraInstructionPacket packet) {
         if (lookAtEntity != null) {
             packet.setTargetInstruction(new CameraTargetInstruction(lookAtOffset, lookAtEntity.geyserId()));
+            this.targetSent = true;
+            this.untargetedPresets.clear();
         }
         if (attachedEntity != null) {
             packet.setAttachInstruction(new CameraAttachToEntityInstruction(attachedEntity.geyserId()));
@@ -895,6 +933,23 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
+     * Frees the active free preset from a target an earlier one may have left on it, the way {@link #detachLater()}
+     * does for an attach.
+     */
+    private void removeTargetLater() {
+        Identifier active = this.preset;
+        session.scheduleInEventLoop(() -> {
+            synchronized (this) {
+                if (active.equals(this.preset) && lookAtEntity == null && !spectating && untargetedPresets.add(active)) {
+                    CameraInstructionPacket packet = new CameraInstructionPacket();
+                    packet.setRemoveTarget(OptionalBoolean.of(true));
+                    send(packet);
+                }
+            }
+        }, 100, TimeUnit.MILLISECONDS);
+    }
+
+    /**
      * Records a sent preset and brings the control scheme in line with it.
      *
      * @param pose the position and rotation the set sent, if any
@@ -908,6 +963,9 @@ public class GeyserCameraData implements CameraData {
         }
         if (attachSent && attachedEntity == null && entry.canAttach() && !detachedPresets.contains(entry.identifier())) {
             detachLater();
+        }
+        if (targetSent && lookAtEntity == null && entry.canLookAt() && !untargetedPresets.contains(entry.identifier())) {
+            removeTargetLater();
         }
         updateControlScheme();
     }
