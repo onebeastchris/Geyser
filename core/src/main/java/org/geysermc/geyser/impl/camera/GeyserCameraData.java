@@ -172,6 +172,7 @@ public class GeyserCameraData implements CameraData {
      */
     private final Set<Identifier> untargetedPresets = new HashSet<>();
     private int activations;
+    private @Nullable CompletableFuture<Boolean> runningAnimation;
     /**
      * The last pose asked for per free preset. The client keeps each one, even through a clear, but spectating moves
      * minecraft:free, so the pose is sent again when spectating ends.
@@ -629,7 +630,15 @@ public class GeyserCameraData implements CameraData {
         activated(entry, null, Pose.of(instruction));
 
         CompletableFuture<Boolean> finished = new CompletableFuture<>();
-        session.scheduleInEventLoop(() -> finished.complete(true), length, TimeUnit.NANOSECONDS);
+        this.runningAnimation = finished;
+        session.scheduleInEventLoop(() -> {
+            synchronized (this) {
+                if (this.runningAnimation == finished) {
+                    this.runningAnimation = null;
+                }
+            }
+            finished.complete(true);
+        }, length, TimeUnit.NANOSECONDS);
         return finished;
     }
 
@@ -676,6 +685,15 @@ public class GeyserCameraData implements CameraData {
     @Override
     public synchronized @Nullable CameraControlScheme controlScheme() {
         return controlScheme;
+    }
+
+    /**
+     * Called when the player disconnects. Scheduled tasks no longer run then, so an animation's future is completed here.
+     */
+    public synchronized void onDisconnect() {
+        if (runningAnimation != null) {
+            runningAnimation.complete(false);
+        }
     }
 
     /**

@@ -107,6 +107,14 @@ class GeyserCameraDataTest {
         return new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).rotation(10, 90).build();
     }
 
+    private static GeyserCameraAnimation animation() {
+        GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.LINEAR, 5);
+        for (int i = 0; i < 3; i++) {
+            builder.point(Vector3f.from(i, 64, 0));
+        }
+        return (GeyserCameraAnimation) builder.rotation(0, 0, 0, 0).build();
+    }
+
     private static CameraFade fade(float holdSeconds) {
         return new GeyserCameraFade.Builder().color(Color.BLACK).fadeHoldSeconds(holdSeconds).build();
     }
@@ -882,6 +890,15 @@ class GeyserCameraDataTest {
             runScheduled();
             CameraInstructionPacket removeTarget = assertInstanceOf(CameraInstructionPacket.class, sentImmediately.get(0));
             assertTrue(removeTarget.getRemoveTarget().orElse(false), "Sent past the spectating hold, for the spectating camera");
+        });
+    }
+
+    @Test
+    void anAnimationCompletesWhenThePlayerDisconnects() {
+        withCamera(camera -> {
+            CompletableFuture<Boolean> animation = camera.playAnimation(animation());
+            camera.onDisconnect();
+            assertFalse(animation.join(), "The animation did not run out");
         });
     }
 
