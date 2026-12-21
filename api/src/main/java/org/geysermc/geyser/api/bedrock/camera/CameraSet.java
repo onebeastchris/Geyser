@@ -86,14 +86,6 @@ public interface CameraSet<C extends ActiveCamera> {
     @NonNegative float easeSeconds();
 
     /**
-     * Gets a fade that runs together with the switch.
-     *
-     * @return the fade, or null for none
-     * @since 2.13.0
-     */
-    @Nullable CameraFade fade();
-
-    /**
      * Gets the field of view to switch to.
      *
      * @return the field of view, or null to keep the current one
@@ -163,7 +155,8 @@ public interface CameraSet<C extends ActiveCamera> {
         /**
          * Sets how the camera eases from the previous camera to this one. The client ignores an ease into a first
          * person preset and cuts to it (1.26.70). It does not move a free camera for an eased set while that camera
-         * looks at an entity, so Geyser sends such a set without the ease (1.26.70).
+         * looks at an entity, so Geyser sends such a set without the ease (1.26.70). To fade to the new camera, use
+         * {@link CameraData#setCamera(CameraSet, CameraFade)}.
          *
          * @param type how the camera eases
          * @param seconds how long the ease takes, zero or more
@@ -173,16 +166,6 @@ public interface CameraSet<C extends ActiveCamera> {
          */
         @This
         B ease(CameraEaseType type, @NonNegative float seconds);
-
-        /**
-         * Sets a fade that runs together with the switch.
-         *
-         * @param fade the fade
-         * @return this builder
-         * @since 2.13.0
-         */
-        @This
-        B fade(CameraFade fade);
 
         /**
          * Sets the field of view to switch to at once.

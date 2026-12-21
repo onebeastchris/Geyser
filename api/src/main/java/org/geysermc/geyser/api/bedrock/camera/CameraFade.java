@@ -33,7 +33,8 @@ import java.awt.Color;
 /**
  * Represents a coloured fade overlay on the camera.
  * <p>
- * Can be sent with {@link CameraData#sendCameraFade(CameraFade)}, or with a {@link CameraPosition} instruction.
+ * Can be sent with {@link CameraData#sendCameraFade(CameraFade)}, or with {@link CameraData#setCamera(CameraSet, CameraFade)}
+ * to switch the camera while the fade covers the screen.
  */
 public interface CameraFade {
 

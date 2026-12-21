@@ -53,8 +53,8 @@ import java.util.concurrent.CompletableFuture;
  * another thread, they can lag behind a change asked for just before. Invalid arguments throw on the calling thread.
  * <p>
  * While the player spectates an entity in spectator mode, Geyser moves the camera itself. Camera changes asked for in
- * that time are remembered and applied once spectating ends, without their fades and eases. Of these, only
- * {@link #sendCameraFade(CameraFade)} still takes effect at once, and animations cannot be played. An animation that is
+ * that time are remembered and applied once spectating ends, without their eases. Of these, only fades still take
+ * effect at once, and animations cannot be played. An animation that is
  * already playing keeps playing over the spectated view, since the client cannot end one early (1.26.70). Camera
  * shakes, the camera lock, fog and HUD elements are not part of this and work as usual.
  * <p>
@@ -69,7 +69,8 @@ public interface CameraData {
      * If an existing camera fade is already in progress, the current fade will be prolonged.
      * Can be built using {@link CameraFade.Builder}.
      * A fade cannot be stopped early: the client lets it run to its end, also through
-     * {@link #clearCameraInstructions()} (1.26.70). See {@link #isFading()}.
+     * {@link #clearCameraInstructions()} (1.26.70). See {@link #isFading()}. To switch the camera while the screen is
+     * covered, use {@link #setCamera(CameraSet, CameraFade)}.
      *
      * @param fade the camera fade instruction to send
      */
@@ -255,6 +256,21 @@ public interface CameraData {
     default <C extends ActiveCamera> C setCamera(CameraSet.Builder<? extends CameraSet<C>, ?> camera) {
         return setCamera(camera.build());
     }
+
+    /**
+     * Fades out, switches to a camera once the fade covers the screen, and fades back in, so the switch is not seen.
+     *
+     * @param camera the camera to switch to
+     * @param fade the fade; the switch happens once its {@link CameraFade#fadeInSeconds() fade in} has run
+     * @param <C> the kind of camera
+     * @return a future that completes with the camera switched to, on the thread Geyser runs this connection on. It is
+     *     cancelled if the camera is switched in another way first or the player disconnects
+     * @throws IllegalArgumentException if the preset is not registered for this connection, or an entity in the set
+     *     belongs to another connection, is no longer spawned or is an item frame
+     * @since 2.13.0
+     */
+    @ApiStatus.Experimental
+    <C extends ActiveCamera> CompletableFuture<C> setCamera(CameraSet<C> camera, CameraFade fade);
 
     /**
      * Sets the field of view at once. The field of view stays when switching presets.

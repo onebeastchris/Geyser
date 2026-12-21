@@ -29,7 +29,6 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
-import org.geysermc.geyser.api.bedrock.camera.CameraFade;
 import org.geysermc.geyser.api.bedrock.camera.ActiveCamera;
 import org.geysermc.geyser.api.bedrock.camera.FollowCamera;
 import org.geysermc.geyser.api.bedrock.camera.FreeCamera;
@@ -114,7 +113,6 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
         @Nullable Vector3f facing,
         @Nullable CameraEaseType easeType,
         float easeSeconds,
-        @Nullable CameraFade fade,
         @Nullable GeyserEntity lookAt,
         @Nullable Vector3f lookAtOffset,
         @Nullable Float fov,
@@ -171,7 +169,7 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
 
             @Override
             public Free build() {
-                return new Free(preset, position, rotation, facing, easeType, easeSeconds, fade, lookAt, lookAtOffset,
+                return new Free(preset, position, rotation, facing, easeType, easeSeconds, lookAt, lookAtOffset,
                     fov, fovEaseType, fovEaseSeconds);
             }
         }
@@ -183,7 +181,6 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
         @Nullable Vector3f entityOffset,
         @Nullable CameraEaseType easeType,
         float easeSeconds,
-        @Nullable CameraFade fade,
         @Nullable GeyserEntity attachedTo,
         @Nullable Float fov,
         @Nullable CameraEaseType fovEaseType,
@@ -220,7 +217,7 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
 
             @Override
             public Follow build() {
-                return new Follow(preset, viewOffset, entityOffset, easeType, easeSeconds, fade, attachedTo, fov, fovEaseType, fovEaseSeconds);
+                return new Follow(preset, viewOffset, entityOffset, easeType, easeSeconds, attachedTo, fov, fovEaseType, fovEaseSeconds);
             }
         }
     }
@@ -229,7 +226,6 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
         GeyserCameraPreset.Perspective preset,
         @Nullable CameraEaseType easeType,
         float easeSeconds,
-        @Nullable CameraFade fade,
         @Nullable Float fov,
         @Nullable CameraEaseType fovEaseType,
         float fovEaseSeconds
@@ -244,7 +240,7 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
 
             @Override
             public Perspective build() {
-                return new Perspective(preset, easeType, easeSeconds, fade, fov, fovEaseType, fovEaseSeconds);
+                return new Perspective(preset, easeType, easeSeconds, fov, fovEaseType, fovEaseSeconds);
             }
         }
     }
@@ -255,7 +251,6 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
     abstract class CommonBuilder<S extends CameraSet<?>, B extends CameraSet.Builder<S, B>> implements CameraSet.Builder<S, B> {
         protected CameraEaseType easeType;
         protected float easeSeconds;
-        protected CameraFade fade;
         protected Float fov;
         protected CameraEaseType fovEaseType;
         protected float fovEaseSeconds;
@@ -270,12 +265,6 @@ public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSe
             Objects.requireNonNull(type, "ease type cannot be null!");
             this.easeSeconds = CameraValidation.nonNegative(seconds, "ease seconds");
             this.easeType = type;
-            return self();
-        }
-
-        @Override
-        public B fade(CameraFade fade) {
-            this.fade = Objects.requireNonNull(fade, "fade cannot be null!");
             return self();
         }
 

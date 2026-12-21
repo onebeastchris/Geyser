@@ -182,6 +182,10 @@ public class GeyserCameraData implements CameraData {
      * before comes back after it.
      */
     private volatile int generation;
+    /**
+     * A switch waiting for its fade to cover the screen.
+     */
+    private volatile @Nullable CompletableFuture<?> pendingSwitch;
     private volatile @Nullable CompletableFuture<Boolean> runningAnimation;
     /**
      * The last pose asked for per free preset. The client keeps each one, even through a clear, but spectating moves
@@ -332,12 +336,12 @@ public class GeyserCameraData implements CameraData {
             set.rotation(movement.rotationX(), movement.rotationY());
         }
 
-        // If present, also send the fade
+        GeyserCameraSet.Free built = set.build();
+        // This always sent the fade together with the movement, unlike setCamera(CameraSet, CameraFade)
         CameraFade fade = movement.cameraFade();
-        if (fade != null) {
-            set.fade(fade);
-        }
-        setCamera(set.build());
+        CameraFadeInstruction fadeInstruction = fade == null ? null : toBedrock(fade);
+        Active handle = handleFor(built);
+        session.ensureInEventLoop(() -> switchTo(built, fadeInstruction, handle));
     }
 
     @Override
@@ -466,11 +470,35 @@ public class GeyserCameraData implements CameraData {
     @Override
     public <C extends ActiveCamera> C setCamera(@NonNull CameraSet<C> camera) {
         GeyserCameraSet<C> set = validate(camera);
-        // On the calling thread, since a CameraFade implemented outside Geyser could throw here
-        CameraFadeInstruction fade = set.fade() == null ? null : toBedrock(set.fade());
         Active handle = handleFor(set);
-        session.ensureInEventLoop(() -> switchTo(set, fade, handle));
+        session.ensureInEventLoop(() -> switchTo(set, null, handle));
         return handle.self();
+    }
+
+    @Override
+    public <C extends ActiveCamera> CompletableFuture<C> setCamera(@NonNull CameraSet<C> camera, @NonNull CameraFade fade) {
+        GeyserCameraSet<C> set = validate(camera);
+        CameraFadeInstruction fadeInstruction = toBedrock(Objects.requireNonNull(fade, "fade cannot be null!"));
+        long fadeIn = (long) (fadeInstruction.getTimeData().getFadeInTime() * 1e9);
+        Active handle = handleFor(set);
+        CompletableFuture<C> switched = new CompletableFuture<>();
+        session.ensureInEventLoop(() -> {
+            sendFade(fadeInstruction);
+            // The camera from before is on its way out, and a switch before this one is done cancels it
+            nextGeneration();
+            int expected = this.generation;
+            this.pendingSwitch = switched;
+            // Sent as long after the fade as the fade takes to cover the screen, so both reach the client that far apart
+            session.scheduleInEventLoop(() -> {
+                if (this.generation != expected) {
+                    return;
+                }
+                this.pendingSwitch = null;
+                switchTo(set, null, handle);
+                switched.complete(handle.self());
+            }, fadeIn, TimeUnit.NANOSECONDS);
+        });
+        return switched;
     }
 
     /**
@@ -496,16 +524,16 @@ public class GeyserCameraData implements CameraData {
     /**
      * Sends a set. A set describes the camera completely, so an entity it does not look at or follow is dropped.
      *
-     * @param fade a fade sent together with the set
+     * @param legacyFade a fade sent together with the set, as {@link #sendCameraPosition(CameraPosition)} does
      */
-    private void switchTo(GeyserCameraSet<?> set, @Nullable CameraFadeInstruction fade, Active handle) {
+    private void switchTo(GeyserCameraSet<?> set, @Nullable CameraFadeInstruction legacyFade, Active handle) {
         CameraPresetRegistry.Entry entry = presets.get(set.preset().identifier());
         // Checked when the set was asked for; an entity removed since is dropped
         Entity lookAt = entry.canLookAt() ? spawned(set.lookAt()) : null;
         Entity attach = entry.canAttach() ? spawned(set.attachedTo()) : null;
 
         CameraInstructionPacket packet = new CameraInstructionPacket();
-        packet.setFadeInstruction(fade);
+        packet.setFadeInstruction(legacyFade);
 
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
@@ -553,8 +581,8 @@ public class GeyserCameraData implements CameraData {
         }
 
         // A set made while spectating is sent later without its fade
-        if (fade != null && !spectating) {
-            fadeSent(fade);
+        if (legacyFade != null && !spectating) {
+            fadeSent(legacyFade);
         }
         send(packet);
         nextGeneration();
@@ -745,13 +773,22 @@ public class GeyserCameraData implements CameraData {
         if (animation != null) {
             animation.complete(false);
         }
+        CompletableFuture<?> pending = this.pendingSwitch;
+        if (pending != null) {
+            pending.cancel(false);
+        }
     }
 
     /**
-     * Outdates the {@link ActiveCamera}s handed out so far.
+     * Outdates the {@link ActiveCamera}s handed out so far, and a switch still waiting for its fade.
      */
     private void nextGeneration() {
         this.generation++;
+        CompletableFuture<?> pending = this.pendingSwitch;
+        if (pending != null) {
+            this.pendingSwitch = null;
+            pending.cancel(false);
+        }
     }
 
     private Active handleFor(GeyserCameraSet<?> set) {

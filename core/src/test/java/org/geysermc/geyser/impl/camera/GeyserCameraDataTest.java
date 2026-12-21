@@ -763,25 +763,43 @@ class GeyserCameraDataTest {
     }
 
     @Test
-    void aSetsFadeOnlyCountsOnceItIsSent() {
+    void aFadedSwitchWaitsForTheFadeToCoverTheScreen() {
         withCamera(camera -> {
-            CameraSet<?> fading = new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).position(POSITION).fade(fade(10)).build();
-            camera.onSpectatingStarted();
-            camera.setCamera(fading);
-            camera.onSpectatingStopped();
-            assertFalse(camera.isFading(), "A set made while spectating comes back without its fade");
-
-            camera.setCamera(fading);
+            CompletableFuture<FreeCamera> switched = camera.setCamera(free(), fade(1));
+            CameraInstructionPacket fade = onlyPacket();
+            assertNotNull(fade.getFadeInstruction());
+            assertNull(fade.getSetInstruction());
             assertTrue(camera.isFading());
+            assertFalse(switched.isDone());
+
+            runScheduled();
+            assertEquals(POSITION, onlyPacket().getSetInstruction().getPos());
+            assertTrue(switched.join().isActive());
         });
     }
 
     @Test
-    void anAnimationCompletesWhenThePlayerDisconnects() {
+    void aFadedSwitchIsCancelledByAnotherSwitch() {
+        withCamera(camera -> {
+            CompletableFuture<FreeCamera> switched = camera.setCamera(free(), fade(1));
+            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
+            assertTrue(switched.isCancelled());
+            packets.clear();
+
+            runScheduled();
+            assertTrue(packets.isEmpty());
+            assertEquals(GeyserCameraPreset.FOLLOW_ORBIT.identifier(), camera.currentPreset());
+        });
+    }
+
+    @Test
+    void waitingFuturesCompleteWhenThePlayerDisconnects() {
         withCamera(camera -> {
             CompletableFuture<Boolean> animation = camera.playAnimation(animation());
+            CompletableFuture<FreeCamera> switched = camera.setCamera(free(), fade(1));
             camera.onDisconnect();
             assertFalse(animation.join(), "The animation did not run out");
+            assertTrue(switched.isCancelled());
         });
     }
 
