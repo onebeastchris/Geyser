@@ -25,6 +25,11 @@
 
 package org.geysermc.geyser.api.bedrock.camera;
 
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.CameraPresets;
+import org.geysermc.geyser.api.bedrock.camera.preset.FollowPreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.FreePreset;
+import org.geysermc.geyser.api.bedrock.camera.preset.PerspectivePreset;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.common.value.qual.IntRange;
 import org.cloudburstmc.math.vector.Vector3f;
