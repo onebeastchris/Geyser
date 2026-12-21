@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,6 +28,7 @@ package org.geysermc.geyser.translator.protocol.bedrock.entity.player.input;
 import org.cloudburstmc.math.vector.Vector3d;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.geysermc.geyser.entity.VanillaEntities;
@@ -173,7 +174,14 @@ final class BedrockMovePlayer {
 
             // Player position MUST be updated on our end, otherwise e.g. chunk loading breaks
             if (hasVehicle) {
-                entity.setPositionFromBedrockPos(packet.getPosition());
+                Vector3f riderPosition = packet.getPosition();
+                if (session.isInClientPredictedVehicle()) {
+                    // The client sends the position of the vehicle here, not its own
+                    Vector3f seat = entity.getMetadata().value(EntityDataTypes.SEAT_OFFSET);
+                    float vehicleYaw = packet.getVehicleRotation() != null ? packet.getVehicleRotation().getY() : entity.getVehicle().getYaw();
+                    riderPosition = seatPosition(riderPosition, seat, vehicleYaw);
+                }
+                entity.setPositionFromBedrockPos(riderPosition);
                 session.getSkullCache().updateVisibleSkulls();
             }
         } else if (positionChangedAndShouldUpdate) {
@@ -232,6 +240,12 @@ final class BedrockMovePlayer {
         if (entity.getRightParrot() != null) {
             entity.getRightParrot().moveAbsoluteRaw(entity.position(), entity.getYaw(), entity.getPitch(), entity.getHeadYaw(), true, false);
         }
+    }
+
+    static Vector3f seatPosition(Vector3f vehiclePosition, Vector3f seat, float vehicleYaw) {
+        double yaw = Math.toRadians(vehicleYaw);
+        double cos = Math.cos(yaw), sin = Math.sin(yaw);
+        return vehiclePosition.add(seat.getX() * cos - seat.getZ() * sin, seat.getY(), seat.getX() * sin + seat.getZ() * cos);
     }
 
     private static boolean isInvalidNumber(float val) {

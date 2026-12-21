@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -205,12 +205,11 @@ public class WorldBorder {
     }
 
     /**
-     * Check if the player is passing into the border, mostly meant for vehicles where the collision hacks don't work.
+     * Check if an entity is passing into the border, mostly meant for vehicles where the collision hacks don't work.
      */
-    public boolean isPassingIntoBorderBoundaries(Vector3f newEntityPosition) {
+    public boolean isPassingIntoBorderBoundaries(Vector3f currentEntityPosition, Vector3f newEntityPosition) {
         int entityX = GenericMath.floor(newEntityPosition.getX());
         int entityZ = GenericMath.floor(newEntityPosition.getZ());
-        Vector3f currentEntityPosition = session.getPlayerEntity().position();
         // Make sure we can't move out of the world border, but if we're out of the world border, we can move in
         return (entityX == (int) minX && currentEntityPosition.getX() > newEntityPosition.getX()) ||
             (entityX == (int) maxX && currentEntityPosition.getX() < newEntityPosition.getX()) ||

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -278,12 +278,8 @@ public class SessionPlayerEntity extends PlayerEntity {
      * @param position the new position of the Bedrock player
      */
     public void setPositionFromBedrockPos(Vector3f position) {
-        if (this.vehicle != null) {
-            this.position = position.down(this.vehicle.getOffset());
-        } else {
-            // getOffset will also account for a reduced offset (0.2) when sleeping
-            this.position = position.down(getOffset());
-        }
+        // getOffset will also account for a reduced offset (0.2) when sleeping
+        this.position = position.down(getOffset());
 
         // Player is "above" the void so they're not supposed to no clip.
         if (session.isNoClip() && this.position.getY() >= session.getBedrockDimension().minY() - 5) {
