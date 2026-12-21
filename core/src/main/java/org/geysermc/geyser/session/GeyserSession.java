@@ -819,6 +819,12 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private ScheduledFuture<?> mountVehicleScheduledFuture = null;
 
     /**
+     * An item use from a client-predicted vehicle, held until the next vehicle movement.
+     */
+    @Setter
+    private @Nullable Runnable vehicleItemUse;
+
+    /**
      * A cache of IDs from ClientboundKeepAlivePackets or ClientboundPingPacket that have been sent to the Bedrock client, but haven't been returned to the server.
      * Only used if {@link GeyserConfig.GameplayConfig#forwardPlayerPing()} is enabled.
      */

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -666,7 +666,13 @@ public class BedrockInventoryTransactionTranslator extends PacketTranslator<Inve
             }
         }
 
-        session.useItem(Hand.MAIN_HAND, rotation);
+        if (session.isInClientPredictedVehicle()) {
+            // Paper moves the rider out of the seat with every vehicle movement, until its next tick.
+            // Bedrock can send the item use before that tick, so hold it until the next vehicle movement, like Java.
+            session.setVehicleItemUse(() -> session.useItem(Hand.MAIN_HAND, rotation));
+        } else {
+            session.useItem(Hand.MAIN_HAND, rotation);
+        }
         return true;
     }
 

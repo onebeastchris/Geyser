@@ -214,6 +214,13 @@ public final class BedrockPlayerAuthInputTranslator extends PacketTranslator<Pla
             entity.updateBedrockMetadata();
         }
 
+        // Java uses items right before it moves the vehicle
+        Runnable vehicleItemUse = session.getVehicleItemUse();
+        if (vehicleItemUse != null) {
+            session.setVehicleItemUse(null);
+            vehicleItemUse.run();
+        }
+
         // Vehicle input is send before player movement
         processVehicleInput(session, packet, wasJumping);
 
