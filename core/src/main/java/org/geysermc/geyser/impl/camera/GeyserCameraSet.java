@@ -30,6 +30,9 @@ import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
 import org.geysermc.geyser.api.bedrock.camera.CameraFade;
+import org.geysermc.geyser.api.bedrock.camera.ActiveCamera;
+import org.geysermc.geyser.api.bedrock.camera.FollowCamera;
+import org.geysermc.geyser.api.bedrock.camera.FreeCamera;
 import org.geysermc.geyser.api.bedrock.camera.preset.CameraPreset;
 import org.geysermc.geyser.api.bedrock.camera.CameraSet;
 import org.geysermc.geyser.api.bedrock.camera.FollowCameraSet;
@@ -46,7 +49,7 @@ import java.util.Objects;
  * A set of one kind. Every kind answers every question here, so the camera code reads them the same way; a kind
  * answers null for what it cannot have.
  */
-public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSet.Free, GeyserCameraSet.Follow, GeyserCameraSet.Perspective {
+public sealed interface GeyserCameraSet<C extends ActiveCamera> extends CameraSet<C> permits GeyserCameraSet.Free, GeyserCameraSet.Follow, GeyserCameraSet.Perspective {
 
     @Override
     GeyserCameraPreset preset();
@@ -86,7 +89,7 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
     /**
      * A set of only the preset, as {@code CameraData#setCamera(CameraPreset)} sends.
      */
-    static GeyserCameraSet of(CameraPreset preset) {
+    static GeyserCameraSet<?> of(CameraPreset preset) {
         Objects.requireNonNull(preset, "preset cannot be null!");
         if (preset instanceof GeyserCameraPreset.Free free) {
             return new Free.Builder(free).build();
@@ -117,7 +120,7 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
         @Nullable Float fov,
         @Nullable CameraEaseType fovEaseType,
         float fovEaseSeconds
-    ) implements GeyserCameraSet, FreeCameraSet {
+    ) implements GeyserCameraSet<FreeCamera>, FreeCameraSet {
 
         public static final class Builder extends CommonBuilder<FreeCameraSet, FreeCameraSet.Builder> implements FreeCameraSet.Builder {
             private final GeyserCameraPreset.Free preset;
@@ -185,7 +188,7 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
         @Nullable Float fov,
         @Nullable CameraEaseType fovEaseType,
         float fovEaseSeconds
-    ) implements GeyserCameraSet, FollowCameraSet {
+    ) implements GeyserCameraSet<FollowCamera>, FollowCameraSet {
 
         public static final class Builder extends CommonBuilder<FollowCameraSet, FollowCameraSet.Builder> implements FollowCameraSet.Builder {
             private final GeyserCameraPreset.Follow preset;
@@ -230,7 +233,7 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
         @Nullable Float fov,
         @Nullable CameraEaseType fovEaseType,
         float fovEaseSeconds
-    ) implements GeyserCameraSet, PerspectiveCameraSet {
+    ) implements GeyserCameraSet<ActiveCamera>, PerspectiveCameraSet {
 
         public static final class Builder extends CommonBuilder<PerspectiveCameraSet, PerspectiveCameraSet.Builder> implements PerspectiveCameraSet.Builder {
             private final GeyserCameraPreset.Perspective preset;
@@ -249,7 +252,7 @@ public sealed interface GeyserCameraSet extends CameraSet permits GeyserCameraSe
     /**
      * What every kind of set has.
      */
-    abstract class CommonBuilder<S extends CameraSet, B extends CameraSet.Builder<S, B>> implements CameraSet.Builder<S, B> {
+    abstract class CommonBuilder<S extends CameraSet<?>, B extends CameraSet.Builder<S, B>> implements CameraSet.Builder<S, B> {
         protected CameraEaseType easeType;
         protected float easeSeconds;
         protected CameraFade fade;

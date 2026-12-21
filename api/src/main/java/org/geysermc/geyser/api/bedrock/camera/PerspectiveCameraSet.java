@@ -35,7 +35,7 @@ import org.jetbrains.annotations.ApiStatus;
  */
 @ApiStatus.Experimental
 @ApiStatus.NonExtendable
-public interface PerspectiveCameraSet extends CameraSet {
+public interface PerspectiveCameraSet extends CameraSet<ActiveCamera> {
 
     /**
      * {@inheritDoc}

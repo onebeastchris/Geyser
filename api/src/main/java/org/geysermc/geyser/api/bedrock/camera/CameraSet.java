@@ -39,7 +39,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A camera to switch to: a preset plus anything that should change with it. Everything in one set is sent to the
- * client together. Send it with {@link CameraData#setCamera(CameraSet)}.
+ * client together. Send it with {@link CameraData#setCamera(CameraSet)}, which returns the {@link ActiveCamera} it
+ * switched to.
  * <p>
  * There is one kind of set per kind of preset, so only what the preset can do can be set:
  * <ul>
@@ -47,17 +48,18 @@ import org.jspecify.annotations.Nullable;
  *     <li>{@link #follow(FollowPreset)}: offsets, and an entity to follow</li>
  *     <li>{@link #perspective(PerspectivePreset)}: the player's own view</li>
  * </ul>
- * The entity looked at or followed and the {@link #fov() field of view} are kept from before when they are not set
- * here, as long as the new preset supports them.
+ * A set describes the camera completely: an entity it does not look at or follow is dropped. Only the
+ * {@link #fov() field of view} is kept from before when the set leaves it out, since it belongs to the connection.
  * <p>
  * A set without entities can be sent to any number of connections. A set holding a
  * {@link org.geysermc.geyser.api.entity.type.GeyserEntity} only works on the connection that entity belongs to.
  *
+ * @param <C> the camera {@link CameraData#setCamera(CameraSet)} returns for this kind of set
  * @since 2.13.0
  */
 @ApiStatus.Experimental
 @ApiStatus.NonExtendable
-public interface CameraSet {
+public interface CameraSet<C extends ActiveCamera> {
 
     /**
      * Gets the preset to switch to.
@@ -156,7 +158,7 @@ public interface CameraSet {
      * @param <B> the builder itself
      * @since 2.13.0
      */
-    interface Builder<S extends CameraSet, B extends Builder<S, B>> extends GenericBuilder<S> {
+    interface Builder<S extends CameraSet<?>, B extends Builder<S, B>> extends GenericBuilder<S> {
 
         /**
          * Sets how the camera eases from the previous camera to this one. The client ignores an ease into a first

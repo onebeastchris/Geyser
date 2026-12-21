@@ -46,7 +46,12 @@ import org.cloudburstmc.protocol.bedrock.packet.PlayerFogPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetHudPacket;
 import org.cloudburstmc.protocol.common.NamedDefinition;
 import org.cloudburstmc.protocol.common.util.OptionalBoolean;
+import org.geysermc.geyser.api.bedrock.camera.ActiveCamera;
 import org.geysermc.geyser.api.bedrock.camera.CameraAnimation;
+import org.geysermc.geyser.api.bedrock.camera.FollowCamera;
+import org.geysermc.geyser.api.bedrock.camera.FollowCameraSet;
+import org.geysermc.geyser.api.bedrock.camera.FreeCamera;
+import org.geysermc.geyser.api.bedrock.camera.FreeCameraSet;
 import org.geysermc.geyser.api.bedrock.camera.CameraControlScheme;
 import org.geysermc.geyser.api.bedrock.camera.CameraData;
 import org.geysermc.geyser.api.bedrock.camera.CameraEaseType;
@@ -135,10 +140,10 @@ public class GeyserCameraData implements CameraData {
     private volatile long fadeEndsAt;
 
     // What the API last asked for. The client keeps most of it until Geyser undoes it.
-    // All state is changed on the session's event loop only; the API queues its changes there. Fields the getters read
-    // are volatile.
+    // Only changed on the session's event loop, where the API's changes run too; the getters read the volatile ones
+    // from any thread.
     private volatile @Nullable Identifier preset;
-    private volatile @Nullable GeyserCameraSet currentSet;
+    private volatile @Nullable GeyserCameraSet<?> currentSet;
     private volatile @Nullable Entity attachedEntity;
     private volatile @Nullable Entity lookAtEntity;
     private @Nullable Vector3f lookAtOffset;
@@ -172,6 +177,11 @@ public class GeyserCameraData implements CameraData {
      */
     private final Set<Identifier> untargetedPresets = new HashSet<>();
     private int activations;
+    /**
+     * Counts the switches an {@link ActiveCamera} is outdated by. Spectating does not count, since the camera from
+     * before comes back after it.
+     */
+    private volatile int generation;
     private volatile @Nullable CompletableFuture<Boolean> runningAnimation;
     /**
      * The last pose asked for per free preset. The client keeps each one, even through a clear, but spectating moves
@@ -206,6 +216,7 @@ public class GeyserCameraData implements CameraData {
     }
 
     private void clear() {
+        nextGeneration();
         CameraInstructionPacket packet = new CameraInstructionPacket();
         if (attachedEntity != null) {
             packet.setDetachFromEntity(OptionalBoolean.of(true));
@@ -273,12 +284,15 @@ public class GeyserCameraData implements CameraData {
     public void sendCameraFade(@NonNull CameraFade fade) {
         Objects.requireNonNull(fade, "fade cannot be null!");
         CameraFadeInstruction instruction = toBedrock(fade);
-        session.ensureInEventLoop(() -> {
-            CameraInstructionPacket packet = new CameraInstructionPacket();
-            packet.setFadeInstruction(instruction);
-            session.sendUpstreamPacket(packet);
-            fadeSent(instruction);
-        });
+        session.ensureInEventLoop(() -> sendFade(instruction));
+    }
+
+    private void sendFade(CameraFadeInstruction fade) {
+        CameraInstructionPacket packet = new CameraInstructionPacket();
+        packet.setFadeInstruction(fade);
+        // Not held back while spectating: a fade only covers the screen
+        session.sendUpstreamPacket(packet);
+        fadeSent(fade);
     }
 
     private void fadeSent(CameraFadeInstruction fade) {
@@ -450,28 +464,45 @@ public class GeyserCameraData implements CameraData {
     }
 
     @Override
-    public void setCamera(@NonNull CameraSet camera) {
+    public <C extends ActiveCamera> C setCamera(@NonNull CameraSet<C> camera) {
+        GeyserCameraSet<C> set = validate(camera);
+        // On the calling thread, since a CameraFade implemented outside Geyser could throw here
+        CameraFadeInstruction fade = set.fade() == null ? null : toBedrock(set.fade());
+        Active handle = handleFor(set);
+        session.ensureInEventLoop(() -> switchTo(set, fade, handle));
+        return handle.self();
+    }
+
+    /**
+     * Checks a set on the thread it comes from, so the caller gets the exception.
+     */
+    @SuppressWarnings("unchecked")
+    private <C extends ActiveCamera> GeyserCameraSet<C> validate(CameraSet<C> camera) {
         Objects.requireNonNull(camera, "camera cannot be null!");
-        if (!(camera instanceof GeyserCameraSet set)) {
+        if (!(camera instanceof GeyserCameraSet<?> set)) {
             throw new IllegalArgumentException("Camera sets must be created with CameraSet.free(), follow() or perspective()");
         }
         // The kind of set only offers what its kind of preset can do, so only registration and entities are left to check
-        CameraPresetRegistry.Entry entry = requirePreset(set.preset());
+        requirePreset(set.preset());
         if (set.lookAt() != null) {
             requireOwnEntity(set.lookAt());
         }
         if (set.attachedTo() != null) {
             requireOwnEntity(set.attachedTo());
         }
-        // On the calling thread, since a CameraFade implemented outside Geyser could throw here
-        CameraFadeInstruction fade = set.fade() == null ? null : toBedrock(set.fade());
-        session.ensureInEventLoop(() -> switchTo(set, entry, fade));
+        return (GeyserCameraSet<C>) set;
     }
 
-    private void switchTo(GeyserCameraSet set, CameraPresetRegistry.Entry entry, @Nullable CameraFadeInstruction fade) {
-        // Checked when the set was asked for; an entity removed since is left out
-        Entity lookAt = spawned(set.lookAt());
-        Entity attach = spawned(set.attachedTo());
+    /**
+     * Sends a set. A set describes the camera completely, so an entity it does not look at or follow is dropped.
+     *
+     * @param fade a fade sent together with the set
+     */
+    private void switchTo(GeyserCameraSet<?> set, @Nullable CameraFadeInstruction fade, Active handle) {
+        CameraPresetRegistry.Entry entry = presets.get(set.preset().identifier());
+        // Checked when the set was asked for; an entity removed since is dropped
+        Entity lookAt = entry.canLookAt() ? spawned(set.lookAt()) : null;
+        Entity attach = entry.canAttach() ? spawned(set.attachedTo()) : null;
 
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setFadeInstruction(fade);
@@ -479,8 +510,7 @@ public class GeyserCameraData implements CameraData {
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
         // The client does not move the camera for an eased set while it looks at an entity, so that set is sent as a cut (1.26.70)
-        boolean looksAt = lookAt != null || lookAtEntity != null && entry.canLookAt();
-        if (set.easeType() != null && !looksAt) {
+        if (set.easeType() != null && lookAt == null) {
             instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
         }
 
@@ -500,18 +530,21 @@ public class GeyserCameraData implements CameraData {
         applyOffsets(instruction, entry, set);
         packet.setSetInstruction(instruction);
 
-        dropUnsupportedBindings(packet, entry);
-        if (lookAt != null) {
-            this.lookAtEntity = lookAt;
-            this.lookAtOffset = set.lookAtOffset();
+        Identifier left = this.preset;
+        // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
+        // after a target added with it applies to every free preset.
+        boolean removeTarget = lookAtEntity != null && (lookAt == null || !entry.identifier().equals(left));
+        this.lookAtEntity = lookAt;
+        this.lookAtOffset = lookAt == null ? null : set.lookAtOffset();
+        if (attachedEntity != null && attach == null) {
+            // Reaches the preset being left; activated() frees the new one
+            packet.setDetachFromEntity(OptionalBoolean.of(true));
         }
-        if (attach != null) {
-            this.attachedEntity = attach;
-        }
+        this.attachedEntity = attach;
         resendBindings(packet);
-        if (packet.getRemoveTarget().orElse(false)) {
-            // Applies after the target, which reached every free preset
-            untargetedPresets.add(preset);
+        if (removeTarget) {
+            packet.setRemoveTarget(OptionalBoolean.of(true));
+            untargetedPresets.add(left);
         }
 
         if (set.fov() != null) {
@@ -520,10 +553,12 @@ public class GeyserCameraData implements CameraData {
         }
 
         // A set made while spectating is sent later without its fade
-        if (packet.getFadeInstruction() != null && !spectating) {
-            fadeSent(packet.getFadeInstruction());
+        if (fade != null && !spectating) {
+            fadeSent(fade);
         }
         send(packet);
+        nextGeneration();
+        handle.generation = this.generation;
         activated(entry, set, Pose.of(instruction));
     }
 
@@ -531,69 +566,28 @@ public class GeyserCameraData implements CameraData {
         return entity instanceof Entity own && own.isValid() ? own : null;
     }
 
-    @Override
-    public void attachTo(@Nullable GeyserEntity entity) {
-        Entity checked = null;
-        if (entity != null) {
-            checked = requireOwnEntity(entity);
-            CameraPresetRegistry.Entry entry = currentEntry();
-            if (entry == null || !entry.canAttach()) {
-                throw new IllegalStateException("Only presets inheriting from minecraft:follow_orbit or minecraft:fixed_boom can follow an entity; switch to one first");
-            }
-        }
-        Entity attach = checked;
-        session.ensureInEventLoop(() -> attachTo0(attach));
-    }
-
-    private void attachTo0(@Nullable Entity attach) {
+    private void attachTo(@Nullable Entity entity) {
         CameraInstructionPacket packet = new CameraInstructionPacket();
-        if (attach == null) {
+        if (entity == null) {
             if (attachedEntity == null) {
                 return;
             }
             packet.setDetachFromEntity(OptionalBoolean.of(true));
             this.attachedEntity = null;
+            detachedPresets.add(preset);
         } else {
-            CameraPresetRegistry.Entry entry = currentEntry();
-            // A switch or removal queued before this one wins
-            if (!attach.isValid() || entry == null || !entry.canAttach()) {
+            if (!entity.isValid()) {
                 return;
             }
-            packet.setAttachInstruction(new CameraAttachToEntityInstruction(attach.geyserId()));
-            this.attachedEntity = attach;
-            this.attachSent = true;
-            this.detachedPresets.clear();
+            this.attachedEntity = entity;
+            resendBindings(packet);
         }
         send(packet);
     }
 
-    @Override
-    public void lookAt(@Nullable GeyserEntity entity) {
-        lookAt0(entity, null);
-    }
-
-    @Override
-    public void lookAt(@NonNull GeyserEntity entity, @NonNull Vector3f offset) {
-        Objects.requireNonNull(entity, "entity cannot be null!");
-        lookAt0(entity, CameraValidation.finite(Objects.requireNonNull(offset, "offset cannot be null!"), "offset"));
-    }
-
-    private void lookAt0(@Nullable GeyserEntity entity, @Nullable Vector3f offset) {
-        Entity checked = null;
-        if (entity != null) {
-            checked = requireOwnEntity(entity);
-            CameraPresetRegistry.Entry entry = currentEntry();
-            if (entry == null || !entry.canLookAt()) {
-                throw new IllegalStateException("Only presets inheriting from minecraft:free can look at an entity; switch to one first");
-            }
-        }
-        Entity target = checked;
-        session.ensureInEventLoop(() -> lookAt1(target, offset));
-    }
-
-    private void lookAt1(@Nullable Entity target, @Nullable Vector3f offset) {
+    private void lookAt(@Nullable Entity entity, @Nullable Vector3f offset) {
         CameraInstructionPacket packet = new CameraInstructionPacket();
-        if (target == null) {
+        if (entity == null) {
             if (lookAtEntity == null) {
                 return;
             }
@@ -602,16 +596,12 @@ public class GeyserCameraData implements CameraData {
             this.lookAtEntity = null;
             this.lookAtOffset = null;
         } else {
-            CameraPresetRegistry.Entry entry = currentEntry();
-            // A switch or removal queued before this one wins
-            if (!target.isValid() || entry == null || !entry.canLookAt()) {
+            if (!entity.isValid()) {
                 return;
             }
-            packet.setTargetInstruction(new CameraTargetInstruction(offset, target.geyserId()));
-            this.lookAtEntity = target;
+            this.lookAtEntity = entity;
             this.lookAtOffset = offset;
-            this.targetSent = true;
-            this.untargetedPresets.clear();
+            resendBindings(packet);
         }
         send(packet);
     }
@@ -661,7 +651,7 @@ public class GeyserCameraData implements CameraData {
         return finished;
     }
 
-    private void play(GeyserCameraAnimation geyserAnimation, CameraPresetRegistry.Entry entry, CompletableFuture<Boolean> finished) {
+    private void play(GeyserCameraAnimation animation, CameraPresetRegistry.Entry entry, CompletableFuture<Boolean> finished) {
         if (isAnimationPlaying() || spectating) {
             finished.complete(false);
             return;
@@ -670,14 +660,14 @@ public class GeyserCameraData implements CameraData {
         // When the animation ends the client puts the camera at the pose of the last set, so this set carries the end pose
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
-        instruction.setPos(geyserAnimation.restingPoint());
-        CameraRotationKeyFrame end = geyserAnimation.lastRotation();
+        instruction.setPos(animation.restingPoint());
+        CameraRotationKeyFrame end = animation.lastRotation();
         instruction.setRot(upright(end.pitch(), end.yaw()));
         restoreFreePose(instruction, entry);
 
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setSetInstruction(instruction);
-        packet.setSplineInstruction(geyserAnimation.toBedrock());
+        packet.setSplineInstruction(animation.toBedrock());
         if (lookAtEntity != null) {
             packet.setRemoveTarget(OptionalBoolean.of(true));
             untargetedPresets.add(preset);
@@ -687,8 +677,9 @@ public class GeyserCameraData implements CameraData {
         dropUnsupportedBindings(packet, entry);
         send(packet);
 
-        long length = (long) (geyserAnimation.durationSeconds() * 1e9) + NETWORK_MARGIN;
+        long length = (long) (animation.durationSeconds() * 1e9) + NETWORK_MARGIN;
         this.animationEndsAt = System.nanoTime() + length;
+        nextGeneration();
         activated(entry, null, Pose.of(instruction));
 
         this.runningAnimation = finished;
@@ -722,7 +713,7 @@ public class GeyserCameraData implements CameraData {
     }
 
     @Override
-    public @Nullable CameraSet currentSet() {
+    public @Nullable CameraSet<?> currentSet() {
         return currentSet;
     }
 
@@ -747,12 +738,119 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * Called when the player disconnects. Scheduled tasks no longer run then, so an animation's future is completed here.
+     * Called when the session closes, after which scheduled tasks no longer run.
      */
     public void onDisconnect() {
         CompletableFuture<Boolean> animation = this.runningAnimation;
         if (animation != null) {
             animation.complete(false);
+        }
+    }
+
+    /**
+     * Outdates the {@link ActiveCamera}s handed out so far.
+     */
+    private void nextGeneration() {
+        this.generation++;
+    }
+
+    private Active handleFor(GeyserCameraSet<?> set) {
+        if (set instanceof GeyserCameraSet.Free free) {
+            return new Free(free);
+        }
+        if (set instanceof GeyserCameraSet.Follow follow) {
+            return new Follow(follow);
+        }
+        return new Active(set);
+    }
+
+    /**
+     * Changes the camera it was handed out for, as long as that camera was not switched away from since.
+     */
+    private class Active implements ActiveCamera {
+        private final GeyserCameraSet<?> set;
+        /**
+         * The generation the switch made, or -1 until the switch was applied.
+         */
+        private volatile int generation = -1;
+
+        Active(GeyserCameraSet<?> set) {
+            this.set = set;
+        }
+
+        @SuppressWarnings("unchecked")
+        <C extends ActiveCamera> C self() {
+            return (C) this;
+        }
+
+        @Override
+        public CameraSet<?> set() {
+            return set;
+        }
+
+        @Override
+        public boolean isActive() {
+            return generation == GeyserCameraData.this.generation;
+        }
+
+        void ifActive(Runnable change) {
+            // Queued behind the switch that made this camera, so it is active by then unless something switched since
+            session.ensureInEventLoop(() -> {
+                if (isActive()) {
+                    change.run();
+                }
+            });
+        }
+    }
+
+    private final class Free extends Active implements FreeCamera {
+        Free(GeyserCameraSet.Free set) {
+            super(set);
+        }
+
+        @Override
+        public FreeCameraSet set() {
+            return (FreeCameraSet) super.set();
+        }
+
+        @Override
+        public void lookAt(@NonNull GeyserEntity entity) {
+            Entity target = requireOwnEntity(Objects.requireNonNull(entity, "entity cannot be null!"));
+            ifActive(() -> GeyserCameraData.this.lookAt(target, null));
+        }
+
+        @Override
+        public void lookAt(@NonNull GeyserEntity entity, @NonNull Vector3f offset) {
+            Entity target = requireOwnEntity(Objects.requireNonNull(entity, "entity cannot be null!"));
+            Vector3f checked = CameraValidation.finite(Objects.requireNonNull(offset, "offset cannot be null!"), "offset");
+            ifActive(() -> GeyserCameraData.this.lookAt(target, checked));
+        }
+
+        @Override
+        public void stopLookingAt() {
+            ifActive(() -> GeyserCameraData.this.lookAt(null, null));
+        }
+    }
+
+    private final class Follow extends Active implements FollowCamera {
+        Follow(GeyserCameraSet.Follow set) {
+            super(set);
+        }
+
+        @Override
+        public FollowCameraSet set() {
+            return (FollowCameraSet) super.set();
+        }
+
+        @Override
+        public void attachTo(@NonNull GeyserEntity entity) {
+            Entity attach = requireOwnEntity(Objects.requireNonNull(entity, "entity cannot be null!"));
+            ifActive(() -> GeyserCameraData.this.attachTo(attach));
+        }
+
+        @Override
+        public void followPlayer() {
+            ifActive(() -> GeyserCameraData.this.attachTo(null));
         }
     }
 
@@ -800,6 +898,7 @@ public class GeyserCameraData implements CameraData {
         if (entry == null || !entry.canMove()) {
             return;
         }
+        nextGeneration();
         CameraInstructionPacket packet = new CameraInstructionPacket();
         packet.setClear(true);
         send(packet);
@@ -954,21 +1053,12 @@ public class GeyserCameraData implements CameraData {
     }
 
     /**
-     * Detaches or stops looking at an entity when the preset about to be sent cannot do that.
+     * Detaches when the preset about to be sent cannot follow an entity.
      */
     private void dropUnsupportedBindings(CameraInstructionPacket packet, CameraPresetRegistry.Entry entry) {
         if (attachedEntity != null && !entry.canAttach()) {
             packet.setDetachFromEntity(OptionalBoolean.of(true));
             this.attachedEntity = null;
-        }
-        if (lookAtEntity != null && !entry.identifier().equals(preset)) {
-            // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
-            // and the target that resendBindings adds applies to the new one.
-            packet.setRemoveTarget(OptionalBoolean.of(true));
-            if (!entry.canLookAt()) {
-                this.lookAtEntity = null;
-                this.lookAtOffset = null;
-            }
         }
     }
 
@@ -1024,7 +1114,7 @@ public class GeyserCameraData implements CameraData {
      *
      * @param pose the position and rotation the set sent, if any
      */
-    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set, @Nullable Pose pose) {
+    private void activated(CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet<?> set, @Nullable Pose pose) {
         this.preset = entry.identifier();
         this.currentSet = set;
         this.activations++;
@@ -1081,7 +1171,7 @@ public class GeyserCameraData implements CameraData {
      * Sends the set's offsets, or the preset's own ones if an earlier set replaced them. The client keeps offsets per
      * preset, even through a clear.
      */
-    private void applyOffsets(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet set) {
+    private void applyOffsets(CameraSetInstruction instruction, CameraPresetRegistry.Entry entry, @Nullable GeyserCameraSet<?> set) {
         if (set != null && (set.viewOffset() != null || set.entityOffset() != null)) {
             instruction.setViewOffset(set.viewOffset() != null ? set.viewOffset() : ownViewOffset(entry));
             instruction.setEntityOffset(set.entityOffset() != null ? set.entityOffset() : ownEntityOffset(entry));

@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  */
 @ApiStatus.Experimental
 @ApiStatus.NonExtendable
-public interface FreeCameraSet extends CameraSet {
+public interface FreeCameraSet extends CameraSet<FreeCamera> {
 
     /**
      * {@inheritDoc}
@@ -81,8 +81,8 @@ public interface FreeCameraSet extends CameraSet {
     /**
      * Gets the entity the camera keeps looking at.
      *
-     * @return the entity, or null to keep the current one
-     * @see CameraData#lookAt(GeyserEntity)
+     * @return the entity, or null to look at none
+     * @see FreeCamera#lookAt(GeyserEntity)
      * @since 2.13.0
      */
     @Nullable GeyserEntity lookAt();

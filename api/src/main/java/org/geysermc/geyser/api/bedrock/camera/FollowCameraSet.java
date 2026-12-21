@@ -43,7 +43,7 @@ import org.jspecify.annotations.Nullable;
  */
 @ApiStatus.Experimental
 @ApiStatus.NonExtendable
-public interface FollowCameraSet extends CameraSet {
+public interface FollowCameraSet extends CameraSet<FollowCamera> {
 
     /**
      * {@inheritDoc}
@@ -74,8 +74,8 @@ public interface FollowCameraSet extends CameraSet {
     /**
      * Gets the entity the camera follows instead of the player.
      *
-     * @return the entity, or null to keep the current one
-     * @see CameraData#attachTo(GeyserEntity)
+     * @return the entity, or null to follow the player
+     * @see FollowCamera#attachTo(GeyserEntity)
      * @since 2.13.0
      */
     @Nullable GeyserEntity attachedTo();
