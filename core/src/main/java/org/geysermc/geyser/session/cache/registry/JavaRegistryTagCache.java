@@ -76,8 +76,11 @@ public final class JavaRegistryTagCache implements JavaRegistryProvider {
         registryCache.load(registryData);
     }
 
-    public void loadTags(Optional<GeyserSession> session, ClientboundUpdateTagsPacket tagsPacket) {
-        tagCache.loadPacket(session, tagsPacket);
+    /**
+     * @return whether the tags changed
+     */
+    public boolean loadTags(Optional<GeyserSession> session, ClientboundUpdateTagsPacket tagsPacket) {
+        return tagCache.loadPacket(session, tagsPacket);
     }
 
     public void freeze() {

@@ -225,6 +225,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.HandPreference;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerAction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.ResolvableProfile;
+import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
 import org.geysermc.mcprotocollib.protocol.data.game.setting.ChatVisibility;
 import org.geysermc.mcprotocollib.protocol.data.game.setting.ParticleStatus;
 import org.geysermc.mcprotocollib.protocol.data.game.setting.SkinPart;
@@ -234,6 +235,7 @@ import org.geysermc.mcprotocollib.protocol.data.handshake.HandshakeIntent;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundClientInformationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.serverbound.ServerboundAcceptCodeOfConductPacket;
 import org.geysermc.mcprotocollib.protocol.packet.cookie.serverbound.ServerboundCookieResponsePacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundUpdateRecipesPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandSignedPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerAbilitiesPacket;
@@ -551,6 +553,26 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final Int2ObjectMap<List<String>> javaToBedrockRecipeIds = new Int2ObjectOpenHashMap<>();
 
     private final Int2ObjectMap<GeyserRecipe> craftingRecipes = new Int2ObjectOpenHashMap<>();
+
+    /**
+     * The Bedrock recipe IDs of every recipe book entry the client has, by the entry's contents without its Java and group ID.
+     * Lets a resent recipe book only send the client recipes it doesn't have yet.
+     */
+    private final Map<RecipeDisplayEntry, List<String>> bookRecipes = new Object2ObjectOpenHashMap<>();
+
+    /**
+     * The recipes last sent outside the recipe book. Null makes the next resend clear the client's recipes, as it may have
+     * recipes that aren't in the recipe book, or that use old tags.
+     */
+    @Setter
+    private @Nullable ClientboundUpdateRecipesPacket lastRecipeUpdate;
+
+    /**
+     * Recipes the server resent unchanged, which weren't sent to the client yet. The recipe book that follows decides
+     * whether the client keeps its recipes, and sends these again only if it can't.
+     */
+    @Setter
+    private @Nullable ClientboundUpdateRecipesPacket deferredRecipeUpdate;
     @Setter
     private Pair<CraftingRecipeData, GeyserRecipe> lastCreatedRecipe = null; // TODO try to prevent sending duplicate recipes
     private final AtomicInteger lastRecipeNetId;

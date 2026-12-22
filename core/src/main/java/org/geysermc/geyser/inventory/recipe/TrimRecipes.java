@@ -47,7 +47,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.ArmorTrim;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
-import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.SmithingRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemStackSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.SmithingTrimDemoSlotDisplay;
@@ -85,13 +84,13 @@ public final class TrimRecipes {
         session.javaRegistries().registry(JavaRegistries.TRIM_PATTERN).forEachEntry(pattern -> bedrockTrimPatterns.add(translateJavaTrimPattern(session, pattern)));
     }
 
-    public GeyserSmithingRecipe<?> addSmithingRecipe(RecipeDisplayEntry entry, SmithingRecipeDisplay recipe, int netId) {
+    public GeyserSmithingRecipe<?> addSmithingRecipe(SmithingRecipeDisplay recipe, int netId) {
         if (recipe.result() instanceof SmithingTrimDemoSlotDisplay) {
-            GeyserSmithingRecipe.Trim trimRecipe = GeyserSmithingRecipe.Trim.of(entry.id(), netId, recipe);
+            GeyserSmithingRecipe.Trim trimRecipe = GeyserSmithingRecipe.Trim.of(netId, netId, recipe);
             smithingTrimRecipes.add(trimRecipe);
             return trimRecipe;
         } else {
-            GeyserSmithingRecipe.Transform transformRecipe = GeyserSmithingRecipe.Transform.of(entry.id(), netId, recipe);
+            GeyserSmithingRecipe.Transform transformRecipe = GeyserSmithingRecipe.Transform.of(netId, netId, recipe);
             smithingTransformRecipes.add(transformRecipe);
             return transformRecipe;
         }

@@ -28,6 +28,7 @@ package org.geysermc.geyser.translator.protocol.java;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.kyori.adventure.key.Key;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
@@ -62,11 +63,13 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundUpdateRecipesPacket.SelectableRecipe;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.geysermc.geyser.inventory.recipe.RecipeUtil.CARTOGRAPHY_RECIPES;
 
@@ -98,6 +101,15 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
 
     @Override
     public void translate(GeyserSession session, ClientboundUpdateRecipesPacket packet) {
+        if (session.isCleanRecipesRequired() && isUnchanged(session.getLastRecipeUpdate(), packet)) {
+            // Only the recipe book that follows shows whether a recipe was removed, which needs the client's recipes cleared
+            session.setDeferredRecipeUpdate(packet);
+        } else {
+            sendRecipes(session, packet);
+        }
+    }
+
+    static void sendRecipes(GeyserSession session, ClientboundUpdateRecipesPacket packet) {
         int netId = session.getLastRecipeNetId().get();
         CraftingDataPacket craftingDataPacket = new CraftingDataPacket();
         // See JavaFinishConfigurationTranslator - avoid re-sending base recipe data in quick succession
@@ -108,6 +120,7 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
             // Java follows up with the full recipe book, where the same recipe may have a different ID than before
             session.getCraftingRecipes().clear();
             session.getJavaToBedrockRecipeIds().clear();
+            session.getBookRecipes().clear();
             session.getTrimRecipes().clearSmithingRecipes();
 
             // The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes frees,
@@ -126,6 +139,8 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
         // As we now populate recipes that can differ,
         // we need to ensure the next crafting packet resets the client's known recipes
         session.setCleanRecipesRequired(true);
+        session.setLastRecipeUpdate(packet);
+        session.setDeferredRecipeUpdate(null);
 
         boolean oldSmithingTable;
         int[] smithingBase = packet.getItemSets().get(SMITHING_BASE);
@@ -230,7 +245,17 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
         session.sendUpstreamPacket(slotPacket);
     }
 
-    private ItemDescriptorWithCount getDescriptorFromId(GeyserSession session, String bedrockId) {
+    /**
+     * Whether everything that is sent from this packet is the same as last time, so the client still has it.
+     */
+    private static boolean isUnchanged(@Nullable ClientboundUpdateRecipesPacket last, ClientboundUpdateRecipesPacket packet) {
+        return last != null
+            && last.getStonecutterRecipes().equals(packet.getStonecutterRecipes())
+            && Stream.of(SMITHING_BASE, SMITHING_TEMPLATE, SMITHING_ADDITION, BREWING_INPUT, BREWING_REAGENT)
+                .allMatch(itemSet -> Arrays.equals(last.getItemSets().get(itemSet), packet.getItemSets().get(itemSet)));
+    }
+
+    private static ItemDescriptorWithCount getDescriptorFromId(GeyserSession session, String bedrockId) {
         ItemDefinition bedrockDefinition = session.getItemMappings().getDefinition(bedrockId);
         if (bedrockDefinition != null) {
             return ItemDescriptorWithCount.fromItem(ItemData.builder().definition(bedrockDefinition).count(1).build());

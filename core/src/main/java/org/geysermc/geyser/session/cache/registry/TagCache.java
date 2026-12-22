@@ -57,10 +57,14 @@ public final class TagCache {
 
     TagCache() {}
 
-    public void loadPacket(Optional<GeyserSession> session, ClientboundUpdateTagsPacket packet) {
+    /**
+     * @return whether the tags changed
+     */
+    public boolean loadPacket(Optional<GeyserSession> session, ClientboundUpdateTagsPacket packet) {
         Map<Key, Map<Key, int[]>> allTags = packet.getTags();
         GeyserLogger logger = GeyserImpl.getInstance().getLogger();
 
+        Map<Tag<?>, IntList> previousTags = Map.copyOf(this.tags);
         this.tags.clear();
 
         for (Key registryKey : allTags.keySet()) {
@@ -98,6 +102,7 @@ public final class TagCache {
 
             loadTags(registryTags, registry, registry == JavaRegistries.ITEM);
         }
+        return !this.tags.equals(previousTags);
     }
 
     private void loadTags(Map<Key, int[]> packetTags, JavaRegistryKey<?> registry, @Deprecated boolean sort) {

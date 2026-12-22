@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -38,6 +38,10 @@ public class JavaUpdateTagsTranslator extends PacketTranslator<ClientboundUpdate
 
     @Override
     public void translate(GeyserSession session, ClientboundUpdateTagsPacket packet) {
-        ((JavaRegistryTagCache) session.javaRegistries()).loadTags(Optional.of(session), packet);
+        // Paper resends the same tags with every recipe resend
+        if (((JavaRegistryTagCache) session.javaRegistries()).loadTags(Optional.of(session), packet)) {
+            // Recipes the client has may use the old tags
+            session.setLastRecipeUpdate(null);
+        }
     }
 }

@@ -41,26 +41,42 @@ import org.geysermc.geyser.translator.inventory.SmithingInventoryTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.translator.protocol.java.inventory.JavaContainerSetSlotTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.FurnaceRecipeDisplay;
-import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.ShapedCraftingRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.ShapelessCraftingRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.SmithingRecipeDisplay;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRecipeBookAddPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundUpdateRecipesPacket;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Translator(packet = ClientboundRecipeBookAddPacket.class)
 public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRecipeBookAddPacket> {
 
     @Override
     public void translate(GeyserSession session, ClientboundRecipeBookAddPacket packet) {
-        int netId = session.getLastRecipeNetId().get();
         Int2ObjectMap<List<String>> javaToBedrockRecipeIds = session.getJavaToBedrockRecipeIds();
-        Int2ObjectMap<GeyserRecipe> geyserRecipes = session.getCraftingRecipes();
-        CraftingDataPacket craftingDataPacket = new CraftingDataPacket();
+        Map<RecipeDisplayEntry, List<String>> bookRecipes = session.getBookRecipes();
 
+        ClientboundUpdateRecipesPacket deferredUpdate = session.getDeferredRecipeUpdate();
+        if (deferredUpdate != null) {
+            session.setDeferredRecipeUpdate(null);
+            if (packet.isReplace() && session.getLastRecipeUpdate() != null && containsAll(packet, bookRecipes.keySet())) {
+                // The client keeps its recipes, but their Java IDs may have changed
+                javaToBedrockRecipeIds.clear();
+            } else {
+                // The client can't forget single recipes, so clear all of them and send everything again
+                JavaUpdateRecipesTranslator.sendRecipes(session, deferredUpdate);
+            }
+        }
+
+        int firstNetId = session.getLastRecipeNetId().get();
+        CraftingDataPacket craftingDataPacket = new CraftingDataPacket();
         UnlockedRecipesPacket recipesPacket = new UnlockedRecipesPacket();
         recipesPacket.setAction(packet.isReplace() ? UnlockedRecipesPacket.ActionType.INITIALLY_UNLOCKED : UnlockedRecipesPacket.ActionType.NEWLY_UNLOCKED);
 
@@ -70,78 +86,21 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
                 continue;
             }
 
-            RecipeDisplay display = contents.display();
-            // Hacky fix: on 26.20 and above, the client crashes when there are no furnace recipes. Furnace recipes also have to be shapeless.
-            // Before this fix, Geyser did not translate furnace recipes at all.
-            // TODO rewrite this, but properly
-            if (display instanceof FurnaceRecipeDisplay furnaceRecipe) {
-                GeyserShapelessRecipe geyserRecipe = new GeyserShapelessRecipe(contents.id(), netId, furnaceRecipe, contents.category());
-
-                List<ShapelessRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                craftingDataPacket.getShapelessData().addAll(recipeData);
-
-                List<String> bedrockRecipeIds = new ArrayList<>();
-                for (int i = 0; i < recipeData.size(); i++) {
-                    String recipeId = contents.id() + "_" + i;
-                    recipesPacket.getUnlockedRecipes().add(recipeId);
-                    bedrockRecipeIds.add(recipeId);
-                    geyserRecipes.put(netId++, geyserRecipe);
-                }
-                javaToBedrockRecipeIds.put(contents.id(), List.copyOf(bedrockRecipeIds));
-                continue;
-            }
-
-            switch (display) {
-                case ShapedCraftingRecipeDisplay shapedRecipe -> {
-                    GeyserShapedRecipe geyserRecipe = new GeyserShapedRecipe(contents.id(), netId, shapedRecipe);
-
-                    List<ShapedRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                    craftingDataPacket.getShapedData().addAll(recipeData);
-
-                    List<String> bedrockRecipeIds = new ArrayList<>();
-                    for (int i = 0; i < recipeData.size(); i++) {
-                        String recipeId = contents.id() + "_" + i;
-                        recipesPacket.getUnlockedRecipes().add(recipeId);
-                        bedrockRecipeIds.add(recipeId);
-                        geyserRecipes.put(netId++, geyserRecipe);
-                    }
-                    javaToBedrockRecipeIds.put(contents.id(), List.copyOf(bedrockRecipeIds));
-                }
-                case ShapelessCraftingRecipeDisplay shapelessRecipe -> {
-                    GeyserShapelessRecipe geyserRecipe = new GeyserShapelessRecipe(contents.id(), netId, shapelessRecipe);
-
-                    List<ShapelessRecipeData> recipeData = geyserRecipe.asRecipeData(session);
-                    craftingDataPacket.getShapelessData().addAll(recipeData);
-
-                    List<String> bedrockRecipeIds = new ArrayList<>();
-                    for (int i = 0; i < recipeData.size(); i++) {
-                        String recipeId = contents.id() + "_" + i;
-                        recipesPacket.getUnlockedRecipes().add(recipeId);
-                        bedrockRecipeIds.add(recipeId);
-                        geyserRecipes.put(netId++, geyserRecipe);
-                    }
-                    javaToBedrockRecipeIds.put(contents.id(), List.copyOf(bedrockRecipeIds));
-                }
-                case SmithingRecipeDisplay smithingRecipe -> {
-                    netId += session.getTrimRecipes().addSmithingRecipe(contents, smithingRecipe, netId).addToPacket(session, craftingDataPacket);
-                    // Smithing recipes can't be locked on Bedrock; this only stops a repeated unlock from adding it twice
-                    javaToBedrockRecipeIds.put(contents.id(), List.of());
-                }
-                default -> GeyserImpl.getInstance().getLogger().debug("Ignoring unknown recipe display type! " + entry);
-            }
+            List<String> bedrockRecipeIds = bookRecipes.computeIfAbsent(withoutPosition(contents), $ -> addRecipe(session, contents, craftingDataPacket));
+            recipesPacket.getUnlockedRecipes().addAll(bedrockRecipeIds);
+            javaToBedrockRecipeIds.put(contents.id(), bedrockRecipeIds);
         }
 
+        // Empty if the client already has all of these recipes
+        if (session.getLastRecipeNetId().get() != firstNetId) {
+            session.sendUpstreamPacket(craftingDataPacket);
+        }
         if (!recipesPacket.getUnlockedRecipes().isEmpty()) {
             // Sending an empty list here will crash the client as of 1.20.60
             // This was definitely in the codebase the entire time and did not
             // accidentally get refactored out during Java 1.21.3. :)
-            session.sendUpstreamPacket(craftingDataPacket);
             session.sendUpstreamPacket(recipesPacket);
-        } else if (!craftingDataPacket.getSmithingTransformData().isEmpty() || !craftingDataPacket.getSmithingTrimData().isEmpty()) {
-            // Smithing recipes aren't unlocked on Bedrock, and Java sends each unlocked one in a packet of its own
-            session.sendUpstreamPacket(craftingDataPacket);
         }
-        session.getLastRecipeNetId().set(netId);
 
         if (packet.isReplace() && session.getInventoryHolder() instanceof InventoryHolder<?> holder) {
             if (session.isCraftingGridHidden() && holder.translator().getGridSize() != -1) {
@@ -157,5 +116,68 @@ public class JavaRecipeBookAddTranslator extends PacketTranslator<ClientboundRec
             }
         }
         session.setCraftingGridHidden(false);
+    }
+
+    /**
+     * Adds the recipe to the packet, and returns its Bedrock recipe IDs. These come from net IDs, as Java's IDs can move to another recipe.
+     */
+    private static List<String> addRecipe(GeyserSession session, RecipeDisplayEntry contents, CraftingDataPacket craftingDataPacket) {
+        int netId = session.getLastRecipeNetId().get();
+        GeyserRecipe<?> geyserRecipe;
+        int count;
+        switch (contents.display()) {
+            // Hacky fix: on 26.20 and above, the client crashes when there are no furnace recipes. Furnace recipes also have to be shapeless.
+            // Before this fix, Geyser did not translate furnace recipes at all.
+            // TODO rewrite this, but properly
+            case FurnaceRecipeDisplay furnaceRecipe -> {
+                GeyserShapelessRecipe recipe = new GeyserShapelessRecipe(netId, netId, furnaceRecipe, contents.category());
+                List<ShapelessRecipeData> recipeData = recipe.asRecipeData(session);
+                craftingDataPacket.getShapelessData().addAll(recipeData);
+                geyserRecipe = recipe;
+                count = recipeData.size();
+            }
+            case ShapedCraftingRecipeDisplay shapedRecipe -> {
+                GeyserShapedRecipe recipe = new GeyserShapedRecipe(netId, netId, shapedRecipe);
+                List<ShapedRecipeData> recipeData = recipe.asRecipeData(session);
+                craftingDataPacket.getShapedData().addAll(recipeData);
+                geyserRecipe = recipe;
+                count = recipeData.size();
+            }
+            case ShapelessCraftingRecipeDisplay shapelessRecipe -> {
+                GeyserShapelessRecipe recipe = new GeyserShapelessRecipe(netId, netId, shapelessRecipe);
+                List<ShapelessRecipeData> recipeData = recipe.asRecipeData(session);
+                craftingDataPacket.getShapelessData().addAll(recipeData);
+                geyserRecipe = recipe;
+                count = recipeData.size();
+            }
+            case SmithingRecipeDisplay smithingRecipe -> {
+                // Smithing recipes can't be locked on Bedrock, so they have no IDs to unlock
+                session.getLastRecipeNetId().addAndGet(session.getTrimRecipes().addSmithingRecipe(smithingRecipe, netId).addToPacket(session, craftingDataPacket));
+                return List.of();
+            }
+            default -> {
+                GeyserImpl.getInstance().getLogger().debug("Ignoring unknown recipe display type! " + contents);
+                return List.of();
+            }
+        }
+
+        List<String> bedrockRecipeIds = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            bedrockRecipeIds.add(netId + "_" + i);
+            session.getCraftingRecipes().put(netId + i, geyserRecipe);
+        }
+        session.getLastRecipeNetId().set(netId + count);
+        return List.copyOf(bedrockRecipeIds);
+    }
+
+    private static boolean containsAll(ClientboundRecipeBookAddPacket packet, Set<RecipeDisplayEntry> recipes) {
+        return packet.getEntries().stream().map(entry -> withoutPosition(entry.contents())).collect(Collectors.toSet()).containsAll(recipes);
+    }
+
+    /**
+     * Java numbers recipes and their groups by their position in the server's list, so both change when another recipe is removed.
+     */
+    private static RecipeDisplayEntry withoutPosition(RecipeDisplayEntry contents) {
+        return new RecipeDisplayEntry(0, contents.display(), OptionalInt.empty(), contents.category(), null);
     }
 }

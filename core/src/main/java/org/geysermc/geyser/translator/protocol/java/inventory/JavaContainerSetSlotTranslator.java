@@ -177,6 +177,8 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             GeyserShapedRecipe geyserRecipe = new GeyserShapedRecipe(ThreadLocalRandom.current().nextInt(), newRecipeId,
                     width, height, javaIngredients, new ItemStackSlotDisplay(item));
             session.getCraftingRecipes().put(newRecipeId, geyserRecipe);
+            // The client now has a recipe that isn't in the recipe book, which only clearing its recipes removes again
+            session.setLastRecipeUpdate(null);
 
             CraftingDataPacket craftPacket = new CraftingDataPacket();
             ShapedRecipeData data = geyserRecipe.asRecipeData(session).getFirst();
@@ -225,6 +227,7 @@ public class JavaContainerSetSlotTranslator extends PacketTranslator<Clientbound
             session.getTrimRecipes().addDiscoveredRecipe(session, template, input, material, output).ifPresent(newRecipe -> {
                 CraftingDataPacket craftPacket = new CraftingDataPacket();
                 newRecipe.addToPacket(session, craftPacket);
+                session.setLastRecipeUpdate(null);
                 session.sendUpstreamPacket(craftPacket);
             });
 
