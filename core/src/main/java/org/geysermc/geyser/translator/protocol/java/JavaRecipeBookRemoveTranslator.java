@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -53,7 +53,7 @@ public class JavaRecipeBookRemoveTranslator extends PacketTranslator<Clientbound
     private List<String> getBedrockRecipes(GeyserSession session, int[] javaRecipeIds) {
         List<String> recipes = new ArrayList<>();
         for (int javaIdentifier : javaRecipeIds) {
-            List<String> bedrockRecipes = session.getJavaToBedrockRecipeIds().get(javaIdentifier);
+            List<String> bedrockRecipes = session.getJavaToBedrockRecipeIds().remove(javaIdentifier);
             // Some recipes are not (un)lockable on Bedrock edition, like furnace or stonecutter recipes.
             // So we don't store/send these.
             if (bedrockRecipes != null) {

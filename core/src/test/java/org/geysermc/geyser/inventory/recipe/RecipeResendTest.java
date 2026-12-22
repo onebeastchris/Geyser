@@ -38,6 +38,7 @@ import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
 import org.geysermc.geyser.translator.protocol.java.JavaRecipeBookAddTranslator;
+import org.geysermc.geyser.translator.protocol.java.JavaRecipeBookRemoveTranslator;
 import org.geysermc.geyser.translator.protocol.java.JavaUpdateRecipesTranslator;
 import org.geysermc.geyser.translator.protocol.java.JavaUpdateTagsTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.RecipeDisplayEntry;
@@ -46,6 +47,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.EmptySl
 import org.geysermc.mcprotocollib.protocol.data.game.recipe.display.slot.ItemSlotDisplay;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundUpdateTagsPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRecipeBookAddPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRecipeBookRemovePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundUpdateRecipesPacket;
 import org.junit.jupiter.api.Test;
 
@@ -126,6 +128,16 @@ public class RecipeResendTest {
             assertEquals(List.of(), sent(context));
             context.translate(new JavaRecipeBookAddTranslator(), book(false, 10));
             assertEquals(List.of("clear", "add 6_0", "unlock 6_0"), sent(context));
+        });
+    }
+
+    @Test
+    public void recipeTakenAndGivenBackIsUnlockedAgain() {
+        test(context -> {
+            join(context, 10);
+            context.translate(new JavaRecipeBookRemoveTranslator(), new ClientboundRecipeBookRemovePacket(new int[]{0}));
+            context.translate(new JavaRecipeBookAddTranslator(), book(false, 10));
+            assertEquals(List.of("unlock 5_0", "unlock 5_0"), sent(context));
         });
     }
 
