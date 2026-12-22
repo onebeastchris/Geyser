@@ -112,14 +112,12 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
 
             // The client's crafting grid keeps the recipe of the result it shows, which clearing the recipes frees,
             // and it uses that recipe again on its next change. So empty the grid until the recipe book has sent the recipes again.
+            // A recipe book preview is kept the same way while the grid is empty, and only goes away when a slot changes. So fill one first.
             if (session.getInventoryHolder() instanceof InventoryHolder<?> holder && holder.translator().getGridSize() != -1) {
                 int offset = holder.translator().getGridSize() == 4 ? 28 : 32;
+                sendGridSlot(session, offset, ItemData.builder().definition(session.getItemMappings().getStoredItems().barrier().getBedrockDefinition()).count(1).build());
                 for (int i = 0; i < holder.translator().getGridSize(); i++) {
-                    InventorySlotPacket slotPacket = new InventorySlotPacket();
-                    slotPacket.setContainerId(ContainerId.UI);
-                    slotPacket.setSlot(offset + i);
-                    slotPacket.setItem(ItemData.AIR);
-                    session.sendUpstreamPacket(slotPacket);
+                    sendGridSlot(session, offset + i, ItemData.AIR);
                 }
                 session.setCraftingGridHidden(true);
             }
@@ -222,6 +220,14 @@ public class JavaUpdateRecipesTranslator extends PacketTranslator<ClientboundUpd
         session.sendUpstreamPacket(craftingDataPacket);
         session.setStonecutterRecipes(stonecutterRecipeMap);
         session.getLastRecipeNetId().set(netId);
+    }
+
+    private static void sendGridSlot(GeyserSession session, int slot, ItemData item) {
+        InventorySlotPacket slotPacket = new InventorySlotPacket();
+        slotPacket.setContainerId(ContainerId.UI);
+        slotPacket.setSlot(slot);
+        slotPacket.setItem(item);
+        session.sendUpstreamPacket(slotPacket);
     }
 
     private ItemDescriptorWithCount getDescriptorFromId(GeyserSession session, String bedrockId) {
