@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,8 +29,6 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.util.Identifier;
 
-import java.util.Objects;
-
 public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel {
     private final boolean java;
 
@@ -59,6 +57,6 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.java, this.messageType());
+        return 31 * Boolean.hashCode(this.java) + this.messageType().hashCode();
     }
 }

@@ -46,6 +46,7 @@ import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
 import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
 import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
+import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundKeepAlivePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSystemChatPacket;
 import io.netty.channel.EventLoop;
@@ -240,6 +241,7 @@ public class PacketInterceptionTest {
 
             // Boar-style: a catch-all channel is a pipeline of its own, ahead of the one for the exact class
             List<String> order = new ArrayList<>();
+            registerNamed(network, bedrockChannel("other", TextPacket.class), MessagePriority.NORMAL, order, "other class");
             registerNamed(network, new PacketChannelImpl(new IdentifierImpl(Key.key("boar", "bedrock_packet")), false, BedrockPacket.class), MessagePriority.NORMAL, order, "catch-all");
             PacketChannelImpl channel = extensionChannel("x");
             new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(channel, buffer -> null, registration))
@@ -484,6 +486,49 @@ public class PacketInterceptionTest {
         return session.getDownstream().getSession();
     }
 
+    @Test
+    void channelsRunInRegistrationOrderIncludingLateOnes() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            List<String> order = new ArrayList<>();
+            registerNamed(network, bedrockChannel("all", BedrockPacket.class), MessagePriority.NORMAL, order, "all");
+            registerNamed(network, bedrockChannel("animate"), MessagePriority.NORMAL, order, "animate");
+
+            network.handleBedrockPacket(new TextPacket(), MessageDirection.SERVERBOUND);
+            assertEquals(List.of("all"), order);
+
+            order.clear();
+            network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND);
+            assertEquals(List.of("all", "animate"), order);
+
+            // The channels of this packet class were already looked up
+            registerNamed(network, bedrockChannel("late", Object.class), MessagePriority.NORMAL, order, "late");
+            order.clear();
+            network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND);
+            assertEquals(List.of("all", "animate", "late"), order);
+        });
+    }
+
+    @Test
+    void replacementOfAnotherClassContinuesWithThatClassesChannels() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            List<String> order = new ArrayList<>();
+            TextPacket replacement = new TextPacket();
+            registerNamed(network, bedrockChannel("object", Object.class), MessagePriority.NORMAL, order, "before");
+            new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(bedrockChannel("replacing", BedrockPacket.class), buffer -> null, registration))
+                    .serverbound(message -> {
+                        order.add("replacing");
+                        return replaceWith(replacement);
+                    })
+                    .register();
+            registerNamed(network, bedrockChannel("text", TextPacket.class), MessagePriority.NORMAL, order, "text");
+
+            assertSame(replacement, network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertEquals(List.of("before", "replacing", "text"), order);
+        });
+    }
+
     private static void registerNamed(GeyserNetwork network, PacketChannelImpl channel, MessagePriority priority, List<String> order, String name) {
         new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(channel, buffer -> null, registration))
                 .serverbound(priority, message -> {
@@ -499,7 +544,11 @@ public class PacketInterceptionTest {
     }
 
     private static PacketChannelImpl bedrockChannel(String name) {
-        return new PacketChannelImpl(id(name), false, AnimatePacket.class);
+        return bedrockChannel(name, AnimatePacket.class);
+    }
+
+    private static PacketChannelImpl bedrockChannel(String name, Class<?> packetClass) {
+        return new PacketChannelImpl(id(name), false, packetClass);
     }
 
     private static IdentifierImpl id(String name) {

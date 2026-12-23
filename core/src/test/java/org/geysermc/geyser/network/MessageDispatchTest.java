@@ -33,6 +33,7 @@ import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.message.ByteBufCodec;
 import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
@@ -44,12 +45,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class MessageDispatchTest {
@@ -167,6 +170,35 @@ public class MessageDispatchTest {
         ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE.createBuffer();
         buffer.write(DataType.UNSIGNED_VAR_INT, Integer.MAX_VALUE);
         assertThrows(IllegalArgumentException.class, () -> buffer.read(DataType.STRING));
+    }
+
+    @Test
+    void mixedMessageTypesAreDecodedOncePerTypeAndShared() {
+        mockContext(context -> {
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            Identifier identifier = new IdentifierImpl(Key.key("geyser_test", "mixed"));
+            AtomicInteger decodes = new AtomicInteger();
+            List<Object> seen = new ArrayList<>();
+
+            for (Class<?> type : List.of(XuidMessage.class, MutableXuidMessage.class, XuidMessage.class, MutableXuidMessage.class)) {
+                new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(new ExternalNetworkChannel(identifier, type), buffer -> {
+                    decodes.incrementAndGet();
+                    return type == XuidMessage.class ? new XuidMessage(buffer) : new MutableXuidMessage(buffer);
+                }, registration))
+                        .clientbound(message -> {
+                            seen.add(message);
+                            return MessageHandler.State.UNHANDLED;
+                        })
+                        .register();
+            }
+
+            network.handleCustomPayload("geyser_test:mixed", encodePayload("test-xuid"));
+
+            assertEquals(4, seen.size());
+            assertEquals(2, decodes.get());
+            assertSame(seen.get(0), seen.get(2));
+            assertSame(seen.get(1), seen.get(3));
+        });
     }
 
     private static byte[] encodePayload(String xuid) {

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -64,6 +64,6 @@ public class RawPacketChannelImpl extends PacketChannelImpl implements RawPacket
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.isJava(), this.packetId, this.protocolState);
+        return 31 * (31 * Boolean.hashCode(this.isJava()) + this.packetId) + Objects.hashCode(this.protocolState);
     }
 }
