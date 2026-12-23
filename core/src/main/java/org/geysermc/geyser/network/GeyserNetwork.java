@@ -40,6 +40,7 @@ import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.JavaState;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.MessageFlag;
@@ -48,6 +49,7 @@ import org.geysermc.geyser.api.network.NetworkApiException;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.PacketFlag;
 import org.geysermc.geyser.api.network.RawPacketChannel;
 import org.geysermc.geyser.api.network.ProtocolState;
@@ -116,6 +118,13 @@ public class GeyserNetwork implements Network {
             }
 
             @Override
+            public <P> Builder.@NonNull Initial<Message.PacketWrapped<MessageBuffer, P>> define(@NonNull PacketChannel<P> channel) {
+                return this.define(channel, buffer -> {
+                    throw new IllegalStateException("Typed packet channels are not decoded from bytes");
+                });
+            }
+
+            @Override
             public <T extends MessageBuffer, M extends Message<T>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageCodec<T> codec, @NonNull MessageFactory<T, M> messageFactory) {
                 return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, codec, messageFactory, registration));
             }
@@ -158,9 +167,15 @@ public class GeyserNetwork implements Network {
             }
         }
 
-        // register() guarantees at least one handler, and handlers are always the registering extension's own code
-        Object owner = handler != null ? handler : clientbound != null ? clientbound.handler() : serverbound.handler();
-        String source = sourceOf(owner, channel);
+        if (channel.isPacket() && handler == null && clientbound == null && serverbound == null) {
+            throw new NetworkRegistrationException(sourceOf(channel), "No handler was attached to packet channel '" + channel.identifier()
+                    + "' before register() was called. Packets can be sent without registering their channel.");
+        }
+
+        // Handlers, or the factory of a send-only channel, are the registering extension's own code
+        Object owner = handler != null ? handler : clientbound != null ? clientbound.handler() : serverbound != null ? serverbound.handler() : messageFactory;
+        // Packet channels name their extension, which has to match the sender in send and sendPacket
+        String source = channel.isPacket() ? sourceOf(channel) : sourceOf(owner, channel);
         String namespace = source != null ? source : "unknown";
 
         synchronized (this) {
@@ -313,6 +328,18 @@ public class GeyserNetwork implements Network {
 
         ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(channelKey, data);
         this.session.sendDownstreamPacket(packet);
+    }
+
+    @Override
+    public void sendPacket(@NonNull Extension sender, @NonNull Object packet, @NonNull MessageDirection direction, @NonNull MessageFlag... flags) {
+        String source = sender.description().id();
+        if (packet instanceof BedrockPacket bedrockPacket) {
+            this.sendBedrock(bedrockPacket, direction, Arrays.asList(flags).contains(PacketFlag.IMMEDIATE), source);
+        } else if (packet instanceof MinecraftPacket javaPacket) {
+            this.sendJava(javaPacket, direction, source);
+        } else {
+            throw new IllegalArgumentException("Expected a Bedrock (Cloudburst Protocol) or Java (MCProtocolLib) packet, got " + packet.getClass().getName());
+        }
     }
 
     private void sendBedrock(@NonNull BedrockPacket packet, @NonNull MessageDirection direction, boolean immediate, @Nullable String sender) {

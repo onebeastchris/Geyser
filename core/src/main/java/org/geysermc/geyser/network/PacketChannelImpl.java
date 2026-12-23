@@ -29,7 +29,7 @@ import org.checkerframework.checker.nullness.qual.NonNull;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.util.Identifier;
 
-public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel {
+public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel<Object> {
     private final boolean java;
 
     public PacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNull Class<?> packetType) {

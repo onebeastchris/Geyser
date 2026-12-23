@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -44,10 +44,11 @@ import org.jetbrains.annotations.ApiStatus;
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
  *
+ * @param <P> the packet class this channel handles
  * @since 2.13.0
  */
 @ApiStatus.Experimental
-public interface PacketChannel extends NetworkChannel {
+public interface PacketChannel<P> extends NetworkChannel {
 
     /**
      * Gets whether this channel handles Java edition packets
@@ -63,9 +64,10 @@ public interface PacketChannel extends NetworkChannel {
      *
      * @param extension the extension creating the channel
      * @param packetType the packet class this channel handles
+     * @param <P> the packet class
      * @return a new Bedrock packet channel
      */
-    static PacketChannel bedrock(Extension extension, Class<?> packetType) {
+    static <P> PacketChannel<P> bedrock(Extension extension, Class<P> packetType) {
         return GeyserApi.api().provider(PacketChannel.class, extension, "bedrock", packetType);
     }
 
@@ -74,9 +76,10 @@ public interface PacketChannel extends NetworkChannel {
      *
      * @param extension the extension creating the channel
      * @param packetType the packet class this channel handles
+     * @param <P> the packet class
      * @return a new Java packet channel
      */
-    static PacketChannel java(Extension extension, Class<?> packetType) {
+    static <P> PacketChannel<P> java(Extension extension, Class<P> packetType) {
         return GeyserApi.api().provider(PacketChannel.class, extension, "java", packetType);
     }
 }

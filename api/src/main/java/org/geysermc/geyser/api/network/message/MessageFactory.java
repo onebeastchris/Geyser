@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -36,7 +36,9 @@ import org.jetbrains.annotations.ApiStatus;
  */
 @FunctionalInterface
 @ApiStatus.Experimental
-public interface MessageFactory<T extends MessageBuffer, M extends Message<T>> {
+// M is bounded by define(...) instead: a bound here stops javac from inferring
+// define(channel, codec, MyMessage::new) when MyMessage has more than one constructor
+public interface MessageFactory<T extends MessageBuffer, M> {
 
     /**
      * Creates a new message from the provided buffer.

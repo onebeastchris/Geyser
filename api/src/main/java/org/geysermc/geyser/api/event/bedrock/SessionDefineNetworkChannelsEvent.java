@@ -29,6 +29,7 @@ import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
 import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageCodec;
@@ -87,6 +88,16 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public abstract <M extends Message<MessageBuffer>> Builder.Initial<M> define(NetworkChannel channel, MessageFactory<MessageBuffer, M> messageFactory);
 
     /**
+     * Defines the registration of a packet channel. Handlers receive the packet itself
+     * through {@link Message.PacketWrapped#packet()}, so no message factory is needed.
+     *
+     * @param channel the packet channel to register
+     * @param <P> the packet class
+     * @return a registration builder to configure handlers
+     */
+    public abstract <P> Builder.Initial<Message.PacketWrapped<MessageBuffer, P>> define(PacketChannel<P> channel);
+
+    /**
      * Defines the registration of a new network channel with a codec and message factory.
      *
      * @param channel the channel to register
@@ -106,7 +117,8 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public interface Builder<M extends Message<? extends MessageBuffer>> {
 
         /**
-         * Configures the pipeline for this handler.
+         * Configures the pipeline for this handler. Calling this more than once
+         * adds to the previous configuration.
          *
          * @param pipeline the pipeline consumer
          * @return the builder instance
@@ -115,6 +127,11 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
 
         /**
          * Finalizes the registration.
+         * <p>
+         * A plugin message channel without handlers is send-only: it lets
+         * {@link org.geysermc.geyser.api.network.Network#send} encode messages
+         * on the channel without listening to it. Packet channels need a handler,
+         * as packets can be sent without registering anything.
          *
          * @return the completed registration
          */

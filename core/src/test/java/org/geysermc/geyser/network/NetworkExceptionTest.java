@@ -53,30 +53,12 @@ import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mock
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class NetworkExceptionTest {
     private final NetworkChannel xuidChannel = new ExternalNetworkChannel(new IdentifierImpl(Key.key("my_extension", "xuid")), XuidMessage.class);
-
-    @Test
-    void registeringWithoutAnyHandlerThrows() {
-        mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
-            GeyserNetwork network = new GeyserNetwork(session);
-
-            NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
-                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
-                            .register()
-            );
-
-            assertNull(ex.source(), "no channel was involved yet, so blame should be unattributed");
-            assertTrue(ex.getMessage().contains("clientbound") && ex.getMessage().contains("serverbound") && ex.getMessage().contains("bidirectional"), "the message should tell the user what to call instead, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().startsWith("[Geyser Network API]"), "messages should be tagged so log readers can grep them, but was: " + ex.getMessage());
-        });
-    }
 
     @Test
     void mixingBidirectionalAndSidedThrows() {
