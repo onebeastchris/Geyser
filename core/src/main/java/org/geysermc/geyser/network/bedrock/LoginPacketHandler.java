@@ -212,7 +212,7 @@ public class LoginPacketHandler extends LoggingPacketHandler {
 
         // Fire SessionInitializeEvent here as we now know the client data
         geyser.eventBus().fire(new SessionInitializeEvent(session));
-        session.getNetwork().defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.INITIALIZED);
+        session.network().defineChannels(SessionDefineNetworkChannelsEvent.State.INITIALIZED);
 
         PlayStatusPacket playStatus = new PlayStatusPacket();
         playStatus.setStatus(PlayStatusPacket.Status.LOGIN_SUCCESS);

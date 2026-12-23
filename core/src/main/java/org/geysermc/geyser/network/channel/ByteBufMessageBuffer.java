@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,40 +23,34 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.PacketChannel;
-import org.geysermc.geyser.api.util.Identifier;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import org.geysermc.geyser.api.network.message.DataType;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
 
-public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel<Object> {
-    private final boolean java;
-
-    public PacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNull Class<?> packetType) {
-        super(identifier, packetType);
-
-        this.java = java;
+/**
+ * A Netty buffer that is read and written with the given codec.
+ */
+record ByteBufMessageBuffer(ByteBufCodec codec, ByteBuf buffer) implements MessageBuffer.Wrapped<ByteBuf> {
+    @Override
+    public <T> T read(DataType<T> type) {
+        return type.read(codec, this);
     }
 
     @Override
-    public boolean isJava() {
-        return this.java;
+    public <T> void write(DataType<T> type, T value) {
+        type.write(codec, this, value);
     }
 
     @Override
-    public boolean isPacket() {
-        return true;
-    }
-
-    // Typed packet channels share one pipeline per edition and packet class, whichever extension defined them
-    @Override
-    public boolean equals(Object o) {
-        return o != null && o.getClass() == this.getClass() && this.java == ((PacketChannelImpl) o).java
-                && this.messageType() == ((PacketChannelImpl) o).messageType();
+    public byte[] serialize() {
+        return ByteBufUtil.getBytes(buffer);
     }
 
     @Override
-    public int hashCode() {
-        return 31 * Boolean.hashCode(this.java) + this.messageType().hashCode();
+    public int length() {
+        return buffer.readableBytes();
     }
 }

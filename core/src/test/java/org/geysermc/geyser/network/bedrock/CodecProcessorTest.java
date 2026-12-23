@@ -46,7 +46,7 @@ public class CodecProcessorTest {
     @Test
     @SuppressWarnings("unchecked")
     public void testCodecs() throws Exception {
-        List<BedrockCodec> processedCodecs = GameProtocol.SUPPORTED_BEDROCK_CODECS;
+        List<BedrockCodec> processedCodecs = GameProtocol.SUPPORTED_BEDROCK_CODECS.stream().map(CodecProcessor::restrictedCodec).toList();
 
         Assertions.assertFalse(processedCodecs.isEmpty(), "No Bedrock codecs found in GameProtocol!");
 
@@ -91,12 +91,6 @@ public class CodecProcessorTest {
         // No changes on our end, we can skip checking this serializer
         if (Objects.equals(processedSerializer, baseSerializer)) {
             return;
-        }
-
-        // Only decoding is patched, packets are written by the codec's own serializer
-        if (processedSerializer instanceof CodecProcessor.ClientDecoder<T> decoder) {
-            Assertions.assertInstanceOf(baseSerializer.getClass(), decoder.original());
-            processedSerializer = decoder.fromClient();
         }
 
         // Now: check if our custom serializer extends the base one

@@ -26,47 +26,39 @@
 package org.geysermc.geyser.network.bedrock;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import lombok.Getter;
+import lombok.Setter;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
-import org.cloudburstmc.protocol.bedrock.BedrockSession;
 import org.cloudburstmc.protocol.bedrock.BedrockSessionFactory;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
-import org.cloudburstmc.protocol.bedrock.codec.PacketSerializeException;
 import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.network.channel.GeyserNetwork;
 
 import java.net.SocketAddress;
 
+/**
+ * The connection to a Bedrock client. Takes all packets through the {@link GeyserNetwork}, which gives back the ones to
+ * {@link #handle}, {@link #write} or {@link #writeImmediately}.
+ */
 public class GeyserBedrockPeer extends BedrockPeer {
+    /**
+     * Geyser doesn't support split screen, so there is only one client per connection.
+     */
+    private static final int CLIENT_ID = 0;
+
     private SocketAddress proxiedAddress;
+    /**
+     * Null until the session is created, or if that failed.
+     */
+    @Getter
+    @Setter
+    private @Nullable GeyserNetwork network;
 
     public GeyserBedrockPeer(Channel channel, BedrockSessionFactory sessionFactory) {
         super(channel, sessionFactory);
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    protected void onBedrockPacket(BedrockPacketWrapper wrapper) {
-        BedrockPacketDefinition<?> definition = this.getCodec().getPacketDefinition(wrapper.getPacketId());
-        if (definition != null && definition.getSerializer() instanceof CodecProcessor.ClientDecoder<?> decoder) {
-            // Before super, as rejected packets must not open a sub-client session or reach the login sequence
-            this.decode(wrapper, (CodecProcessor.ClientDecoder<BedrockPacket>) decoder);
-        }
-        super.onBedrockPacket(wrapper);
-    }
-
-    private void decode(BedrockPacketWrapper wrapper, CodecProcessor.ClientDecoder<BedrockPacket> decoder) {
-        BedrockPacket packet = wrapper.getPacket();
-        BedrockSession session = this.sessions.get(wrapper.getTargetSubClientId());
-        // Only installed after login, so extensions can't widen what is accepted before it
-        boolean handled = session != null && session.getPacketHandler() instanceof UpstreamPacketHandler handler
-            && handler.session.getNetwork().hasServerboundHandler(packet, wrapper.getPacketId());
-        BedrockPacketSerializer<BedrockPacket> serializer = handled ? decoder.original() : decoder.fromClient();
-        try {
-            serializer.deserialize(wrapper.getPacketBuffer().slice().skipBytes(wrapper.getHeaderLength()), this.getCodecHelper(), packet);
-        } catch (Exception e) {
-            throw new PacketSerializeException("Error whilst deserializing " + packet, e);
-        }
     }
 
     public SocketAddress getRealAddress() {
@@ -76,5 +68,71 @@ public class GeyserBedrockPeer extends BedrockPeer {
 
     public void setProxiedAddress(SocketAddress proxiedAddress) {
         this.proxiedAddress = proxiedAddress;
+    }
+
+    @Override
+    public void channelActive(ChannelHandlerContext ctx) throws Exception {
+        super.channelActive(ctx); // Creates the session
+        if (network != null) {
+            network.defineChannels(SessionDefineNetworkChannelsEvent.State.CREATED);
+        }
+    }
+
+    @Override
+    protected void onBedrockPacket(BedrockPacketWrapper wrapper) {
+        if (network != null && wrapper.getTargetSubClientId() == CLIENT_ID) {
+            network.fromClient(wrapper.getPacket(), wrapper.getPacketBuffer());
+        }
+    }
+
+    /**
+     * Has Geyser handle a packet from the client.
+     */
+    public void handle(BedrockPacket packet) {
+        if (isConnected()) {
+            // The wrapper isn't released, as that would release the packet, which belongs to the caller
+            super.onBedrockPacket(BedrockPacketWrapper.create(0, CLIENT_ID, CLIENT_ID, packet, null));
+        }
+    }
+
+    @Override
+    public void sendPacket(int senderClientId, int targetClientId, BedrockPacket packet) {
+        if (network == null) {
+            write(packet);
+        } else {
+            network.toClient(packet);
+        }
+    }
+
+    @Override
+    public void sendPacketImmediately(int senderClientId, int targetClientId, BedrockPacket packet) {
+        sendPacketsImmediately(senderClientId, targetClientId, packet);
+    }
+
+    @Override
+    public void sendPacketsImmediately(int senderClientId, int targetClientId, BedrockPacket... packets) {
+        if (network == null) {
+            writeImmediately(packets);
+        } else {
+            network.toClientImmediately(packets);
+        }
+    }
+
+    /**
+     * Writes a packet to the client with the next batch.
+     */
+    public void write(BedrockPacket packet) {
+        super.sendPacket(CLIENT_ID, CLIENT_ID, packet);
+    }
+
+    /**
+     * Writes packets to the client in a batch of their own.
+     */
+    public void writeImmediately(BedrockPacket... packets) {
+        if (packets.length == 1) {
+            super.sendPacketImmediately(CLIENT_ID, CLIENT_ID, packets[0]); // In one step, so the next batch can't get in between
+        } else {
+            super.sendPacketsImmediately(CLIENT_ID, CLIENT_ID, packets);
+        }
     }
 }

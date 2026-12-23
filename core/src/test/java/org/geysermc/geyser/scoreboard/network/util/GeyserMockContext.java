@@ -71,8 +71,6 @@ public class GeyserMockContext {
 
         // GeyserEntityDataTypes static fields call Identifier.of(), which goes through GeyserApi.api().provider()
         doAnswer(InvocationOnMock::callRealMethod).when(geyserImpl).provider(any(Class.class), any(), any());
-        // And Message.Packet.of()
-        doAnswer(InvocationOnMock::callRealMethod).when(geyserImpl).provider(any(Class.class), any());
 
         try (var geyserImplMock = mockStatic(GeyserImpl.class);
              var geyserMock = mockStatic(Geyser.class)) {

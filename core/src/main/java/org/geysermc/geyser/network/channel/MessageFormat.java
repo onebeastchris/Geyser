@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,37 +23,32 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
+import org.geysermc.geyser.api.network.message.MessageCodec;
+import org.geysermc.geyser.api.network.message.MessageFactory;
 
-public abstract class BaseNetworkChannel implements NetworkChannel {
-    private final Class<?> messageType;
+import java.util.Objects;
 
-    public BaseNetworkChannel(Class<?> messageType) {
-        this.messageType = messageType;
+/**
+ * How the messages of a registration are read from bytes and written to them.
+ */
+public record MessageFormat<T extends MessageBuffer>(MessageCodec<T> codec, MessageFactory<T, ? extends Message<T>> factory) {
+
+    Message<T> decode(byte[] data) {
+        return Objects.requireNonNull(factory.create(codec.createBuffer(data)), "The message factory returned null");
     }
 
-    /**
-     * Gets the type of message this channel handles.
-     *
-     * @return the message type
-     */
-    @NonNull
-    public Class<?> messageType() {
-        return messageType;
+    byte[] encode(Message<?> message) {
+        return encode(codec, message);
     }
 
-    // Plugin channels share one pipeline per identifier, whichever extension or message type defined them
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof BaseNetworkChannel that && !this.isPacket() && !that.isPacket()
-                && this.identifier().toString().equals(that.identifier().toString());
-    }
-
-    @Override
-    public int hashCode() {
-        return this.identifier().toString().hashCode();
+    @SuppressWarnings("unchecked") // The channel an extension sends a message on says which buffer the message takes
+    static <T extends MessageBuffer> byte[] encode(MessageCodec<T> codec, Message<?> message) {
+        T buffer = codec.createBuffer();
+        ((Message<T>) message).encode(buffer);
+        return buffer.serialize();
     }
 }

@@ -28,8 +28,8 @@ package org.geysermc.geyser.network.bedrock;
 import io.netty.buffer.ByteBuf;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
+import org.cloudburstmc.protocol.bedrock.codec.compat.BedrockCompat;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.BossEventSerializer_v1001;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.InventoryContentSerializer_v1001;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.MobArmorEquipmentSerializer_v1001;
@@ -91,12 +91,19 @@ import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.session.UpstreamSession;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
- * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields.
+ * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields. The result is only used to read
+ * packets from the client, see {@link ClientPacketDecoder}. Packets to the client are always written in full.
  */
 @SuppressWarnings("deprecation")
 public class CodecProcessor {
-    private static final int MAX_PACKET_ID = 0x3ff; // Packet headers have 10 bits for it
+    /**
+     * The processed codecs by the original ones, so that all sessions of a version share one.
+     */
+    private static final Map<BedrockCodec, BedrockCodec> RESTRICTED_CODECS = new ConcurrentHashMap<>();
 
     /**
      * Generic serializer that throws an exception when trying to serialize or deserialize a packet, leading to client disconnection.
@@ -253,12 +260,23 @@ public class CodecProcessor {
     public static void updateCodec(UpstreamSession upstreamSession, String version) {
         // Support all older 1.26.4x builds
         switch (version) {
-            case "1.26.40", "1.26.41", "1.26.42", "1.26.43" -> upstreamSession.getSession().setCodec(processCodec(Bedrock_v2168.CODEC));
+            case "1.26.40", "1.26.41", "1.26.42", "1.26.43" -> upstreamSession.getSession().setCodec(Bedrock_v2168.CODEC);
         }
     }
 
+    /**
+     * Gets the processed version of the codec.
+     */
+    static BedrockCodec restrictedCodec(BedrockCodec codec) {
+        // Used until the version of the client is known, and only has the few packets that are sent before
+        if (codec.getProtocolVersion() == BedrockCompat.CODEC.getProtocolVersion()) {
+            return codec;
+        }
+        return RESTRICTED_CODECS.computeIfAbsent(codec, CodecProcessor::processCodec);
+    }
+
     @SuppressWarnings("unchecked")
-    static BedrockCodec processCodec(BedrockCodec codec) {
+    private static BedrockCodec processCodec(BedrockCodec codec) {
         BedrockCodec.Builder codecBuilder = codec.toBuilder()
             // Illegal unused serverbound EDU packets
             .updateSerializer(PhotoTransferPacket.class, ILLEGAL_SERIALIZER)
@@ -331,32 +349,7 @@ public class CodecProcessor {
             codecBuilder.updateSerializer(BossEventPacket.class, BOSS_EVENT_SERIALIZER_V1001);
         }
 
-        // The serializers above are only for packets from the client; packets to the client are written in full
-        BedrockCodec patched = codecBuilder.build();
-        codecBuilder = codec.toBuilder();
-        for (int id = 0; id <= MAX_PACKET_ID; id++) {
-            BedrockPacketDefinition<BedrockPacket> original = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(id);
-            if (original != null && patched.getPacketDefinition(id).getSerializer() != original.getSerializer()) {
-                codecBuilder.updateSerializer((Class<BedrockPacket>) original.getFactory().get().getClass(), new ClientDecoder<>(
-                    original.getSerializer(), (BedrockPacketSerializer<BedrockPacket>) patched.getPacketDefinition(id).getSerializer()));
-            }
-        }
         return codecBuilder.build();
-    }
-
-    /**
-     * Writes packets with the codec's own serializer. The codec is shared by all sessions, so {@link GeyserBedrockPeer}
-     * decodes packets from the client, with one of the serializers above unless an extension handles the packet.
-     */
-    public record ClientDecoder<T extends BedrockPacket>(BedrockPacketSerializer<T> original, BedrockPacketSerializer<T> fromClient) implements BedrockPacketSerializer<T> {
-        @Override
-        public void serialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
-            this.original.serialize(buffer, helper, packet);
-        }
-
-        @Override
-        public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
-        }
     }
 
     /**

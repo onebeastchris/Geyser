@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,51 +23,39 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.extension.Extension;
-import org.geysermc.geyser.api.util.Identifier;
-
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.network.NetworkChannel;
 
 /**
- * Represents a network channel associated with an extension.
+ * What Geyser needs to know about any channel. Two channels are equal if their handlers share a pipeline, no matter
+ * which extension made them or which message type they use.
  */
-public class ExtensionNetworkChannel extends BaseNetworkChannel {
-    private final Extension extension;
-    private final String channel;
-
-    public ExtensionNetworkChannel(@NonNull Extension extension, @NonNull String channel, @NonNull Class<?> messageType) {
-        super(messageType);
-
-        this.extension = extension;
-        this.channel = channel;
-    }
+public sealed interface GeyserChannel extends NetworkChannel permits PluginChannel, TypedPacketChannel, GeyserRawPacketChannel {
 
     /**
-     * {@inheritDoc}
+     * The ID of the extension that the channel was created for, or null if it is the channel of a plugin or mod.
      */
-    @Override
-    @NonNull
-    public Identifier identifier() {
-        return Identifier.of(this.extension.description().id(), this.channel);
-    }
+    @Nullable String extensionId();
 
     /**
-     * {@inheritDoc}
+     * The class of the messages that handlers on this channel get. For {@link TypedPacketChannel}s, the packet class.
      */
-    @Override
-    public boolean isPacket() {
+    Class<?> messageType();
+
+    /**
+     * Whether packets of this type go through this channel. They can go through several ones, but never through the ones
+     * for plugin messages.
+     */
+    default boolean matches(PacketType type) {
         return false;
     }
 
-
-    @Override
-    public String toString() {
-        return "ExtensionNetworkChannel{" +
-                "extension=" + this.extension.description().id() +
-                ", channel='" + this.channel + '\'' +
-                ", messageType=" + this.messageType() +
-                '}';
+    /**
+     * The codec for messages on this channel if the extension doesn't bring its own.
+     */
+    default ByteBufCodec defaultCodec() {
+        return ByteBufCodec.BIG_ENDIAN;
     }
 }

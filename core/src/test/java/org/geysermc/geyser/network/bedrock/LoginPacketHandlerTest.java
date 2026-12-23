@@ -38,6 +38,7 @@ import org.cloudburstmc.protocol.bedrock.packet.LoginPacket;
 import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundLoadingScreenPacket;
 import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.type.BlockMappings;
@@ -176,7 +177,6 @@ class LoginPacketHandlerTest {
         Connection(boolean encrypted) {
             when(session.xuid()).thenReturn("1");
             when(session.isClosed()).thenAnswer(call -> closed.get());
-            when(session.getNetwork().handleBedrockPacket(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
             doAnswer(call -> {
                 closed.set(true);
                 return null;
@@ -215,6 +215,7 @@ class LoginPacketHandlerTest {
         void assertHandedOver() {
             verify(session, never()).disconnect(anyString());
             verify(session, never()).forciblyCloseUpstream();
+            verify(session.network()).defineChannels(SessionDefineNetworkChannelsEvent.State.INITIALIZED);
             verify(upstream).setPacketHandler(any(UpstreamPacketHandler.class));
         }
     }

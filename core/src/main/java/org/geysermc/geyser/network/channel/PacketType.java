@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,16 +23,24 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network.message;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.message.Message;
-import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.ProtocolState;
 
-public record JavaPacketMessage<T extends MinecraftPacket>(T packet) implements Message.PacketWrapped<ByteBufMessageBuffer, T> {
+/**
+ * Everything about a packet that decides which handlers it passes.
+ *
+ * @param direction where the packet goes
+ * @param packetClass the class of the packet
+ * @param state the protocol state the ID belongs to, or null for Bedrock packets
+ * @param id the packet ID, or {@link #NO_ID} if the client's version or the protocol state doesn't have such a packet
+ */
+record PacketType(MessageDirection direction, Class<?> packetClass, @Nullable ProtocolState state, int id) {
+    static final int NO_ID = -1;
 
-    @Override
-    public void encode(@NonNull ByteBufMessageBuffer buffer) {
-        throw new UnsupportedOperationException("JavaPacketMessage does not support encoding directly to a MessageBuffer.");
+    boolean isJava() {
+        return state != null;
     }
 }

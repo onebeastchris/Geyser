@@ -102,9 +102,6 @@ public final class GameProtocol {
      * @param minecraftVersions all versions the codec supports, in ascending order
      */
     private static void register(BedrockCodec codec, String... minecraftVersions) {
-        // modify packet serializers to better fit our use
-        codec = CodecProcessor.processCodec(codec);
-
         SUPPORTED_BEDROCK_CODECS.add(codec);
         SUPPORTED_BEDROCK_PROTOCOLS.add(codec.getProtocolVersion());
 

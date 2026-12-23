@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,28 +23,36 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.impl;
+package org.geysermc.geyser.network.channel;
 
-import org.geysermc.geyser.api.extension.Extension;
-import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.NetworkDispatchException;
 
 /**
- * An identifier which redirects back to an extension.
- * <p>
- * This primarily serves to back an {@link Extension} interface
- * without an explicit call to the extension ID right away.
- * Useful in instances where the extension is still in an early
- * loading phase, but an identifier is required.
+ * How the packets of one edition are identified, written to bytes and read from them.
+ *
+ * @param <P> the superclass of all packets of the edition
  */
-public record ExtensionIdentifierImpl(Extension extension, String path) implements Identifier {
+interface PacketFormat<P> {
 
-    @Override
-    public String namespace() {
-        return this.extension.description().id();
-    }
+    Class<P> packetClass();
 
-    @Override
-    public String toString() {
-        return this.namespace() + ":" + this.path;
-    }
+    PacketType typeOf(P packet, MessageDirection direction);
+
+    /**
+     * Writes the body of the packet, without its ID.
+     */
+    byte[] encode(P packet);
+
+    /**
+     * Reads the body into a packet that the message factory of an extension made for it.
+     */
+    void fill(P packet, byte[] body);
+
+    /**
+     * Reads a packet that an extension has sent as bytes.
+     *
+     * @throws NetworkDispatchException if there can't be such a packet
+     */
+    P decode(GeyserRawPacketChannel channel, byte[] body, MessageDirection direction);
 }

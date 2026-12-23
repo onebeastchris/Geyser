@@ -1,0 +1,382 @@
+/*
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * @author GeyserMC
+ * @link https://github.com/GeyserMC/Geyser
+ */
+
+package org.geysermc.geyser.network.channel;
+
+import net.kyori.adventure.text.Component;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
+import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.api.extension.Extension;
+import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.PacketChannel;
+import org.geysermc.geyser.api.network.ProtocolState;
+import org.geysermc.geyser.api.network.RawPacketChannel;
+import org.geysermc.geyser.api.network.message.DataType;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
+import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.network.bedrock.FakeConnection;
+import org.geysermc.geyser.network.channel.TestMessages.RawBody;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.network.packet.Packet;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundDisconnectPacket;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundKeepAlivePacket;
+import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
+import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundFinishConfigurationPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHealthPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
+import org.geysermc.mcprotocollib.protocol.packet.login.clientbound.ClientboundLoginFinishedPacket;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.geysermc.geyser.network.bedrock.FakeConnection.extension;
+import static org.geysermc.geyser.network.channel.TestConnection.joined;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class HandlerRunTest {
+    private static final Extension A = extension("a");
+    private static final Extension B = extension("b");
+    private static final int TEXT_ID = FakeConnection.id(TextPacket.class);
+
+    private final List<Object> seen = new CopyOnWriteArrayList<>();
+
+    @Test
+    void handledStopsAllKindsOfPackets() {
+        for (MessageHandler.State state : new MessageHandler.State[] {null, MessageHandler.State.UNHANDLED, MessageHandler.State.HANDLED}) {
+            seen.clear();
+            try (FakeConnection connection = joined(event -> {
+                for (PacketChannel<?> channel : List.of(PacketChannel.bedrock(A, TextPacket.class),
+                    PacketChannel.java(A, ClientboundSetHealthPacket.class), PacketChannel.java(A, ServerboundChatCommandPacket.class))) {
+                    event.define(channel).bidirectional((message, direction) -> state).register();
+                    event.define(channel).bidirectional((message, direction) -> see(message.packet())).register();
+                }
+            })) {
+                sendOneOfEachKind(connection);
+
+                int expected = state == MessageHandler.State.HANDLED ? 0 : 1;
+                assertEquals(expected, connection.clientReceived(TextPacket.class).size());
+                assertEquals(expected, connection.serverReceived(ServerboundChatCommandPacket.class).size());
+                assertEquals(expected * 2, connection.translated.size());
+                assertEquals(expected * 4, seen.size());
+            }
+        }
+    }
+
+    @Test
+    void modifiedPacketsGoOn() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).bidirectional((message, direction) -> {
+                message.packet().setMessage("changed");
+                return MessageHandler.State.MODIFIED;
+            }).register();
+            event.define(RawPacketChannel.bedrock(B, TEXT_ID, RawBody.class), RawBody::new).bidirectional((message, direction) -> see(message)).register();
+        })) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            connection.clientSends(TestMessages.text("hello"));
+            connection.settle();
+
+            assertEquals("changed", connection.clientReceived(TextPacket.class).getFirst().getMessage().toString());
+            assertEquals("changed", ((TextPacket) connection.translated.getFirst()).getMessage().toString());
+            assertArrayEquals(FakeConnection.encode(TestMessages.text("changed")), ((RawBody) seen.getFirst()).bytes());
+        }
+    }
+
+    @Test
+    void replacedPacketsGoOnInAllPipelines() {
+        ClientboundSetHealthPacket original = new ClientboundSetHealthPacket(1, 2, 3);
+        ClientboundSetHealthPacket replacement = original.withHealth(20);
+        int id = TestMessages.JAVA_GAME_PACKETS.getClientboundId(original);
+        try (FakeConnection connection = joined(event -> {
+            // Another class than the one the channels after it are for
+            event.define(PacketChannel.java(A, Packet.class)).clientbound(message ->
+                message.packet() instanceof ClientboundSetHealthPacket ? null : message.replace(original)).register();
+            event.define(PacketChannel.java(A, ClientboundSetHealthPacket.class)).clientbound(message -> message.replace(message.packet().withHealth(20))).register();
+            event.define(PacketChannel.java(B, ClientboundSetHealthPacket.class)).clientbound(message -> see(message.packet())).register();
+            event.define(RawPacketChannel.java(B, ProtocolState.GAME, id, RawBody.class), RawBody::new).clientbound(message -> see(message)).register();
+        })) {
+            connection.session().network().sendPacket(extension("other"), new ServerboundChatCommandPacket("help"), MessageDirection.CLIENTBOUND);
+            connection.settle();
+
+            assertEquals(List.of(replacement), connection.translated);
+            assertEquals(replacement, seen.getFirst());
+            assertArrayEquals(FakeConnection.encode(replacement), ((RawBody) seen.get(1)).bytes());
+            assertEquals(List.of(), connection.log.messages);
+        }
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void replacementsHaveToFitTheChannel() {
+        for (Object wrong : new Object[] {new SetTimePacket(), new ServerboundChatCommandPacket("help"), "text"}) {
+            TextPacket text = TestMessages.text("hello");
+            try (FakeConnection connection = joined(event ->
+                event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(message -> ((Message.PacketWrapped) message).replace(wrong)).register()
+            )) {
+                connection.session().sendUpstreamPacket(text);
+                connection.settle();
+                assertEquals(List.of(text), connection.clientReceived(TextPacket.class));
+                assertEquals(1, connection.log.errors.size());
+            }
+        }
+    }
+
+    @Test
+    void editionsDontMixEvenOnWideChannels() {
+        try (FakeConnection connection = joined(event ->
+            event.define(PacketChannel.bedrock(A, Object.class)).clientbound(message ->
+                message.packet() instanceof TextPacket ? message.replace(new ServerboundChatCommandPacket("help")) : null).register()
+        )) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            connection.settle();
+            assertEquals(1, connection.clientReceived(TextPacket.class).size());
+            assertInstanceOf(ClassCastException.class, connection.log.errors.getFirst());
+        }
+    }
+
+    /** Even though it isn't needed, extensions can give one, such as {@code Message.Packet.of(TextPacket::new)}. */
+    @Test
+    void typedChannelsGiveThePacketDespiteAMessageFactory() {
+        TextPacket text = TestMessages.text("hello");
+        try (FakeConnection connection = joined(event ->
+            event.define(PacketChannel.bedrock(A, TextPacket.class), Message.Packet.<MessageBuffer, TextPacket>of(TextPacket::new))
+                .clientbound(message -> see(message.packet())).register()
+        )) {
+            connection.session().sendUpstreamPacket(text);
+            assertSame(text, seen.getFirst());
+        }
+    }
+
+    /** It answers some packets, closes the connection or switches the protocol state. */
+    @Test
+    void mcProtocolLibGetsJavaPacketsAfterTheHandlers() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.java(A, ClientboundKeepAlivePacket.class)).clientbound(message -> message.replace(new ClientboundKeepAlivePacket(2))).register();
+            event.define(PacketChannel.java(A, ClientboundDisconnectPacket.class)).clientbound(message -> see(message.packet())).register();
+        })) {
+            connection.serverSends(new ClientboundKeepAlivePacket(1));
+            connection.settle();
+            assertEquals(List.of(new ServerboundKeepAlivePacket(2)), connection.serverReceived(ServerboundKeepAlivePacket.class));
+
+            connection.serverSends(new ClientboundDisconnectPacket(Component.text("bye")));
+            connection.settle();
+            assertEquals(1, seen.size());
+            assertTrue(connection.session().isClosed());
+        }
+    }
+
+    @Test
+    void packetsThatEndAProtocolStateStillBelongToIt() {
+        try (FakeConnection connection = new FakeConnection()) {
+            connection.onDefine(A, SessionDefineNetworkChannelsEvent.State.CREATED, event -> {
+                Map<ProtocolState, Packet> packets = Map.of(ProtocolState.LOGIN, new ClientboundLoginFinishedPacket(null, null),
+                    ProtocolState.CONFIGURATION, new ClientboundFinishConfigurationPacket());
+                packets.forEach((state, packet) -> {
+                    int id = MinecraftCodec.CODEC.getCodec(org.geysermc.mcprotocollib.protocol.data.ProtocolState.valueOf(state.name())).getClientboundId(packet);
+                    event.define(RawPacketChannel.java(A, state, id, RawBody.class), RawBody::new)
+                        .clientbound(message -> see(event.connection().network().javaState().inbound())).register();
+                });
+            }).connect().join();
+            assertEquals(List.of(ProtocolState.LOGIN, ProtocolState.CONFIGURATION), seen);
+        }
+    }
+
+    @Test
+    void rawMessagesAreDecodedOnceAndOnlyIfNeeded() {
+        AtomicInteger decoded = new AtomicInteger();
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).serverbound(message -> MessageHandler.State.HANDLED).register();
+            for (Extension extension : List.of(A, B)) {
+                event.define(RawPacketChannel.bedrock(extension, TEXT_ID, RawBody.class), buffer -> {
+                    decoded.incrementAndGet();
+                    return new RawBody(buffer);
+                }).bidirectional((message, direction) -> see(message)).register();
+            }
+            event.define(RawPacketChannel.bedrock(B, TEXT_ID, OtherBody.class), OtherBody::new).clientbound(message -> see(message)).register();
+        })) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            assertEquals(1, decoded.get());
+            assertSame(seen.get(0), seen.get(1));
+            assertInstanceOf(OtherBody.class, seen.get(2));
+
+            connection.clientSends(TestMessages.text("hello"));
+            connection.settle();
+            assertEquals(1, decoded.get());
+        }
+    }
+
+    @Test
+    void rawMessagesCantBeModified() {
+        TextPacket text = TestMessages.text("hello");
+        try (FakeConnection connection = joined(event -> {
+            event.define(RawPacketChannel.bedrock(A, TEXT_ID, RawBody.class), RawBody::new).clientbound(message -> {
+                message.bytes()[0]++;
+                return MessageHandler.State.MODIFIED;
+            }).register();
+            event.define(RawPacketChannel.bedrock(B, TEXT_ID, RawBody.class), RawBody::new).clientbound(message -> see(message)).register();
+        })) {
+            connection.session().sendUpstreamPacket(text);
+            connection.settle();
+
+            assertEquals(1, connection.log.errors.size());
+            assertArrayEquals(FakeConnection.encode(text), ((RawBody) seen.getFirst()).bytes());
+            assertEquals(List.of(text), connection.clientReceived(TextPacket.class));
+        }
+    }
+
+    @Test
+    void failuresAreLoggedOncePerKindAndHandler() {
+        List<RuntimeException> failures = new ArrayList<>(List.of(new IllegalStateException("1"), new IllegalStateException("2"), new NullPointerException("3")));
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(message -> {
+                throw failures.removeFirst();
+            }).pipeline(pipeline -> pipeline.tag("broken")).register();
+            event.define(PacketChannel.bedrock(B, TextPacket.class)).clientbound(message -> {
+                throw new StackOverflowError();
+            }).register();
+            event.define(PacketChannel.bedrock(B, TextPacket.class)).clientbound(message -> see(message)).register();
+        })) {
+            for (int i = 0; i < 3; i++) {
+                connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            }
+            connection.settle();
+
+            assertEquals(List.of("1", "null", "3"), connection.log.errors.stream().map(error -> String.valueOf(error.getMessage())).toList());
+            String message = connection.log.messages.getFirst();
+            assertTrue(message.contains("a:broken") && message.contains("a:bedrock/textpacket"), message);
+            assertEquals(3, seen.size());
+            assertEquals(3, connection.clientReceived(TextPacket.class).size());
+        }
+    }
+
+    @Test
+    void handlersOfUndecodableMessagesAreSkipped() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(RawPacketChannel.bedrock(A, TEXT_ID, RawBody.class), buffer -> {
+                buffer.read(DataType.BYTE);
+                throw new IllegalStateException("can't read this");
+            }).clientbound(message -> see(message)).register();
+            event.define(RawPacketChannel.bedrock(B, TEXT_ID, RawBody.class), RawBody::new).clientbound(message -> see(message)).register();
+        })) {
+            TextPacket text = TestMessages.text("hello");
+            connection.session().sendUpstreamPacket(text);
+            connection.settle();
+
+            assertEquals(1, connection.log.errors.size());
+            assertEquals(1, seen.size());
+            assertArrayEquals(FakeConnection.encode(text), ((RawBody) seen.getFirst()).bytes());
+            assertEquals(1, connection.clientReceived(TextPacket.class).size());
+        }
+    }
+
+    @Test
+    void theConnectionEndsIfAPacketCantBeSerialised() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(message -> see(message)).register();
+            event.define(RawPacketChannel.bedrock(A, TEXT_ID, RawBody.class), RawBody::new).clientbound(message -> see(message)).register();
+        })) {
+            connection.session().sendUpstreamPacket(new TextPacket()); // Has no type
+            connection.settle();
+
+            assertTrue(connection.kicked());
+            assertEquals(1, seen.size());
+            assertEquals(1, connection.log.errors.size());
+        }
+    }
+
+    @Test
+    void nothingRunsOnceTheConnectionIsClosed() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, BedrockPacket.class)).bidirectional((message, direction) -> {
+                if (message.packet() instanceof TextPacket) {
+                    see(message);
+                    ((GeyserSession) event.connection()).disconnect("closed by a handler");
+                }
+                return null;
+            }).register();
+            event.define(PacketChannel.bedrock(B, TextPacket.class)).clientbound(message -> see(message)).register();
+            event.define(PacketChannel.java(B, ServerboundChatCommandPacket.class)).serverbound(message -> see(message)).register();
+        })) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            assertEquals(1, seen.size());
+
+            sendOneOfEachKind(connection);
+            connection.session().network().sendPacket(A, new ServerboundChatCommandPacket("help"), MessageDirection.SERVERBOUND);
+            connection.settle();
+            assertEquals(1, seen.size());
+        }
+    }
+
+    /** The peer only knows a moment later that the channel is closed. */
+    @Test
+    void nothingRunsOnceTheChannelIsClosed() {
+        try (FakeConnection connection = joined(event ->
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(message -> see(message)).register()
+        )) {
+            connection.bedrockThread().submit(() -> {
+                connection.bedrockSession().getPeer().getChannel().close();
+                connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            }).syncUninterruptibly();
+            assertEquals(List.of(), seen);
+        }
+    }
+
+    private static void sendOneOfEachKind(FakeConnection connection) {
+        connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+        connection.session().sendDownstreamPacket(new ServerboundChatCommandPacket("help"));
+        if (!connection.session().isClosed()) {
+            connection.clientSends(TestMessages.text("hello"));
+            connection.serverSends(new ClientboundSetHealthPacket(20, 20, 5));
+        }
+        connection.settle();
+    }
+
+    private MessageHandler.State see(Object message) {
+        seen.add(message);
+        return null;
+    }
+
+    private record OtherBody(byte[] bytes) implements Message.Packet {
+        private OtherBody(MessageBuffer buffer) {
+            this(buffer.serialize());
+        }
+
+        @Override
+        public void encode(MessageBuffer buffer) {
+            new RawBody(bytes).encode(buffer);
+        }
+    }
+}
