@@ -52,6 +52,11 @@ import org.jetbrains.annotations.ApiStatus;
  * packet and read it in full. A channel for a superclass, such as
  * {@code BedrockPacket}, does not, and packets that only servers send are always
  * rejected.
+ * <p>
+ * Some platforms relocate libraries that packet classes use: Adventure on Spigot,
+ * BungeeCord and ViaProxy, Fastutil on Spigot, Velocity and ViaProxy, and the Bedrock
+ * packets themselves on Fabric. Methods with these types can't be called there. Use a
+ * {@link RawPacketChannel} if your extension needs them and has to run on every platform.
  *
  * @param <P> the packet class this channel handles
  * @since 2.13.0

@@ -57,7 +57,8 @@ public interface Network {
     Set<NetworkChannel> registeredChannels();
 
     /**
-     * Sends a message to this connection on the specified channel.
+     * Sends a message to this connection on the specified channel. Plugin messages can only
+     * be sent serverbound, and only on a channel that is registered with their type.
      * <p>
      * Packets sent this way pass through the handlers registered for them, like Netty's
      * {@code ctx.write}: only handlers placed after the last handler of the extension that
@@ -67,24 +68,31 @@ public interface Network {
      * <p>
      * Can be called from any thread. Messages are moved to the thread their handlers run on
      * (see {@link org.geysermc.geyser.api.network.message.MessageHandler}), so they may be
-     * processed after this method returns.
+     * processed after this method returns. If it is called on that thread, they are processed
+     * before it returns.
      *
      * @param channel the channel to send the message on
      * @param message the message to send
      * @param direction the direction of the message (clientbound or serverbound)
      * @param flags the message flags to use when sending the message
+     * @throws IllegalArgumentException if the channel can't take this message or direction
+     * @throws NetworkDispatchException if the message can't be encoded, or not be read as a packet
      */
     <T extends MessageBuffer> void send(NetworkChannel channel, Message<T> message, MessageDirection direction, MessageFlag... flags);
 
     /**
      * Sends a packet to this connection. Like {@link #send}, only handlers placed after
      * the last handler of {@code sender} run.
+     * <p>
+     * Packets that hold a buffer are released once they are sent, so call {@code retain()} on
+     * them before keeping one or sending it more than once.
      *
      * @param sender the extension sending the packet
      * @param packet a Bedrock packet (Cloudburst Protocol) or a Java packet (MCProtocolLib)
      * @param direction the direction of the packet (clientbound or serverbound)
      * @param flags the message flags to use when sending the packet
      * @throws IllegalArgumentException if the packet is neither a Bedrock nor a Java packet
+     * @throws NetworkDispatchException if the version of the client doesn't have this Bedrock packet
      */
     void sendPacket(Extension sender, Object packet, MessageDirection direction, MessageFlag... flags);
 }

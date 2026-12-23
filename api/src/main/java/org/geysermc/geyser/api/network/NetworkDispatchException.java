@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,13 +31,12 @@ import org.jetbrains.annotations.ApiStatus;
 import java.io.Serial;
 
 /**
- * Thrown when a message handler, encoder, or decoder fails while a network
- * message is being dispatched through Geyser.
+ * Thrown by {@link Network#send} if a message can't be encoded, or can't be sent
+ * as the packet of its channel. Failures of handlers and message factories are
+ * only logged.
  * <p>
- * The original failure is always preserved as the {@linkplain #getCause()
- * cause} so the underlying stack trace remains intact when this exception
- * surfaces through Netty's pipeline. Use {@link #source()} to identify which
- * extension or plugin is at fault.
+ * The original failure is the {@linkplain #getCause() cause}, if there is one.
+ * Use {@link #source()} to identify which extension or plugin is at fault.
  *
  * @since 2.13.0
  */

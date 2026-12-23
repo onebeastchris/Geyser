@@ -160,6 +160,10 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
 
             /**
              * Registers a serverbound handler.
+             * <p>
+             * On plugin channels, it sees what extensions send with {@code Network#send}. For
+             * everything that goes to the server, use a {@code PacketChannel} for the custom
+             * payload packet.
              */
             @This Sided<M> serverbound(MessageHandler.Sided<M> handler);
 
@@ -198,10 +202,14 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         /**
          * Pipeline configuration for ordering handlers.
          * <p>
-         * Every handler for the same traffic shares one pipeline, across all extensions.
-         * Plugin message channels share a pipeline per channel identifier, packet channels
-         * per packet. Handlers run in priority order unless placed with
-         * {@link #before(String)} or {@link #after(String)}.
+         * Handlers on the same channel share one pipeline, across all extensions: plugin
+         * message channels per channel identifier, packet channels per packet class, raw
+         * packet channels per packet ID (and protocol state). They run in priority order
+         * unless placed with {@link #before(String)} or {@link #after(String)}.
+         * <p>
+         * If a packet matches several channels, such as one for its class and one for
+         * {@code BedrockPacket}, their pipelines run one after the other, in the order the
+         * channels were first registered. Priorities and names only count within a pipeline.
          * <p>
          * Every handler has a name, namespaced with the id of the extension that registered
          * it. Set one with {@link #tag(String)}, otherwise one is generated, such as
@@ -234,6 +242,9 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * Anchors are resolved once every extension has registered its handlers, so
              * registration order does not matter. If no handler matches, for example because the
              * other extension is not installed, this handler is placed by priority instead.
+             * <p>
+             * A handler has one anchor: the last call counts, and {@code before} wins over
+             * {@code after}.
              *
              * @param tag the name of the handler, or {@code namespace:*}, to place before
              * @return the pipeline instance
@@ -251,6 +262,9 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * Anchors are resolved once every extension has registered its handlers, so
              * registration order does not matter. If no handler matches, for example because the
              * other extension is not installed, this handler is placed by priority instead.
+             * <p>
+             * A handler has one anchor: the last call counts, and {@code before} wins over
+             * {@code after}.
              *
              * @param tag the name of the handler, or {@code namespace:*}, to place after
              * @return the pipeline instance

@@ -39,11 +39,18 @@ import java.util.Objects;
  *     <li>Clientbound Java packets and plugin messages: the session's own thread. A few
  *     packets, such as those of the login phase, keep-alive, disconnect and custom payload,
  *     are handled on the Java connection's network thread instead.</li>
- *     <li>Serverbound Java packets: the Java connection's network thread.</li>
+ *     <li>Serverbound Java packets: the Java connection's network thread. Packets that
+ *     MCProtocolLib sends on its own, such as those of the login phase, protocol state
+ *     changes and keep-alive answers, don't pass handlers.</li>
+ *     <li>Serverbound plugin messages: the Java connection's network thread as well.</li>
  *     <li>Serverbound Bedrock packets: the Bedrock connection's network thread.</li>
  *     <li>Clientbound Bedrock packets: the thread that sent the packet, which is usually
  *     the session's own thread, but may be any thread.</li>
  * </ul>
+ * Serverbound handlers on a plugin channel only see messages sent with
+ * {@link org.geysermc.geyser.api.network.Network#send}. A custom payload packet that is sent
+ * as a packet only passes the handlers of that packet.
+ * <p>
  * Handlers are not called once the connection has closed.
  * <p>
  * Handlers must not block, as they hold up the connection they are called on.
@@ -92,8 +99,8 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
          * The message was handled and should not be processed further.
          * <p>
          * Do not cancel a Java packet that ends a protocol phase, such as login finished or
-         * finish configuration: nothing more is read until the phase has changed, so the
-         * connection stalls, even if the packet is sent again later.
+         * finish configuration, unless you send it again soon: nothing more is read until the
+         * phase has changed.
          */
         public static final State HANDLED = new State("HANDLED", null);
         /**

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -96,7 +96,8 @@ public interface MessageCodec<T extends MessageBuffer> {
     long readLong(T buffer);
 
     /**
-     * Reads a variable-length integer from the {@link T buffer}.
+     * Reads a variable-length integer from the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
+     * For the VarInt of Java Edition, use {@link #readUnsignedVarInt}.
      *
      * @param buffer the buffer to read from
      * @return the variable-length integer read
@@ -112,7 +113,8 @@ public interface MessageCodec<T extends MessageBuffer> {
     int readUnsignedVarInt(T buffer);
 
     /**
-     * Reads a variable-length long from the {@link T buffer}.
+     * Reads a variable-length long from the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
+     * For the VarLong of Java Edition, use {@link #readUnsignedVarLong}.
      *
      * @param buffer the buffer to read from
      * @return the variable-length long read
@@ -209,7 +211,8 @@ public interface MessageCodec<T extends MessageBuffer> {
     void writeLong(T buffer, long value);
 
     /**
-     * Writes a variable-length integer to the {@link T buffer}.
+     * Writes a variable-length integer to the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
+     * For the VarInt of Java Edition, use {@link #writeUnsignedVarInt}.
      *
      * @param buffer the buffer to write to
      * @param value the variable-length integer to write
@@ -225,7 +228,8 @@ public interface MessageCodec<T extends MessageBuffer> {
     void writeUnsignedVarInt(T buffer, int value);
 
     /**
-     * Writes a variable-length long to the {@link T buffer}.
+     * Writes a variable-length long to the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
+     * For the VarLong of Java Edition, use {@link #writeUnsignedVarLong}.
      *
      * @param buffer the buffer to write to
      * @param value the variable-length long to write
