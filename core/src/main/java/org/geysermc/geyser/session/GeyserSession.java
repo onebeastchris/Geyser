@@ -27,7 +27,6 @@ package org.geysermc.geyser.session;
 
 import com.google.gson.JsonObject;
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.EventLoop;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -1229,13 +1228,19 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             ) {
 
                 @Override
-                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                public void callPacketReceived(Packet packet) {
+                    try {
+                        packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    } catch (Throwable t) {
+                        // Raw channels serialize the packet, which can fail. Netty only disconnects for us on its own thread
+                        this.disconnect(this.getGenericDisconnectMessage(t), t);
+                        return;
+                    }
                     if (packet == null) {
                         return;
                     }
 
-                    super.channelRead0(ctx, packet);
+                    super.callPacketReceived(packet);
                 }
             };
             downstream.setFlag(MinecraftConstants.CLIENT_HOST, this.remoteServer.address());
@@ -1249,13 +1254,19 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             ) {
 
                 @Override
-                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                public void callPacketReceived(Packet packet) {
+                    try {
+                        packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    } catch (Throwable t) {
+                        // Raw channels serialize the packet, which can fail. Netty only disconnects for us on its own thread
+                        this.disconnect(this.getGenericDisconnectMessage(t), t);
+                        return;
+                    }
                     if (packet == null) {
                         return;
                     }
 
-                    super.channelRead0(ctx, packet);
+                    super.callPacketReceived(packet);
                 }
             };
 

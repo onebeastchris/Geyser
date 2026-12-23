@@ -34,17 +34,21 @@ import java.util.Objects;
 /**
  * Represents a handler for processing messages.
  * <p>
- * Handlers are called on whichever thread the message passes through:
+ * Handlers are called on the thread Geyser processes the message on:
  * <ul>
- *     <li>Packets received from the network (serverbound Bedrock, clientbound Java):
- *     that connection's network thread.</li>
- *     <li>Plugin messages: the session's own thread.</li>
- *     <li>Packets being sent (clientbound Bedrock, serverbound Java): the thread
- *     that sent the packet, which may be any thread.</li>
+ *     <li>Clientbound Java packets and plugin messages: the session's own thread. A few
+ *     packets, such as those of the login phase, keep-alive, disconnect and custom payload,
+ *     are handled on the Java connection's network thread instead.</li>
+ *     <li>Serverbound Java packets: the Java connection's network thread.</li>
+ *     <li>Serverbound Bedrock packets: the Bedrock connection's network thread.</li>
+ *     <li>Clientbound Bedrock packets: the thread that sent the packet, which is usually
+ *     the session's own thread, but may be any thread.</li>
  * </ul>
+ * Handlers are not called once the connection has closed.
+ * <p>
  * Handlers must not block, as they hold up the connection they are called on.
- * Work that touches session state, or that may take a while, should be moved
- * off the calling thread instead.
+ * Work that may take a while should be moved off the calling thread, and work that
+ * touches state shared across threads must be synchronised or moved to one thread.
  *
  * @param <T> the type of message to handle
  * @since 2.13.0
@@ -86,6 +90,10 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     final class State {
         /**
          * The message was handled and should not be processed further.
+         * <p>
+         * Do not cancel a Java packet that ends a protocol phase, such as login finished or
+         * finish configuration: nothing more is read until the phase has changed, so the
+         * connection stalls, even if the packet is sent again later.
          */
         public static final State HANDLED = new State("HANDLED", null);
         /**

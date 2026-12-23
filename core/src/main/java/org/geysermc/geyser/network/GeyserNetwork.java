@@ -32,6 +32,7 @@ import io.netty.channel.EventLoop;
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
@@ -168,7 +169,8 @@ public class GeyserNetwork implements Network {
                 name = namespace + ":" + registration.tag();
                 if (hasName(existing, name)) {
                     throw new NetworkRegistrationException(source, "A handler named '" + name + "' is already registered for channel '"
-                            + channel.identifier() + "'. Tags must be unique among your handlers on a pipeline.");
+                            + channel.identifier() + "'. Tags must be unique among your handlers on a pipeline."
+                            + " The define event fires once per State, so check state() before registering.");
                 }
             } else {
                 // Netty-style generated name; lambda class names are meaningless, so those are named after the message type
@@ -313,11 +315,15 @@ public class GeyserNetwork implements Network {
     }
 
     private void sendBedrock(@NonNull BedrockPacket packet, @NonNull MessageDirection direction, boolean immediate, @Nullable String sender) {
+        if (direction == MessageDirection.SERVERBOUND) {
+            // Handled as if the client sent it, so on the thread that reads the client's packets
+            BedrockServerSession upstream = this.session.getUpstream().getSession();
+            runOn(upstream.getPeer().getChannel().eventLoop(), () -> this.withSender(packet, direction, sender, () -> upstream.getPacketHandler().handlePacket(packet)));
+            return;
+        }
+
         this.withSender(packet, direction, sender, () -> {
-            // Clientbound packets are sent upstream, serverbound packets are handled as if the client sent them
-            if (direction == MessageDirection.SERVERBOUND) {
-                this.session.getUpstream().getSession().getPacketHandler().handlePacket(packet);
-            } else if (immediate) {
+            if (immediate) {
                 this.session.sendUpstreamPacketImmediately(packet);
             } else {
                 this.session.sendUpstreamPacket(packet);
@@ -339,13 +345,13 @@ public class GeyserNetwork implements Network {
             return;
         }
 
-        // Translated as if the server sent it, so it passes the handlers like a received packet
-        this.withSender(packet, direction, sender, () -> {
+        // Translated as if the server sent it, so it passes the handlers like a received packet, on the same thread
+        runOn(this.session.getTickEventLoop(), () -> this.withSender(packet, direction, sender, () -> {
             MinecraftPacket hooked = this.handleJavaPacket((MinecraftPacket) packet, direction);
             if (hooked != null) {
                 Registries.JAVA_PACKET_TRANSLATORS.translate(hooked.getClass(), hooked, this.session, true);
             }
-        });
+        }));
     }
 
     // Only packet messages can be replacements so far, see Message.PacketWrapped#replace
@@ -431,7 +437,7 @@ public class GeyserNetwork implements Network {
      * @return the packet to continue with, or null if a handler cancelled it
      */
     public @Nullable BedrockPacket handleBedrockPacket(@NonNull BedrockPacket packet, @NonNull MessageDirection direction) {
-        if (this.packetChannels.isEmpty()) {
+        if (this.packetChannels.isEmpty() || this.session.isClosed()) {
             return packet; // Avoid processing anything if we have nothing to handle
         }
 
@@ -489,7 +495,7 @@ public class GeyserNetwork implements Network {
      * @return the packet to continue with, or null if a handler cancelled it
      */
     public @Nullable MinecraftPacket handleJavaPacket(@NonNull MinecraftPacket packet, @NonNull MessageDirection direction) {
-        if (this.packetChannels.isEmpty()) {
+        if (this.packetChannels.isEmpty() || this.session.isClosed()) {
             return packet; // Avoid processing anything if we have nothing to handle
         }
 
@@ -542,6 +548,10 @@ public class GeyserNetwork implements Network {
     }
 
     public void handleCustomPayload(@NonNull String identifier, byte @NonNull [] data) {
+        if (this.session.isClosed()) {
+            return;
+        }
+
         for (NetworkChannel channel : this.definitions.keySet()) {
             if (!channel.isPacket() && channel.identifier().toString().equals(identifier)) {
                 this.dispatch(channel, MessageDirection.CLIENTBOUND, null, def -> this.decode(def, data, MessageDirection.CLIENTBOUND));

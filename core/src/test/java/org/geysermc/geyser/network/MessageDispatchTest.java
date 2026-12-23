@@ -41,6 +41,7 @@ import org.geysermc.geyser.api.network.AuthType;
 import org.geysermc.geyser.translator.protocol.java.JavaCustomPayloadTranslator;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import java.util.List;
@@ -148,7 +149,16 @@ public class MessageDispatchTest {
                     .register();
 
             new JavaCustomPayloadTranslator().translate(session, new ClientboundCustomPayloadPacket(Key.key("geyser_test", "xuid"), encodePayload("test-xuid")));
+            assertEquals(0, handled.get(), "Payloads arrive on the network thread, handlers run on the session's");
+
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            Mockito.verify(session).ensureInEventLoop(task.capture());
+            task.getValue().run();
             assertEquals(1, handled.get(), "Extension channels must receive payloads on non-Floodgate servers");
+
+            Mockito.when(session.isClosed()).thenReturn(true);
+            task.getValue().run();
+            assertEquals(1, handled.get(), "Handlers must not run once the session has closed");
         });
     }
 

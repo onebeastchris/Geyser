@@ -63,6 +63,10 @@ public interface Network {
      * owns {@code channel} run. So an extension can cancel a packet and send it again later,
      * or send a packet from its own handler, without its handlers seeing it twice. Handlers of
      * other extensions placed between two handlers of the sender are skipped as well.
+     * <p>
+     * Can be called from any thread. Messages are moved to the thread their handlers run on
+     * (see {@link org.geysermc.geyser.api.network.message.MessageHandler}), so they may be
+     * processed after this method returns.
      *
      * @param channel the channel to send the message on
      * @param message the message to send

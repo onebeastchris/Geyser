@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -42,11 +42,11 @@ import java.util.function.Consumer;
 /**
  * Called whenever Geyser is registering network channels.
  * <p>
- * It is important to note that this event may be called multiple times during a
- * session's lifecycle, as channels can be registered at different stages of the connection.
- * It is always important to check the {@link State} of the connection through {@link #state()}
- * before registering channels to avoid creating multiple listeners that are only intended
- * to be registered once.
+ * It is important to note that this event is called once for each {@link State}, as
+ * channels can be registered at different stages of the connection. It is always important
+ * to check the {@link State} of the connection through {@link #state()} before registering
+ * channels: handlers stay registered for the whole session, so registering them at every
+ * state runs them several times per message, or throws if they have a tag.
  * <p>
  * It is typically advised to register channels at the {@link State#LOGGED_IN} state unless
  * creating a developer tool, such as a packet logger, that will never be used in production.

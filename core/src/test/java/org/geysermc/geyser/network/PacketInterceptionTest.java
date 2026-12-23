@@ -25,31 +25,45 @@
 
 package org.geysermc.geyser.network;
 
+import lombok.SneakyThrows;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.protocol.bedrock.packet.AnimatePacket;
+import org.geysermc.geyser.GeyserBootstrap;
+import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.ProtocolState;
+import org.geysermc.geyser.api.network.RemoteServer;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.api.network.message.MessagePriority;
+import org.geysermc.geyser.event.GeyserEventBus;
 import org.geysermc.geyser.network.message.BedrockPacketMessage;
 import org.geysermc.geyser.network.message.JavaPacketMessage;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
+import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
+import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
+import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundKeepAlivePacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundSystemChatPacket;
 import io.netty.channel.EventLoop;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.UpstreamSession;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
@@ -58,6 +72,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class PacketInterceptionTest {
 
@@ -217,6 +232,7 @@ public class PacketInterceptionTest {
             BedrockPacketHandler handler = Mockito.mock(BedrockPacketHandler.class);
             BedrockServerSession upstream = session.getUpstream().getSession();
             Mockito.when(upstream.getPacketHandler()).thenReturn(handler);
+            Mockito.when(upstream.getPeer().getChannel().eventLoop().inEventLoop()).thenReturn(true);
             Mockito.when(handler.handlePacket(ArgumentMatchers.any())).thenAnswer(invocation -> {
                 network.handleBedrockPacket(invocation.getArgument(0), MessageDirection.SERVERBOUND);
                 return null;
@@ -271,6 +287,7 @@ public class PacketInterceptionTest {
             BedrockPacketHandler handler = Mockito.mock(BedrockPacketHandler.class);
             BedrockServerSession upstream = session.getUpstream().getSession();
             Mockito.when(upstream.getPacketHandler()).thenReturn(handler);
+            Mockito.when(upstream.getPeer().getChannel().eventLoop().inEventLoop()).thenReturn(true);
             List<AnimatePacket> reachedGeyser = new ArrayList<>();
             Mockito.when(handler.handlePacket(ArgumentMatchers.any())).thenAnswer(invocation -> {
                 AnimatePacket hooked = (AnimatePacket) network.handleBedrockPacket(invocation.getArgument(0), MessageDirection.SERVERBOUND);
@@ -306,6 +323,7 @@ public class PacketInterceptionTest {
         mockContext(context -> {
             GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
             GeyserNetwork network = new GeyserNetwork(session);
+            Mockito.when(session.getUpstream().getSession().getPeer().getChannel().eventLoop().inEventLoop()).thenReturn(true);
             // Some translators send the client's packet object straight back
             Mockito.when(session.getUpstream().getSession().getPacketHandler().handlePacket(ArgumentMatchers.any())).thenAnswer(invocation -> {
                 network.handleBedrockPacket(invocation.getArgument(0), MessageDirection.CLIENTBOUND);
@@ -326,9 +344,11 @@ public class PacketInterceptionTest {
     }
 
     @Test
-    void clientboundJavaSendRunsTheHooks() {
+    void clientboundJavaSendRunsTheHooksOnTheSessionLoop() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(gameStateSession());
+            GeyserSession session = gameStateSession();
+            EventLoop loop = session.getTickEventLoop();
+            GeyserNetwork network = new GeyserNetwork(session);
             AtomicInteger seen = new AtomicInteger();
             PacketChannelImpl channel = new PacketChannelImpl(new IdentifierImpl(Key.key("y", "java")), true, ClientboundKeepAlivePacket.class);
             new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(channel, buffer -> null, registration))
@@ -340,8 +360,128 @@ public class PacketInterceptionTest {
 
             PacketChannelImpl sender = new PacketChannelImpl(new IdentifierImpl(Key.key("x", "java")), true, ClientboundKeepAlivePacket.class);
             network.send(sender, new JavaPacketMessage<>(new ClientboundKeepAlivePacket(1L)), MessageDirection.CLIENTBOUND);
+            assertEquals(0, seen.get(), "translators must not run on the caller's thread");
+
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            Mockito.verify(loop).execute(task.capture());
+            task.getValue().run();
             assertEquals(1, seen.get());
         });
+    }
+
+    @Test
+    void serverboundBedrockSendRunsOnTheNetworkThread() {
+        mockContext(context -> {
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+            BedrockServerSession upstream = session.getUpstream().getSession();
+            BedrockPacketHandler handler = upstream.getPacketHandler();
+            EventLoop loop = upstream.getPeer().getChannel().eventLoop();
+            AnimatePacket packet = new AnimatePacket();
+
+            new GeyserNetwork(session).send(extensionChannel("x"), new BedrockPacketMessage<>(packet), MessageDirection.SERVERBOUND);
+            Mockito.verify(handler, Mockito.never()).handlePacket(ArgumentMatchers.any());
+
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            Mockito.verify(loop).execute(task.capture());
+            task.getValue().run();
+            Mockito.verify(handler).handlePacket(packet);
+        });
+    }
+
+    @Test
+    void handlersDoNotRunOnClosedSessions() {
+        mockContext(context -> {
+            GeyserSession session = gameStateSession();
+            GeyserNetwork network = new GeyserNetwork(session);
+            AtomicInteger bedrock = register(network, bedrockChannel("bedrock"));
+            AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, ServerboundKeepAlivePacket.class));
+
+            Mockito.when(session.isClosed()).thenReturn(true);
+            assertNotNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertEquals(0, bedrock.get());
+            assertEquals(0, java.get());
+        });
+    }
+
+    @Test
+    void closedUpstreamSkipsClientboundHandlers() {
+        GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
+        BedrockServerSession bedrockSession = Mockito.mock(BedrockServerSession.class, Mockito.RETURNS_DEEP_STUBS);
+        GeyserNetwork network = session.getNetwork();
+
+        // Deep stubs report the peer as neither connected nor connecting
+        UpstreamSession upstream = new UpstreamSession(session, bedrockSession);
+        upstream.sendPacket(new AnimatePacket());
+        upstream.sendPacketImmediately(new AnimatePacket());
+        Mockito.verify(network, Mockito.never()).handleBedrockPacket(ArgumentMatchers.any(), ArgumentMatchers.any());
+    }
+
+    @Test
+    void receivedJavaPacketsAreHookedWhereTheyAreHandled() {
+        mockContext(context -> {
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.CALLS_REAL_METHODS);
+            GeyserNetwork network = new GeyserNetwork(session);
+            ClientNetworkSession downstream = createDownstream(session, network);
+            AtomicInteger seen = new AtomicInteger();
+            new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(new PacketChannelImpl(id("java"), true, ClientboundKeepAlivePacket.class), buffer -> null, registration))
+                    .clientbound(message -> {
+                        seen.incrementAndGet();
+                        return MessageHandler.State.HANDLED;
+                    })
+                    .register();
+            SessionAdapter listener = Mockito.mock(SessionAdapter.class);
+            downstream.addListener(listener);
+
+            // MCProtocolLib calls this after moving game packets to the session loop
+            downstream.callPacketReceived(new ClientboundKeepAlivePacket(1L));
+            assertEquals(1, seen.get());
+            Mockito.verify(listener, Mockito.never()).packetReceived(ArgumentMatchers.any(), ArgumentMatchers.any());
+        });
+    }
+
+    @Test
+    void javaPacketThatCannotBeSerializedForRawChannelDisconnects() {
+        mockContext(context -> {
+            GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.CALLS_REAL_METHODS);
+            GeyserNetwork network = new GeyserNetwork(session);
+            ClientNetworkSession downstream = createDownstream(session, network);
+            MinecraftProtocol protocol = downstream.getPacketProtocol();
+            protocol.setInboundState(org.geysermc.mcprotocollib.protocol.data.ProtocolState.GAME);
+            int packetId = protocol.getInboundPacketRegistry().getClientboundId(ClientboundSystemChatPacket.class);
+            RawPacketChannelImpl raw = new RawPacketChannelImpl(id("raw"), true, ProtocolState.GAME, packetId, Message.Packet.class);
+            new NetworkDefinitionBuilder<Message<MessageBuffer>>(registration -> network.onRegister(raw, buffer -> (Message.Packet) out -> {}, registration))
+                    .clientbound(message -> MessageHandler.State.UNHANDLED)
+                    .register();
+            SessionAdapter listener = Mockito.mock(SessionAdapter.class);
+            downstream.addListener(listener);
+
+            // Such as one another extension replaced the original with
+            downstream.callPacketReceived(new ClientboundSystemChatPacket(null, false));
+            Mockito.verify(listener).disconnected(ArgumentMatchers.any());
+        });
+    }
+
+    // The session GeyserSession connects to the Java server with, without connecting it
+    @SneakyThrows
+    private static ClientNetworkSession createDownstream(GeyserSession session, GeyserNetwork network) {
+        GeyserImpl geyser = GeyserImpl.getInstance();
+        Mockito.when(geyser.getEventBus()).thenReturn(Mockito.mock(GeyserEventBus.class));
+        Mockito.when(geyser.getBootstrap()).thenReturn(Mockito.mock(GeyserBootstrap.class));
+        Mockito.when(geyser.config().advanced().java()).thenThrow(new IllegalStateException("Not connecting"));
+        RemoteServer remoteServer = Mockito.mock(RemoteServer.class);
+        Mockito.when(remoteServer.address()).thenReturn("localhost");
+        Map<String, Object> fields = Map.of("geyser", geyser, "network", network, "tickEventLoop", Mockito.mock(EventLoop.class),
+                "remoteServer", remoteServer, "protocol", new MinecraftProtocol("test"));
+        for (Map.Entry<String, Object> entry : fields.entrySet()) {
+            Field field = GeyserSession.class.getDeclaredField(entry.getKey());
+            field.setAccessible(true);
+            field.set(session, entry.getValue());
+        }
+        Method connect = GeyserSession.class.getDeclaredMethod("connectDownstream");
+        connect.setAccessible(true);
+        assertEquals("Not connecting", assertThrows(InvocationTargetException.class, () -> connect.invoke(session)).getCause().getMessage());
+        return session.getDownstream().getSession();
     }
 
     private static void registerNamed(GeyserNetwork network, PacketChannelImpl channel, MessagePriority priority, List<String> order, String name) {
