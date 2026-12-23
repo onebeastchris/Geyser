@@ -33,10 +33,11 @@ import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
+import org.cloudburstmc.protocol.bedrock.codec.PacketSerializeException;
+import org.cloudburstmc.protocol.bedrock.data.PacketRecipient;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
@@ -114,7 +115,7 @@ public class GeyserNetwork implements Network {
 
             @Override
             public <M extends Message<MessageBuffer>> Builder.@NonNull Initial<M> define(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory) {
-                return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, ByteBufCodec.INSTANCE, messageFactory, registration));
+                return new NetworkDefinitionBuilder<>(registration -> onRegister(channel, defaultCodec(channel), messageFactory, registration));
             }
 
             @Override
@@ -135,7 +136,12 @@ public class GeyserNetwork implements Network {
 
     @VisibleForTesting
     <M extends Message<MessageBuffer>> String onRegister(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory, NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
-        return this.onRegister(channel, ByteBufCodec.INSTANCE, messageFactory, registration);
+        return this.onRegister(channel, defaultCodec(channel), messageFactory, registration);
+    }
+
+    // Bedrock packets are little-endian, Java packets and plugin messages big-endian
+    private static MessageCodec<ByteBufMessageBuffer> defaultCodec(@NonNull NetworkChannel channel) {
+        return channel instanceof RawPacketChannelImpl raw && !raw.isJava() ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE;
     }
 
     @SuppressWarnings("unchecked")
@@ -266,6 +272,11 @@ public class GeyserNetwork implements Network {
                 int packetId = packetChannel.packetId();
 
                 if (packetChannel.isJava()) {
+                    if (this.session.getDownstream() == null) {
+                        throw new NetworkDispatchException(sender, "Raw Java packet channel '" + channel.identifier()
+                                + "' cannot send before the connection to the Java server exists.");
+                    }
+
                     ProtocolState state = this.javaState(direction);
                     if (packetChannel.protocolState() != state) {
                         throw new NetworkDispatchException(sourceOf(channel),
@@ -278,34 +289,23 @@ public class GeyserNetwork implements Network {
 
                     MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
                     Packet javaPacket;
-                    if (direction == MessageDirection.CLIENTBOUND) {
-                        javaPacket = protocol.getInboundPacketRegistry().createClientboundPacket(packetId, buffer.buffer());
-                    } else {
-                        javaPacket = protocol.getOutboundPacketRegistry().createServerboundPacket(packetId, buffer.buffer());
-                    }
-
-                    if (javaPacket == null) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "No Java packet definition found for packet ID " + packetId + " (channel '" + channel.identifier()
-                                        + "'). Check the packet ID supplied to RawPacketChannel.java(...) against the current Java protocol.");
+                    try {
+                        if (direction == MessageDirection.CLIENTBOUND) {
+                            javaPacket = protocol.getInboundPacketRegistry().createClientboundPacket(packetId, buffer.buffer());
+                        } else {
+                            javaPacket = protocol.getOutboundPacketRegistry().createServerboundPacket(packetId, buffer.buffer());
+                        }
+                    } catch (RuntimeException e) {
+                        throw new NetworkDispatchException(sender, "Could not read the message as " + direction.name().toLowerCase(Locale.ROOT)
+                                + " Java packet " + packetId + " (channel '" + channel.identifier() + "'). Check the packet ID supplied to"
+                                + " RawPacketChannel.java(...) and what encode() writes against the current Java protocol.", e);
                     }
 
                     this.sendJava(javaPacket, direction, sender);
                 } else {
                     ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE_LE.createBuffer();
                     encode(channel, packet, buffer);
-
-                    BedrockCodec codec = this.session.getUpstream().getSession().getCodec();
-                    BedrockCodecHelper helper = this.session.getUpstream().getCodecHelper();
-
-                    BedrockPacket bedrockPacket = codec.tryDecode(helper, buffer.buffer(), packetId);
-                    if (bedrockPacket == null) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "No Bedrock packet definition found for packet ID " + packetId + " (channel '" + channel.identifier()
-                                        + "'). Check the packet ID supplied to RawPacketChannel.bedrock(...) against the active Bedrock codec.");
-                    }
-
-                    this.sendBedrock(bedrockPacket, direction, immediate, sender);
+                    this.sendBedrock(this.toBedrockPacket(packetId, buffer, direction), direction, immediate, sender);
                 }
             }
 
@@ -340,6 +340,30 @@ public class GeyserNetwork implements Network {
         } else {
             throw new IllegalArgumentException("Expected a Bedrock (Cloudburst Protocol) or Java (MCProtocolLib) packet, got " + packet.getClass().getName());
         }
+    }
+
+    // Decoded where possible, so Geyser and typed channels see the packet too
+    private @NonNull BedrockPacket toBedrockPacket(int packetId, @NonNull ByteBufMessageBuffer buffer, @NonNull MessageDirection direction) {
+        UnknownPacket unknown = new UnknownPacket();
+        unknown.setPacketId(packetId);
+        unknown.setPayload(buffer.buffer().duplicate()); // Decoding moves the reader index of the original
+
+        BedrockPacketDefinition<?> definition = this.session.getUpstream().getSession().getCodec().getPacketDefinition(packetId);
+        if (definition == null) {
+            return unknown;
+        }
+
+        BedrockPacketMessage<?> message = new BedrockPacketMessage<>(definition.getFactory().get());
+        try {
+            message.postProcess(this.session, buffer);
+        } catch (PacketSerializeException e) {
+            if (direction == MessageDirection.SERVERBOUND) {
+                throw e; // Geyser can't handle it, so the sender should know
+            }
+            return unknown;
+        }
+        // Bytes the codec doesn't read would be lost on the way to the client
+        return direction == MessageDirection.CLIENTBOUND && buffer.length() > 0 ? unknown : message.packet();
     }
 
     private void sendBedrock(@NonNull BedrockPacket packet, @NonNull MessageDirection direction, boolean immediate, @Nullable String sender) {
@@ -458,12 +482,23 @@ public class GeyserNetwork implements Network {
         return -1;
     }
 
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private BedrockPacketDefinition<BedrockPacket> definition(@NonNull BedrockPacket packet) {
+        if (packet instanceof UnknownPacket unknown) {
+            // Not in the codec, but it is its own serializer
+            return new BedrockPacketDefinition(unknown.getPacketId(), UnknownPacket::new, unknown, PacketRecipient.BOTH);
+        }
         return this.session.getUpstream().getSession().getCodec().getPacketDefinition((Class<BedrockPacket>) packet.getClass());
     }
 
+    private boolean hasHandler(@NonNull PacketChannelImpl channel, @NonNull MessageDirection direction) {
+        return this.definitions.get(channel).stream().anyMatch(definition -> definition.handles(direction));
+    }
+
     private int packetId(@NonNull MinecraftPacket packet, @NonNull MessageDirection direction) {
+        if (this.session.getDownstream() == null) {
+            return -1; // Sent by an extension before the Java connection exists, so there are no IDs yet
+        }
         MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
         return direction == MessageDirection.CLIENTBOUND
                 ? protocol.getInboundPacketRegistry().getClientboundId(packet.getClass())
@@ -496,7 +531,7 @@ public class GeyserNetwork implements Network {
                 if (definition == null) {
                     definition = this.definition(packet);
                 }
-                if (raw.packetId() != definition.getId()) {
+                if (raw.packetId() != definition.getId() || !this.hasHandler(channel, direction)) {
                     continue;
                 }
 
@@ -552,7 +587,7 @@ public class GeyserNetwork implements Network {
                 if (packetId == null) {
                     packetId = this.packetId(packet, direction);
                 }
-                if (raw.packetId() != packetId) {
+                if (raw.packetId() != packetId || !this.hasHandler(channel, direction)) {
                     continue;
                 }
 

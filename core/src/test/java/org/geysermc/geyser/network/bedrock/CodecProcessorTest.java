@@ -93,6 +93,12 @@ public class CodecProcessorTest {
             return;
         }
 
+        // Only decoding is patched, packets are written by the codec's own serializer
+        if (processedSerializer instanceof CodecProcessor.ClientDecoder<T> decoder) {
+            Assertions.assertInstanceOf(baseSerializer.getClass(), decoder.original());
+            processedSerializer = decoder.fromClient();
+        }
+
         // Now: check if our custom serializer extends the base one
         Class<?> processedClass = processedSerializer.getClass();
         Class<?> baseClass = baseSerializer.getClass();
