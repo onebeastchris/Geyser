@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,8 +25,11 @@
 
 package org.geysermc.geyser.api.network.message;
 
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.jetbrains.annotations.ApiStatus;
+
+import java.util.Objects;
 
 /**
  * Represents a handler for processing messages.
@@ -76,21 +79,54 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     }
 
     /**
-     * Represents the state after handling a message.
+     * Represents the state after handling a message: stop it, let it continue, or continue with another one.
+     * <p>
+     * A handler that throws is logged against its extension and treated as {@link #UNHANDLED}.
      */
-    enum State {
+    final class State {
         /**
          * The message was handled and should not be processed further.
          */
-        HANDLED,
+        public static final State HANDLED = new State("HANDLED", null);
         /**
          * The message was not handled and should be passed through for further processing.
          */
-        UNHANDLED,
+        public static final State UNHANDLED = new State("UNHANDLED", null);
         /**
-         * Indicates that the message has been modified but should still be
+         * Indicates that the message has been modified in place but should still be
          * passed through to the next handler or processing step.
+         * <p>
+         * Not supported on raw packet channels, whose messages are decoded copies: return
+         * {@link #HANDLED} and send the changed message instead.
          */
-        MODIFIED
+        public static final State MODIFIED = new State("MODIFIED", null);
+
+        private final String name;
+        private final @Nullable Message<?> replacement;
+
+        private State(String name, @Nullable Message<?> replacement) {
+            this.name = name;
+            this.replacement = replacement;
+        }
+
+        // Not public, as only packets can be replaced so far, see Message.PacketWrapped#replace
+        static State replace(Message<?> message) {
+            return new State("REPLACED", Objects.requireNonNull(message, "message"));
+        }
+
+        /**
+         * Gets the message to continue with, if this state replaces the original,
+         * see {@link Message.PacketWrapped#replace(Object)}.
+         *
+         * @return the replacement, or null if there is none
+         */
+        public @Nullable Message<?> replacement() {
+            return this.replacement;
+        }
+
+        @Override
+        public String toString() {
+            return this.name;
+        }
     }
 }

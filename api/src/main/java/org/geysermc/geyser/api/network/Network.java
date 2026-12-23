@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -57,6 +57,12 @@ public interface Network {
 
     /**
      * Sends a message to this connection on the specified channel.
+     * <p>
+     * Packets sent this way pass through the handlers registered for them, like Netty's
+     * {@code ctx.write}: only handlers placed after the last handler of the extension that
+     * owns {@code channel} run. So an extension can cancel a packet and send it again later,
+     * or send a packet from its own handler, without its handlers seeing it twice. Handlers of
+     * other extensions placed between two handlers of the sender are skipped as well.
      *
      * @param channel the channel to send the message on
      * @param message the message to send

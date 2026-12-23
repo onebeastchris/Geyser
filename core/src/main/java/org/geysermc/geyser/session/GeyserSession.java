@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -1230,7 +1230,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    if (packet == null) {
                         return;
                     }
 
@@ -1249,7 +1250,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND);
+                    if (packet == null) {
                         return;
                     }
 

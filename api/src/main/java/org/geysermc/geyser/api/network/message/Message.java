@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -111,5 +111,20 @@ public interface Message<T extends MessageBuffer> {
          * @return the packet
          */
         P packet();
+
+        /**
+         * Continues with the given packet instead of this one, for packets that can't be
+         * changed in place, such as Java packets. Later handlers, and Geyser, see the new
+         * packet once a handler returns this state:
+         * {@code return message.replace(message.packet().withText(text));}
+         * <p>
+         * Only supported on typed packet channels.
+         *
+         * @param packet the packet to continue with
+         * @return the state to return from the handler
+         */
+        default MessageHandler.State replace(P packet) {
+            return MessageHandler.State.replace(Packet.of(packet));
+        }
     }
 }
