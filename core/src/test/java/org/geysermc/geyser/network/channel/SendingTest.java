@@ -30,6 +30,7 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.LabTableReactionType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.LabTableType;
+import org.cloudburstmc.protocol.bedrock.packet.AddVolumeEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LabTablePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ScriptMessagePacket;
@@ -37,12 +38,12 @@ import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.cloudburstmc.protocol.common.SimpleDefinitionRegistry;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent.State;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
-import org.geysermc.geyser.api.network.NetworkRegistrationException;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.PacketFlag;
 import org.geysermc.geyser.api.network.ProtocolState;
@@ -56,13 +57,16 @@ import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundFinishConfigurationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHealthPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 
 import static org.geysermc.geyser.api.network.MessageDirection.CLIENTBOUND;
 import static org.geysermc.geyser.api.network.MessageDirection.SERVERBOUND;
@@ -71,6 +75,7 @@ import static org.geysermc.geyser.network.channel.TestConnection.joined;
 import static org.geysermc.geyser.network.channel.TestConnection.receivedBytes;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -164,6 +169,20 @@ class SendingTest {
     }
 
     /** The only packet from the client with a buffer, which is released once the packet has been handled. */
+    /** Nothing else is read from the server until then. */
+    @Test
+    void theEndOfAPhaseCanBeSentLater() {
+        try (FakeConnection connection = new FakeConnection().onDefine(A, State.LOGGED_IN, event ->
+            event.define(PacketChannel.java(A, ClientboundFinishConfigurationPacket.class)).clientbound(message -> {
+                call("held back");
+                CompletableFuture.delayedExecutor(100, TimeUnit.MILLISECONDS).execute(() -> event.connection().network().sendPacket(A, message.packet(), CLIENTBOUND));
+                return MessageHandler.State.HANDLED;
+            }).register()
+        ).connect().join()) { // Fails if the player doesn't get past the phase
+            assertEquals(List.of("held back"), calls);
+        }
+    }
+
     @Test
     void unknownPacketsCanBeCancelledAndSentLater() {
         byte[] body = {1, 2, 3};
@@ -347,10 +366,14 @@ class SendingTest {
         try (FakeConnection connection = joined(event -> {})) {
             Network network = connection.session().network();
             RawBody body = new RawBody(new byte[0]);
-            assertThrows(NetworkRegistrationException.class, () -> network.send(PacketChannel.bedrock(A, TextPacket.class), body, CLIENTBOUND));
-            assertThrows(NetworkRegistrationException.class, () -> network.send(NetworkChannel.of(A, "chat", RawBody.class), body, SERVERBOUND));
+            assertThrows(IllegalArgumentException.class, () -> network.send(PacketChannel.bedrock(A, TextPacket.class), body, CLIENTBOUND));
+            assertThrows(IllegalArgumentException.class, () -> network.send(NetworkChannel.of(A, "chat", RawBody.class), body, SERVERBOUND));
             assertThrows(IllegalArgumentException.class, () -> network.sendPacket(A, "hello", CLIENTBOUND));
             assertThrows(IllegalArgumentException.class, () -> network.sendPacket(A, null, CLIENTBOUND));
+
+            assertNull(FakeConnection.CODEC.getPacketDefinition(AddVolumeEntityPacket.class));
+            assertThrows(NetworkDispatchException.class, () -> network.sendPacket(A, new AddVolumeEntityPacket(), CLIENTBOUND));
+            assertThrows(NetworkDispatchException.class, () -> network.sendPacket(A, new AddVolumeEntityPacket(), CLIENTBOUND, PacketFlag.IMMEDIATE));
 
             IllegalStateException failure = new IllegalStateException();
             Message.Packet broken = buffer -> {

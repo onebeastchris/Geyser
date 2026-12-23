@@ -32,12 +32,9 @@ import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
-import org.geysermc.erosion.Constants;
-import org.geysermc.floodgate.pluginmessage.PluginMessageChannels;
 import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.extension.Extension;
-import org.geysermc.geyser.api.network.AuthType;
 import org.geysermc.geyser.api.network.JavaState;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.MessageFlag;
@@ -81,12 +78,6 @@ import java.util.stream.Collectors;
  * is the ID of the extension, or null for packets that come from the client, the server or Geyser.
  */
 public final class GeyserNetwork implements Network {
-    /**
-     * The plugin channels that Geyser itself uses if the server has Floodgate, see {@link JavaCustomPayloadTranslator}.
-     */
-    private static final Set<String> FLOODGATE_CHANNELS = Set.of(Constants.PLUGIN_MESSAGE,
-        PluginMessageChannels.SKIN, PluginMessageChannels.FORM, PluginMessageChannels.TRANSFER, PluginMessageChannels.PACKET);
-
     private final GeyserSession session;
     private final GeyserBedrockPeer client;
     private final BedrockPacketFormat bedrockFormat;
@@ -188,7 +179,7 @@ public final class GeyserNetwork implements Network {
         Packet passed = skipsAll ? packet : passHandlers(new PacketInTransit<>(javaFormat, packet, MessageDirection.CLIENTBOUND), sender);
         if (passed != null) {
             server.handle(passed);
-            if (passed instanceof ClientboundCustomPayloadPacket message && !isForGeyser(message)) {
+            if (passed instanceof ClientboundCustomPayloadPacket message && !JavaCustomPayloadTranslator.isForGeyser(session, message)) {
                 runOnSessionThread(() -> passHandlers(pluginMessageOf(message), sender));
             }
         }
@@ -197,10 +188,6 @@ public final class GeyserNetwork implements Network {
     private static PluginMessageInTransit pluginMessageOf(ClientboundCustomPayloadPacket packet) {
         PluginChannel channel = new PluginChannel(new IdentifierImpl(packet.getChannel()), byte[].class);
         return new PluginMessageInTransit(channel, packet.getData(), MessageDirection.CLIENTBOUND);
-    }
-
-    private boolean isForGeyser(ClientboundCustomPayloadPacket packet) {
-        return session.getGeyser().config().java().authType() == AuthType.FLOODGATE && FLOODGATE_CHANNELS.contains(packet.getChannel().asString());
     }
 
     /**
@@ -241,17 +228,25 @@ public final class GeyserNetwork implements Network {
     }
 
     /**
-     * Sends a plugin message to the Java server. To be called on the session's thread.
+     * Sends a plugin message to the Java server, unless there is no connection that can take it.
      */
     void pluginMessageToServer(PluginChannel channel, byte[] data, String sender) {
-        Key key = MinecraftKey.identifierToKey(channel.identifier());
-        ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(key, data);
-        boolean skipsAll = !isConnected(session.getDownstream()) // Then it isn't sent
-            || hasLaterHandler(sender, new PacketInTransit<>(javaFormat, packet, MessageDirection.SERVERBOUND));
-        byte[] passed = skipsAll ? data : passHandlers(new PluginMessageInTransit(channel, data, MessageDirection.SERVERBOUND), sender);
-        if (passed != null) {
-            toServer(new ServerboundCustomPayloadPacket(key, passed), sender);
+        DownstreamSession server = session.getDownstream();
+        if (!isConnected(server)) {
+            logger().debug("Tried to send a plugin message on " + channel.identifier() + " without a connection to the Java server");
+            return;
         }
+
+        // On the same thread as packets, so they arrive in the order they were sent
+        runOn(server.getSession().getChannel().eventLoop(), () -> {
+            Key key = MinecraftKey.identifierToKey(channel.identifier());
+            ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(key, data);
+            boolean skipsAll = hasLaterHandler(sender, new PacketInTransit<>(javaFormat, packet, MessageDirection.SERVERBOUND));
+            byte[] passed = skipsAll ? data : passHandlers(new PluginMessageInTransit(channel, data, MessageDirection.SERVERBOUND), sender);
+            if (passed != null) {
+                toServer(new ServerboundCustomPayloadPacket(key, passed), sender);
+            }
+        });
     }
 
     /**
@@ -270,13 +265,11 @@ public final class GeyserNetwork implements Network {
             return inTransit.content();
         }
 
-        try {
-            return new HandlerRun(pipelines, this::isClosed, logger()).run(inTransit, sender);
-        } catch (Throwable error) {
-            // Failures of handlers don't get here, only a packet that Geyser can't encode for them
-            endConnection(client.getChannel(), error);
-            return null;
-        }
+        return new HandlerRun(pipelines, this::isClosed, logger()).run(inTransit, sender);
+    }
+
+    boolean clientKnows(BedrockPacket packet) {
+        return bedrockFormat.typeOf(packet, MessageDirection.CLIENTBOUND).id() != PacketType.NO_ID;
     }
 
     PacketFormat<?> formatOf(GeyserRawPacketChannel channel) {

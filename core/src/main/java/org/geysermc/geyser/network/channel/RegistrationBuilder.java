@@ -176,7 +176,7 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         if (tag != null) {
             String name = owner() + ":" + tag;
             if (pipeline.hasName(name)) {
-                throw failure("already has a handler with the tag '" + tag + "'");
+                throw failure("already has a handler with the tag '" + tag + "'. The define event fires once per State, so check state() before registering");
             }
             return name;
         }

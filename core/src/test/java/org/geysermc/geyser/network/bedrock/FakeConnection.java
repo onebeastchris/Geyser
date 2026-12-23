@@ -135,6 +135,7 @@ public final class FakeConnection implements AutoCloseable {
     private Initializer initializer;
     private Channel client;
     private GeyserSession session;
+    private volatile AssertionError listenerFailure;
 
     public FakeConnection() {
         Mockito.doReturn(log).when(geyser).getLogger();
@@ -202,13 +203,16 @@ public final class FakeConnection implements AutoCloseable {
         }
     }
 
-    /** Listens to the event of every state, as the given extension. Listeners run in the order they are added. */
+    /**
+     * Listens to the event of every state, as the given extension. Listeners run in the order they are added. If one
+     * fails, so does the test.
+     */
     public FakeConnection onDefine(Extension extension, Consumer<SessionDefineNetworkChannelsEvent> listener) {
         listeners.add(event -> {
             try {
                 listener.accept(event);
             } catch (Throwable t) {
-                log.error("The listener of " + extension.description().id() + " failed", t);
+                listenerFailure = new AssertionError("The listener of " + extension.description().id() + " failed", t);
             }
         });
         return this;
@@ -412,6 +416,9 @@ public final class FakeConnection implements AutoCloseable {
                 initializer.getEventLoopGroup().shutdownGracefully(0, 100, TimeUnit.MILLISECONDS);
             }
             setStatic(GeyserImpl.class, "instance", null);
+        }
+        if (listenerFailure != null) {
+            throw listenerFailure;
         }
     }
 

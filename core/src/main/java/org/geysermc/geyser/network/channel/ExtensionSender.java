@@ -30,7 +30,6 @@ import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.MessageFlag;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
-import org.geysermc.geyser.api.network.NetworkRegistrationException;
 import org.geysermc.geyser.api.network.PacketFlag;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageCodec;
@@ -50,6 +49,8 @@ final class ExtensionSender {
         if (packet instanceof BedrockPacket bedrockPacket) {
             if (!clientbound) {
                 network.runOnClientThread(() -> network.fromClient(bedrockPacket, sender));
+            } else if (!network.clientKnows(bedrockPacket)) {
+                throw new NetworkDispatchException(sender, "The version of the client has no " + bedrockPacket.getClass().getSimpleName());
             } else if (Arrays.asList(flags).contains(PacketFlag.IMMEDIATE)) {
                 network.toClientImmediately(new BedrockPacket[] {bedrockPacket}, sender);
             } else {
@@ -79,7 +80,7 @@ final class ExtensionSender {
             return wrapped.packet();
         }
         if (!(channel instanceof GeyserRawPacketChannel rawChannel)) {
-            throw new NetworkRegistrationException(channel.extensionId(), "Bytes can only be sent on raw packet channels, not on '" + channel.identifier() + "'");
+            throw new IllegalArgumentException("Bytes can only be sent on raw packet channels, not on '" + channel.identifier() + "'");
         }
 
         byte[] body = encode(message, rawChannel.defaultCodec(), channel, channel.extensionId());
@@ -88,7 +89,7 @@ final class ExtensionSender {
 
     private void sendPluginMessage(PluginChannel channel, Message<?> message, MessageDirection direction) {
         if (message instanceof Message.Packet) {
-            throw new NetworkRegistrationException(channel.identifier().namespace(), "Packets can't be sent on plugin channel '" + channel.identifier() + "'");
+            throw new IllegalArgumentException("Packets can't be sent on plugin channel '" + channel.identifier() + "'");
         }
         if (direction == MessageDirection.CLIENTBOUND) {
             throw new IllegalArgumentException("Plugin messages can only be sent to the Java server, Bedrock clients don't know them");
@@ -96,12 +97,13 @@ final class ExtensionSender {
 
         ChannelRegistration<?> registration = network.pipelines().pipeline(channel).registrationFor(channel, message);
         if (registration == null) {
-            throw new IllegalArgumentException("Nothing registered on channel '" + channel.identifier() + "' has the message type " + message.getClass().getName());
+            throw new IllegalArgumentException("Nothing registered on channel '" + channel.identifier() + "' has the message type " + message.getClass().getName()
+                + ". Define and register the channel first, which also works without a handler");
         }
 
         String sender = channel.extensionId() == null ? registration.owner() : channel.extensionId();
         byte[] data = encode(message, registration.format().codec(), channel, sender);
-        network.runOnSessionThread(() -> network.pluginMessageToServer(channel, data, sender));
+        network.pluginMessageToServer(channel, data, sender);
     }
 
     private static byte[] encode(Message<?> message, MessageCodec<?> codec, GeyserChannel channel, String sender) {

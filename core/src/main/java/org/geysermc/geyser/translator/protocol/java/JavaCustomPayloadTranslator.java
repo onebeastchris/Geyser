@@ -48,14 +48,24 @@ import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 @Translator(packet = ClientboundCustomPayloadPacket.class)
 public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCustomPayloadPacket> {
+    private static final Set<String> CHANNELS = Set.of(Constants.PLUGIN_MESSAGE, PluginMessageChannels.FORM, PluginMessageChannels.TRANSFER, PluginMessageChannels.PACKET);
+
     private final GeyserLogger logger = GeyserImpl.getInstance().getLogger();
+
+    /**
+     * Whether the message is for Geyser itself, and not for extensions.
+     */
+    public static boolean isForGeyser(GeyserSession session, ClientboundCustomPayloadPacket packet) {
+        return session.getGeyser().config().java().authType() == AuthType.FLOODGATE && CHANNELS.contains(packet.getChannel().asString());
+    }
 
     @Override
     public void translate(GeyserSession session, ClientboundCustomPayloadPacket packet) {
-        if (session.getGeyser().config().java().authType() != AuthType.FLOODGATE) {
+        if (!isForGeyser(session, packet)) {
             return;
         }
 

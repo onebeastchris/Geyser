@@ -83,10 +83,6 @@ final class HandlerRun {
      * @return what to go on with, or null if the handler stopped it
      */
     private <C> @Nullable InTransit<C> call(ChannelRegistration<?> handler, InTransit<C> inTransit) {
-        if (handler.readsBytes()) {
-            inTransit.bytes(); // Not in the try, as it isn't the handler's fault if Geyser can't encode a packet
-        }
-
         try {
             Message<?> message = inTransit.messageFor(handler);
             MessageHandler.State state = handler.handle(message, inTransit.direction());

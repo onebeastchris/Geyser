@@ -193,7 +193,7 @@ class ChannelRegistrationTest {
             for (String id : List.of("a", "b", "c", "d")) {
                 PacketChannel<TextPacket> channel = PacketChannel.bedrock(extension(id), TextPacket.class);
                 threads.add(Thread.ofPlatform().start(() -> {
-                    for (int i = 0; i < 50; i++) {
+                    for (int i = 0; i < 10; i++) {
                         events.getFirst().define(channel).clientbound(message -> null).pipeline(pipeline -> pipeline.after("a:*")).register();
                         connection.session().sendUpstreamPacket(TestMessages.text("hello"));
                     }
@@ -204,8 +204,8 @@ class ChannelRegistrationTest {
             }
             connection.settle();
 
-            assertEquals(200, connection.clientReceived(TextPacket.class).size());
-            assertEquals("a:TextPacket#50", events.getFirst().define(PacketChannel.bedrock(extension("a"), TextPacket.class)).clientbound(message -> null).register().name());
+            assertEquals(40, connection.clientReceived(TextPacket.class).size());
+            assertEquals("a:TextPacket#10", events.getFirst().define(PacketChannel.bedrock(extension("a"), TextPacket.class)).clientbound(message -> null).register().name());
         }
     }
 

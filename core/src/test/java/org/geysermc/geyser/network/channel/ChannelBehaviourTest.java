@@ -82,6 +82,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.Serverbound
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.List;
@@ -90,7 +91,6 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.api.network.MessageDirection.CLIENTBOUND;
 import static org.geysermc.geyser.api.network.MessageDirection.SERVERBOUND;
@@ -104,7 +104,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -169,29 +168,6 @@ class ChannelBehaviourTest {
             connection.serverSends(new ClientboundSetHealthPacket(20, 20, 5));
             connection.settle();
             assertEquals(Set.of("Bedrock true", "Java true"), Set.copyOf(seen));
-        }
-    }
-
-    @Test
-    void pluginMessagesAreDecodedOncePerType() {
-        AtomicInteger decoded = new AtomicInteger();
-        try (FakeConnection connection = joined(event -> {
-            for (int i = 0; i < 2; i++) {
-                event.define(NetworkChannel.of("test", "chat", Note.class), buffer -> {
-                    decoded.incrementAndGet();
-                    return new Note(buffer);
-                }).clientbound(this::see).register();
-                event.define(NetworkChannel.of("test", "chat", BigNote.class), buffer -> {
-                    decoded.incrementAndGet();
-                    return new BigNote(buffer);
-                }).clientbound(this::see).register();
-            }
-        })) {
-            connection.serverSends(new ClientboundCustomPayloadPacket(MinecraftKey.key("test:chat"), new byte[] {2, 'h', 'i'}));
-            connection.settle();
-            assertEquals(2, decoded.get());
-            assertSame(seen.get(0), seen.get(2));
-            assertSame(seen.get(1), seen.get(3));
         }
     }
 
@@ -350,6 +326,23 @@ class ChannelBehaviourTest {
             int tasks = thread.pendingTasks() - waiting;
             sent.countDown();
             assertEquals(1, tasks);
+        }
+    }
+
+    /** Movement of mobs and projectiles waits for the end of the tick. */
+    @Test
+    void packetsQueuedForTheEndOfTheTickPassHandlers() throws Exception {
+        try (FakeConnection connection = joined(event -> event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(message -> see(message.packet())).register())) {
+            Method tick = GeyserSession.class.getDeclaredMethod("tick");
+            tick.setAccessible(true);
+            TextPacket text = TestMessages.text("moved");
+            connection.session().getTickEventLoop().submit(() -> {
+                connection.session().getQueuedImmediatelyPackets().add(text);
+                return tick.invoke(connection.session());
+            }).get();
+            connection.settle();
+            assertEquals(List.of(text), seen);
+            assertEquals(List.of(text), connection.clientReceived(TextPacket.class));
         }
     }
 

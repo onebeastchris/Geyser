@@ -25,10 +25,13 @@
 
 package org.geysermc.geyser.network.channel;
 
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
+import org.cloudburstmc.protocol.common.PacketSignal;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.MessageDirection;
@@ -42,12 +45,16 @@ import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.network.bedrock.FakeConnection;
 import org.geysermc.geyser.network.channel.TestMessages.RawBody;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.Attribute;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.attribute.AttributeType;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundDisconnectPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundKeepAlivePacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundKeepAlivePacket;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundFinishConfigurationPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundUpdateAttributesPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHealthPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
 import org.geysermc.mcprotocollib.protocol.packet.login.clientbound.ClientboundLoginFinishedPacket;
@@ -63,7 +70,9 @@ import static org.geysermc.geyser.network.bedrock.FakeConnection.extension;
 import static org.geysermc.geyser.network.channel.TestConnection.joined;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -215,7 +224,7 @@ class HandlerRunTest {
     }
 
     @Test
-    void rawMessagesAreDecodedOnceAndOnlyIfNeeded() {
+    void rawMessagesAreDecodedForEachHandlerThatRuns() {
         AtomicInteger decoded = new AtomicInteger();
         try (FakeConnection connection = joined(event -> {
             event.define(PacketChannel.bedrock(A, TextPacket.class)).serverbound(message -> MessageHandler.State.HANDLED).register();
@@ -228,13 +237,13 @@ class HandlerRunTest {
             event.define(RawPacketChannel.bedrock(B, TEXT_ID, OtherBody.class), OtherBody::new).clientbound(message -> see(message)).register();
         })) {
             connection.session().sendUpstreamPacket(TestMessages.text("hello"));
-            assertEquals(1, decoded.get());
-            assertSame(seen.get(0), seen.get(1));
+            assertEquals(2, decoded.get());
+            assertNotSame(seen.get(0), seen.get(1));
             assertInstanceOf(OtherBody.class, seen.get(2));
 
             connection.clientSends(TestMessages.text("hello"));
             connection.settle();
-            assertEquals(1, decoded.get());
+            assertEquals(2, decoded.get());
         }
     }
 
@@ -313,7 +322,47 @@ class HandlerRunTest {
 
             assertTrue(connection.kicked());
             assertEquals(1, seen.size());
+            assertEquals(2, connection.log.errors.size()); // The raw handler that couldn't get it, and the end of the connection
+        }
+    }
+
+    /** Geyser reads attributes that it doesn't know, but can't write them. */
+    @Test
+    void packetsThatOnlyCantBeEncodedForAHandlerGoOn() {
+        ClientboundUpdateAttributesPacket packet = new ClientboundUpdateAttributesPacket(1, List.of(new Attribute(new UnknownAttribute(), 1)));
+        int id = TestMessages.JAVA_GAME_PACKETS.getClientboundId(packet);
+        try (FakeConnection connection = joined(event ->
+            event.define(RawPacketChannel.java(A, ProtocolState.GAME, id, RawBody.class), RawBody::new).clientbound(message -> see(message)).register()
+        ).translate(ClientboundUpdateAttributesPacket.class)) {
+            connection.serverSends(packet);
+            connection.serverSends(packet);
+            connection.settle();
+
+            assertFalse(connection.kicked());
+            assertEquals(List.of(), seen);
             assertEquals(1, connection.log.errors.size());
+            assertEquals(2, connection.translated.size());
+        }
+    }
+
+    @Test
+    void theConnectionEndsIfGeyserFailsToHandleAClientPacket() {
+        for (boolean sentByExtension : new boolean[] {false, true}) {
+            try (FakeConnection connection = joined(event -> {})) {
+                connection.bedrockSession().setPacketHandler(new BedrockPacketHandler() {
+                    @Override
+                    public PacketSignal handlePacket(BedrockPacket packet) {
+                        throw new IllegalStateException("failure of Geyser");
+                    }
+                });
+                if (sentByExtension) {
+                    connection.session().network().sendPacket(A, TestMessages.text("hello"), MessageDirection.SERVERBOUND);
+                } else {
+                    connection.clientSends(TestMessages.text("hello"));
+                }
+                connection.settle();
+                assertTrue(connection.kicked());
+            }
         }
     }
 
@@ -367,6 +416,18 @@ class HandlerRunTest {
     private MessageHandler.State see(Object message) {
         seen.add(message);
         return null;
+    }
+
+    private static final class UnknownAttribute implements AttributeType {
+        @Override
+        public Key getIdentifier() {
+            return MinecraftKey.key("mod:attribute");
+        }
+
+        @Override
+        public int getId() {
+            return 9999;
+        }
     }
 
     private record OtherBody(byte[] bytes) implements Message.Packet {

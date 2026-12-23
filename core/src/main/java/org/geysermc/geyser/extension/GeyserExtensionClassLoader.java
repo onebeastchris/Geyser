@@ -57,6 +57,10 @@ public class GeyserExtensionClassLoader extends URLClassLoader {
         return this.description.id();
     }
 
+    GeyserExtensionDescription description() {
+        return this.description;
+    }
+
     public Extension load() throws InvalidExtensionException {
         try {
             Class<?> jarClass;

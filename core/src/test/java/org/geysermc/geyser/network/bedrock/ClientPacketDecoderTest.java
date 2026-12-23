@@ -25,10 +25,15 @@
 
 package org.geysermc.geyser.network.bedrock;
 
+import io.netty.channel.ChannelDuplexHandler;
+import org.cloudburstmc.protocol.bedrock.BedrockPeer;
+import org.cloudburstmc.protocol.bedrock.codec.compat.BedrockCompat;
 import org.cloudburstmc.protocol.bedrock.data.auth.AuthType;
 import org.cloudburstmc.protocol.bedrock.data.auth.CertificateChainPayload;
+import org.cloudburstmc.protocol.bedrock.netty.codec.batch.BedrockBatchDecoder;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.EmoteListPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.ScriptMessagePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SubClientLoginPacket;
@@ -61,6 +66,22 @@ class ClientPacketDecoderTest {
     private static final Extension A = extension("a");
 
     private final List<Object> seen = new CopyOnWriteArrayList<>();
+
+    /** Until the client has told its version, Geyser only knows the few packets for that. */
+    @Test
+    void theFirstPacketOfAClientIsRead() throws Exception {
+        try (FakeConnection connection = new FakeConnection().connect()) {
+            BedrockPeer peer = connection.bedrockSession().getPeer();
+            peer.getChannel().pipeline().addFirst(BedrockBatchDecoder.NAME, new ChannelDuplexHandler()); // Compression is added before it
+            peer.getChannel().eventLoop().submit(() -> peer.setCodec(BedrockCompat.CODEC)).sync();
+            RequestNetworkSettingsPacket request = new RequestNetworkSettingsPacket();
+            request.setProtocolVersion(GameProtocol.DEFAULT_BEDROCK_PROTOCOL);
+            connection.clientSends(request);
+            connection.settle();
+            assertFalse(connection.kicked());
+            assertEquals(GameProtocol.DEFAULT_BEDROCK_PROTOCOL, peer.getCodec().getProtocolVersion());
+        }
+    }
 
     @Test
     void rejectedPacketsKickWithoutAnExactHandler() {

@@ -103,6 +103,13 @@ class ByteBufCodecTest {
         assertEquals("\u00fc", codec.readString(codec.createBuffer(bytes(codec, DataType.STRING, "\u00fc")), 1));
     }
 
+    /** The first count would take 2 GB, the second one is negative. */
+    @Test
+    void listsDontTrustTheirSize() {
+        assertThrows(IndexOutOfBoundsException.class, () -> ByteBufCodec.BIG_ENDIAN.createBuffer(new byte[] {-128, -128, -128, -128, 2}).read(DataType.list(DataType.INT)));
+        assertThrows(IllegalArgumentException.class, () -> ByteBufCodec.BIG_ENDIAN.createBuffer(new byte[] {-1, -1, -1, -1, 15}).read(DataType.list(DataType.INT)));
+    }
+
     @Test
     void theDefaultFitsTheEdition() {
         try (FakeConnection connection = joined(event ->

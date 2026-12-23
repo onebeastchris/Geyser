@@ -73,12 +73,11 @@ final class PacketInTransit<P> extends InTransit<P> {
 
     @Override
     Message<?> messageFor(ChannelRegistration<?> handler) {
-        return handler.readsBytes() ? super.messageFor(handler) : new PacketMessage<>(packet);
-    }
+        if (!handler.readsBytes()) {
+            return new PacketMessage<>(packet);
+        }
 
-    @Override
-    protected Message<?> decode(MessageFormat<?> messageFormat) {
-        Message<?> message = super.decode(messageFormat);
+        Message<?> message = super.messageFor(handler);
         if (message instanceof PacketMessage<?, ?> packetMessage) {
             format.fill(format.packetClass().cast(packetMessage.packet()), bytes());
         }
@@ -88,7 +87,6 @@ final class PacketInTransit<P> extends InTransit<P> {
     @Override
     InTransit<P> modified(ChannelRegistration<?> handler, Message<?> message) {
         if (handler.readsBytes()) {
-            decoded.clear(); // Handlers with the same message type would see the change otherwise
             throw new UnsupportedOperationException("Can't modify a message that is only a copy of the packet, cancel it and send a new one instead");
         }
         return new PacketInTransit<>(format, packet, direction());

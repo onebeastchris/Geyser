@@ -25,13 +25,11 @@
 
 package org.geysermc.geyser.network.channel;
 
-import it.unimi.dsi.fastutil.objects.Reference2ObjectArrayMap;
 import org.checkerframework.checker.nullness.qual.MonotonicNonNull;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.message.Message;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * A packet or plugin message on its way through the handlers, and the messages they see of it. After a handler has
@@ -40,10 +38,6 @@ import java.util.Map;
  * @param <C> the type of the content, which is what Geyser itself handles
  */
 abstract class InTransit<C> {
-    /**
-     * The messages decoded so far by their type, as handlers with the same message type share one.
-     */
-    protected final Map<Class<?>, Message<?>> decoded = new Reference2ObjectArrayMap<>();
     private final MessageDirection direction;
     private byte @MonotonicNonNull [] bytes;
 
@@ -75,14 +69,10 @@ abstract class InTransit<C> {
     }
 
     /**
-     * Gets what the handler sees of this.
+     * Gets what the handler sees of this. Each one gets its own message, so it can't change what others see by accident.
      */
     Message<?> messageFor(ChannelRegistration<?> handler) {
-        return decoded.computeIfAbsent(handler.channel().messageType(), type -> decode(handler.format()));
-    }
-
-    protected Message<?> decode(MessageFormat<?> messageFormat) {
-        return messageFormat.decode(bytes());
+        return handler.format().decode(bytes());
     }
 
     /**

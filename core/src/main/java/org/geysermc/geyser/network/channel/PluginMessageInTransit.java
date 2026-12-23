@@ -58,14 +58,9 @@ final class PluginMessageInTransit extends InTransit<byte[]> {
         return data;
     }
 
-    /**
-     * Handlers with another message type have to see the change as well, so it goes back to bytes.
-     */
     @Override
     InTransit<byte[]> modified(ChannelRegistration<?> handler, Message<?> message) {
-        PluginMessageInTransit modified = new PluginMessageInTransit(channel, handler.format().encode(message), direction());
-        modified.decoded.put(handler.channel().messageType(), message);
-        return modified;
+        return new PluginMessageInTransit(channel, handler.format().encode(message), direction());
     }
 
     @Override

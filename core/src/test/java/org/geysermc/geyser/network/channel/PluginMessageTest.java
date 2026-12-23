@@ -25,6 +25,9 @@
 
 package org.geysermc.geyser.network.channel;
 
+import io.netty.channel.EventLoop;
+import org.cloudburstmc.protocol.bedrock.packet.TransferPacket;
+import org.geysermc.geyser.api.event.bedrock.SessionDisconnectEvent;
 import org.geysermc.geyser.api.network.AuthType;
 import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.network.NetworkChannel;
@@ -38,12 +41,15 @@ import org.geysermc.geyser.network.channel.TestMessages.Note;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.geysermc.geyser.api.network.MessageDirection.CLIENTBOUND;
 import static org.geysermc.geyser.api.network.MessageDirection.SERVERBOUND;
@@ -93,16 +99,33 @@ class PluginMessageTest {
     }
 
     @Test
+    void changesThatCantBeEncodedDontReachOtherHandlers() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(chat(), Note::new).clientbound(message -> {
+                message.text = null;
+                return MessageHandler.State.MODIFIED;
+            }).register();
+            event.define(chat(), Note::new).clientbound(this::see).register();
+        })) {
+            connection.serverSends(payload("test:chat", "hello"));
+            connection.settle();
+            assertEquals(List.of("hello"), seen);
+            assertEquals(1, connection.log.errors.size());
+        }
+    }
+
+    @Test
     void floodgateChannelsStayWithGeyser() {
         try (FakeConnection connection = joined(event -> {
-            event.define(NetworkChannel.of("floodgate", "skin", Note.class), Note::new).clientbound(this::see).register();
+            event.define(NetworkChannel.of("floodgate", "transfer", Note.class), Note::new).clientbound(this::see).register();
             event.define(chat(), Note::new).clientbound(this::see).register();
         })) {
             Mockito.when(connection.session().getGeyser().config().java().authType()).thenReturn(AuthType.FLOODGATE);
-            connection.serverSends(payload("floodgate:skin", "for Geyser"));
+            connection.serverSends(payload("floodgate:transfer", "for Geyser"));
             connection.serverSends(payload("test:chat", "for the extension"));
             connection.settle();
             assertEquals(List.of("for the extension"), seen);
+            assertEquals(1, connection.clientReceived(TransferPacket.class).size());
         }
     }
 
@@ -139,8 +162,67 @@ class PluginMessageTest {
             assertEquals(List.of("b hello", "b stop"), seen.stream().filter(call -> call.startsWith("b")).toList());
             assertTrue(seen.contains("packet"));
             assertEquals(3, seen.size());
-            assertTrue(connection.session().getTickEventLoop().inEventLoop(threads.getFirst()));
+            assertTrue(connection.javaThread().inEventLoop(threads.getFirst()));
             assertEquals(1, connection.serverReceived(ServerboundCustomPayloadPacket.class).size());
+        }
+    }
+
+    @Test
+    void messagesAndPacketsArriveInTheOrderTheyWereSent() throws Exception {
+        try (FakeConnection connection = joined(event -> event.define(chat(), Note::new).register())) {
+            for (EventLoop thread : List.of(connection.javaThread(), connection.bedrockThread())) {
+                connection.serverReceived.clear();
+                CountDownLatch sent = new CountDownLatch(1);
+                connection.session().getTickEventLoop().submit(() -> sent.await(10, TimeUnit.SECONDS)); // Busy
+                thread.submit(() -> {
+                    connection.session().network().send(chat(), new Note("first"), SERVERBOUND);
+                    connection.session().network().sendPacket(extension("a"), new ServerboundChatCommandPacket("second"), SERVERBOUND);
+                }).sync();
+                sent.countDown();
+                connection.settle();
+                assertEquals(List.of(ServerboundCustomPayloadPacket.class, ServerboundChatCommandPacket.class), connection.serverReceived.stream().map(Object::getClass).toList());
+            }
+        }
+    }
+
+    @Test
+    void messagesCanBeSentWhenThePlayerLeaves() throws Exception {
+        try (FakeConnection connection = joined(event -> event.define(chat(), Note::new).register())) {
+            CountDownLatch left = new CountDownLatch(1);
+            connection.session().getGeyser().eventBus().subscribe(extension("a"), SessionDisconnectEvent.class, event -> {
+                event.connection().network().send(chat(), new Note("bye"), SERVERBOUND);
+                left.countDown();
+            });
+            connection.bedrockSession().getPeer().getChannel().close();
+            assertTrue(left.await(10, TimeUnit.SECONDS));
+            connection.settle();
+            assertEquals(1, connection.serverReceived(ServerboundCustomPayloadPacket.class).size());
+        }
+    }
+
+    @Test
+    void sentMessagesSkipThePacketHandlersOfTheSender() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(NetworkChannel.of(extension("a"), "chat", Note.class), Note::new).register();
+            event.define(PacketChannel.java(extension("a"), ServerboundCustomPayloadPacket.class)).serverbound(message -> see(new Note("packet"))).register();
+        })) {
+            connection.session().network().send(NetworkChannel.of(extension("a"), "chat", Note.class), new Note("hello"), SERVERBOUND);
+            connection.settle();
+            assertEquals(List.of(), seen);
+            assertEquals(1, connection.serverReceived(ServerboundCustomPayloadPacket.class).size());
+        }
+    }
+
+    /** Geyser only turns custom payloads of the server into plugin messages. */
+    @Test
+    void customPayloadsToTheServerArentPluginMessages() {
+        try (FakeConnection connection = joined(event -> event.define(chat(), Note::new).serverbound(this::see).register())) {
+            ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(MinecraftKey.key("test:chat"), new byte[] {2, 'h', 'i'});
+            connection.session().sendDownstreamPacket(packet);
+            connection.session().network().sendPacket(extension("b"), packet, SERVERBOUND);
+            connection.settle();
+            assertEquals(List.of(), seen);
+            assertEquals(List.of(packet, packet), connection.serverReceived(ServerboundCustomPayloadPacket.class));
         }
     }
 

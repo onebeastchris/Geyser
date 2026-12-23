@@ -1482,7 +1482,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
             BedrockPacket[] immediatePackets = queuedImmediatelyPackets.toArray(new BedrockPacket[0]);
             queuedImmediatelyPackets.clear(); // Before sending, as handlers of extensions can cause new ones
-            network.toClientImmediately(immediatePackets);
+            this.upstream.getSession().getPeer().sendPacketsImmediately(0, 0, immediatePackets);
 
             CooldownUtils.tickCooldown(this);
         } catch (Throwable throwable) {
