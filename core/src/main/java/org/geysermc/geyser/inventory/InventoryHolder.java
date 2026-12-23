@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -89,6 +89,7 @@ public final class InventoryHolder<T extends Inventory> {
         inventory.setDisplayed(existingInventory.isDisplayed());
         inventory.setHolderPosition(existingInventory.getHolderPosition());
         inventory.setHolderId(existingInventory.getHolderId());
+        inventory.setVirtualContainerSessionId(existingInventory.getVirtualContainerSessionId());
         this.markCurrent();
     }
 

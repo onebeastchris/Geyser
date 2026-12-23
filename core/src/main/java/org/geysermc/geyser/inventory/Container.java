@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -93,7 +93,7 @@ public class Container extends Inventory {
 
     @Override
     protected String getPrefixedTitle(GeyserSession session, String title) {
-        if (session.integratedPackActive() && false) {
+        if (session.integratedPackActive()) {
             return getIntegratedPackTitlePrefix(this.containerType) + title;
         }
         return title;

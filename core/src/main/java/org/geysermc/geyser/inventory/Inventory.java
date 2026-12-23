@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -102,6 +102,13 @@ public abstract class Inventory {
     @Setter
     private boolean displayed;
 
+    /**
+     * The session id this inventory was last opened with as a Bedrock virtual container, or 0 if it wasn't.
+     */
+    @Getter
+    @Setter
+    private long virtualContainerSessionId;
+
     protected Inventory(GeyserSession session, int id, int size, @Nullable ContainerType containerType) {
         this(session, "Inventory", id, size, containerType);
     }
@@ -118,14 +125,15 @@ public abstract class Inventory {
         // The vanilla java server only sends an ID between 1 and 100 when opening an inventory,
         // so this is rarely needed. (certain plugins)
         // Example: https://github.com/GeyserMC/Geyser/issues/3254
-        this.bedrockId = javaId <= 100 ? javaId : (javaId % 100) + 1;
+        // Kept within 1-99, the range Bedrock accepts for virtual containers.
+        this.bedrockId = javaId <= 99 ? javaId : (javaId % 99) + 1;
 
         // We occasionally need to re-open inventories with a delay in cases where
         // Java wouldn't - e.g. for virtual chest menus that switch pages.
         // And, well, we want to avoid reusing Bedrock inventory id's that are currently being used in a closing inventory;
         // so to be safe we just deviate in that case as well.
         if ((session.getInventoryHolder() != null && session.getInventoryHolder().bedrockId() == bedrockId) || session.isClosingInventory()) {
-            this.bedrockId += 1;
+            this.bedrockId = this.bedrockId % 99 + 1;
         }
     }
 

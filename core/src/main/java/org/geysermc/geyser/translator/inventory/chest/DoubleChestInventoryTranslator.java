@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -39,6 +39,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.Container;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.holder.BlockInventoryHolder;
+import org.geysermc.geyser.inventory.holder.CompatibleInventoryHolder;
 import org.geysermc.geyser.inventory.holder.VirtualInventoryHolder;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.ChestType;
@@ -46,7 +47,6 @@ import org.geysermc.geyser.level.block.property.Properties;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.level.block.type.ChestBlock;
 import org.geysermc.geyser.level.physics.Direction;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.level.block.entity.BlockEntityTranslator;
@@ -56,14 +56,11 @@ import org.geysermc.geyser.util.InventoryUtils;
 import java.util.Objects;
 
 public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Container> {
-    private final VirtualInventoryHolder holder;
+    private final VirtualInventoryHolder virtualHolder = new VirtualInventoryHolder();
     private final int defaultJavaBlockState;
 
     public DoubleChestInventoryTranslator(int size) {
         super(size, 54);
-
-        this.holder = new VirtualInventoryHolder(size);
-
         this.defaultJavaBlockState = Blocks.CHEST.defaultBlockState()
                 .withValue(Properties.HORIZONTAL_FACING, Direction.NORTH)
                 .withValue(Properties.CHEST_TYPE, ChestType.SINGLE)
@@ -93,8 +90,8 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
             return false;
         }
 
-        if (canUseNewVirtualContainer(session) && newInventory instanceof Container container && oldInventory instanceof Container oldContainer) {
-            return holder.canReuseContainer(session, container, oldContainer);
+        if (CompatibleInventoryHolder.usesVirtualContainer(session, previous)) {
+            return virtualHolder.canReuseContainer(session, (Container) newInventory, previous);
         }
 
         // Check if we'd be using the same virtual inventory position.
@@ -114,8 +111,8 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
             return true;
         }
 
-        if (canUseNewVirtualContainer(session)) {
-            return holder.prepareInventory(session, container);
+        if (VirtualInventoryHolder.isSupported(session)) {
+            return virtualHolder.prepareInventory(session, container);
         }
 
         Vector3i position = InventoryUtils.findAvailableWorldSpace(session);
@@ -173,8 +170,8 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
 
     @Override
     public void openInventory(GeyserSession session, Container container) {
-        if (canUseNewVirtualContainer(session) && !container.isUsingRealBlock()) {
-            holder.openInventory(session, container);
+        if (CompatibleInventoryHolder.usesVirtualContainer(session, container)) {
+            virtualHolder.openInventory(session, container);
             return;
         }
 
@@ -190,8 +187,8 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
 
     @Override
     public void closeInventory(GeyserSession session, Container container, boolean force) {
-        if (canUseNewVirtualContainer(session) && !container.isUsingRealBlock()) {
-            holder.closeInventory(session, container, ContainerType.VIRTUAL_CONTAINER);
+        if (CompatibleInventoryHolder.usesVirtualContainer(session, container)) {
+            virtualHolder.closeInventory(session, container, ContainerType.VIRTUAL_CONTAINER);
             return;
         }
 
@@ -249,9 +246,5 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
             }
         }
         return false;
-    }
-
-    private boolean canUseNewVirtualContainer(GeyserSession session) {
-        return GameProtocol.is26_70orHigher(session.protocolVersion());
     }
 }

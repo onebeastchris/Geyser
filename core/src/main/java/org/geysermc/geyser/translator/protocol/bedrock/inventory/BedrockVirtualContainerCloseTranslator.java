@@ -29,7 +29,6 @@ import org.cloudburstmc.protocol.bedrock.packet.VirtualContainerClosePacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.inventory.Inventory;
 import org.geysermc.geyser.inventory.InventoryHolder;
-import org.geysermc.geyser.inventory.holder.VirtualInventoryHolder;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
@@ -37,103 +36,71 @@ import org.geysermc.geyser.util.InventoryUtils;
 
 import java.util.concurrent.TimeUnit;
 
+/**
+ * The client reports the end of a virtual container session: the player closed it, it answers our close request,
+ * or it refused to open it. Until we confirm, the client won't open any other container.
+ */
 @Translator(packet = VirtualContainerClosePacket.class)
 public class BedrockVirtualContainerCloseTranslator extends PacketTranslator<VirtualContainerClosePacket> {
+
     @Override
     public void translate(GeyserSession session, VirtualContainerClosePacket packet) {
-        GeyserImpl.getInstance().getLogger().debug("Virtual Container Close");
         GeyserImpl.getInstance().getLogger().debug(session, packet.toString());
 
-        // Client wants close confirmation, we'll just send whatever session ID
-        // the client sent, since the client *needs* to clean up
-        VirtualContainerClosePacket confirmPacket = new VirtualContainerClosePacket();
-        confirmPacket.setSessionId(packet.getSessionId());
-        confirmPacket.setKind(VirtualContainerClosePacket.Kind.CONFIRMED);
-        confirmPacket.setCause(VirtualContainerClosePacket.Cause.UNKNOWN);
-        session.sendUpstreamPacket(confirmPacket);
-
-        boolean retryContainer = false;
-        switch (packet.getCause()) {
-            case UNKNOWN -> {
-                // TODO this is unknown, so it is unknown to me as to how to handle this
-                // we'll just retry and hope the client isn't picky
-                retryContainer = true;
-            }
-            case SERVER_REQUESTED -> {
-                // TODO I believe this is the value the client would send when the server (us) have
-                // told it to close, which is good, so we don't want to retry this container
-            }
-            case USER_BUSY, CLIENT_NOT_READY -> {
-                retryContainer = true;
-                // According to packet docs, they mean the same thing
-            }
-            case INVALID_CONTENTS -> {
-                // gulp, we did something wrong and retrying *probably* won't fix this
-                // TODO how do we handle this
-            }
-            case UI_CREATION_FAILED -> {
-                // also gulp, the UI for some reason can't be created and I get the feeling
-                // retrying won't fix it TODO how do we handle this
-            }
-            case UI_CANCELLED -> {
-                // TODO what does this mean exactly?
-            }
+        long sessionId = packet.getSessionId();
+        // Clients only send CLOSED; a stale or repeated close (e.g. the answer to a request for a refused open) is ignored
+        if (packet.getKind() != VirtualContainerClosePacket.Kind.CLOSED || sessionId != session.getOpenVirtualContainerSessionId()) {
+            return;
         }
 
+        VirtualContainerClosePacket confirm = new VirtualContainerClosePacket();
+        confirm.setSessionId(sessionId);
+        confirm.setKind(VirtualContainerClosePacket.Kind.CONFIRMED);
+        confirm.setCause(VirtualContainerClosePacket.Cause.UNKNOWN);
+        session.sendUpstreamPacket(confirm);
+
+        session.setOpenVirtualContainerSessionId(0);
         session.setClosingInventory(false);
+        session.setPendingOrCurrentBedrockInventoryId(-1);
 
-        int bedrockId = VirtualInventoryHolder.getClosingContainerId(packet.getSessionId());
-
-        // -1 means no container was found
         InventoryHolder<? extends Inventory> holder = session.getInventoryHolder();
-        if (bedrockId == -1) {
-            if (holder != null) {
-                bedrockId = holder.bedrockId();
-            } else {
-                // We can't continue here, we simply don't know the ID of this container
-                return;
-            }
-        }
-
-        if (retryContainer && holder != null) {
-            if (holder.bedrockId() == session.getPendingOrCurrentBedrockInventoryId()) {
-                // If virtual inventories are opened too quickly, they can be occasionally rejected
-                // We just try and queue a new one.
-                holder.inventory().setDisplayed(false);
-                // Before making another attempt to re-open, let's make sure we actually need this inventory open.
-                if (holder.containerOpenAttempts() < 7) {
-                    holder.incrementContainerOpenAttempts();
-                    holder.pending(true);
-
-                    session.scheduleInEventLoop(() -> {
-                        InventoryUtils.scheduleInventoryOpen(session);
-                        GeyserImpl.getInstance().getLogger().debug(session, "Unable to open a virtual container, sent another latency packet!");
-                    }, 150, TimeUnit.MILLISECONDS);
-                    return;
-                } else {
-                    GeyserImpl.getInstance().getLogger().warning(session.bedrockUsername() + " exceeded 7 attempts to open a virtual container!");
-                    GeyserImpl.getInstance().getLogger().debug(session, packet + " " + holder.inventory().getClass().getSimpleName());
-
-                    // Prevent inventory deadlocks by letting the code below close the inventory
-                    bedrockId = holder.bedrockId();
-                }
-            }
-        }
-
-        if (holder != null) {
-            // Send close confirmation to Java edition if container closing is client-initiated
-            if (bedrockId == holder.bedrockId()) {
-                InventoryUtils.sendJavaContainerClose(holder);
-                InventoryUtils.closeInventory(session, holder, false);
-                return;
-            }
-
-            // Try open a pending inventory
-            InventoryUtils.openPendingInventory(session);
-        } else {
+        if (holder == null) {
             // We must wait until current inventory is closed to ensure the form displays
             // and is not immediately closed by the client
             session.getFormCache().resendAfterContainerClose();
+            return;
         }
+
+        if (holder.inventory().getVirtualContainerSessionId() != sessionId) {
+            // We asked the client to close it to open the current one
+            InventoryUtils.openPendingInventory(session);
+            return;
+        }
+
+        holder.inventory().setDisplayed(false);
+        switch (packet.getCause()) {
+            case USER_BUSY, CLIENT_NOT_READY -> {
+                // The client refused to open it for now (another screen is open or still loading); the Java server expects it open
+                if (holder.containerOpenAttempts() < 7) {
+                    holder.incrementContainerOpenAttempts();
+                    holder.pending(true);
+                    session.scheduleInEventLoop(() -> {
+                        if (session.getInventoryHolder() == holder && holder.pending()) {
+                            InventoryUtils.openPendingInventory(session);
+                        }
+                    }, 150, TimeUnit.MILLISECONDS);
+                    return;
+                }
+                GeyserImpl.getInstance().getLogger().warning(session.bedrockUsername() + " exceeded 7 attempts to open a virtual container!");
+            }
+            case INVALID_CONTENTS, UI_CREATION_FAILED ->
+                GeyserImpl.getInstance().getLogger().debug(session, "Client could not show virtual container: " + packet.getCause());
+            default -> {
+                // The player closed it
+            }
+        }
+
+        InventoryUtils.sendJavaContainerClose(holder);
+        InventoryUtils.closeInventory(session, holder, false);
     }
 }

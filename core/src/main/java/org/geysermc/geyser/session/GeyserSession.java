@@ -391,6 +391,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private int pendingOrCurrentBedrockInventoryId = -1;
 
     /**
+     * The last virtual container session id sent to the client. The client rejects ids that don't increase.
+     */
+    @Getter(AccessLevel.NONE)
+    private long lastVirtualContainerSessionId;
+
+    /**
+     * The virtual container session the client holds until we confirm its close, or 0 if there is none.
+     */
+    @Setter
+    private long openVirtualContainerSessionId;
+
+    /**
      * A check for whether or not we need to clear the attack cooldown we emulate.
      */
     @Setter
@@ -2160,6 +2172,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      */
     public int getNextItemNetId() {
         return itemNetId.getAndIncrement();
+    }
+
+    public long nextVirtualContainerSessionId() {
+        return ++lastVirtualContainerSessionId;
     }
 
     public void confirmTeleport(Vector3f position) {

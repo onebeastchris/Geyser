@@ -23,37 +23,43 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
+
 package org.geysermc.geyser.inventory.holder;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
-import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.geysermc.geyser.inventory.Container;
-import org.geysermc.geyser.level.block.type.Block;
-import org.geysermc.geyser.level.block.type.BlockState;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 
+/**
+ * Uses the block the player interacted with if possible. Otherwise, uses a virtual container on clients that support them,
+ * and a fake block on older clients.
+ */
 public class CompatibleInventoryHolder extends InventoryHolder {
     private final BlockInventoryHolder blockHolder;
-    private final VirtualInventoryHolder virtualHolder;
+    private final VirtualInventoryHolder virtualHolder = new VirtualInventoryHolder();
 
-    public CompatibleInventoryHolder(BlockInventoryHolder blockHolder, VirtualInventoryHolder virtualHolder) {
+    public CompatibleInventoryHolder(BlockInventoryHolder blockHolder) {
         this.blockHolder = blockHolder;
-        this.virtualHolder = virtualHolder;
+    }
+
+    public static boolean usesVirtualContainer(GeyserSession session, Container container) {
+        return !container.isUsingRealBlock() && VirtualInventoryHolder.isSupported(session);
     }
 
     @Override
-    public boolean canReuseContainer(GeyserSession session, Container container, Container oldInventory) {
-        if (supportsVirtualContainers(session)) {
-            return virtualHolder.canReuseContainer(session, container, oldInventory);
+    public boolean canReuseContainer(GeyserSession session, Container container, Container previous) {
+        if (usesVirtualContainer(session, previous)) {
+            return virtualHolder.canReuseContainer(session, container, previous);
         }
-        return blockHolder.canReuseContainer(session, container, oldInventory);
+        return blockHolder.canReuseContainer(session, container, previous);
     }
 
     @Override
     public boolean prepareInventory(GeyserSession session, Container container) {
-        if (supportsVirtualContainers(session)) {
+        if (blockHolder.canUseRealBlock(session, container)) {
+            return true;
+        }
+        if (VirtualInventoryHolder.isSupported(session)) {
             return virtualHolder.prepareInventory(session, container);
         }
         return blockHolder.prepareInventory(session, container);
@@ -61,23 +67,19 @@ public class CompatibleInventoryHolder extends InventoryHolder {
 
     @Override
     public void openInventory(GeyserSession session, Container container) {
-        if (supportsVirtualContainers(session)) {
+        if (usesVirtualContainer(session, container)) {
             virtualHolder.openInventory(session, container);
-            return;
+        } else {
+            blockHolder.openInventory(session, container);
         }
-        blockHolder.openInventory(session, container);
     }
 
     @Override
     public void closeInventory(GeyserSession session, Container container, ContainerType containerType) {
-        if (supportsVirtualContainers(session)) {
+        if (usesVirtualContainer(session, container)) {
             virtualHolder.closeInventory(session, container, containerType);
-            return;
+        } else {
+            blockHolder.closeInventory(session, container, containerType);
         }
-        blockHolder.closeInventory(session, container, containerType);
-    }
-
-    private boolean supportsVirtualContainers(GeyserSession session) {
-        return GameProtocol.is26_70orHigher(session.protocolVersion());
     }
 }

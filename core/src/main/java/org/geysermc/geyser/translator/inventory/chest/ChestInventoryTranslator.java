@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,6 +28,8 @@ package org.geysermc.geyser.translator.inventory.chest;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.geysermc.geyser.inventory.BedrockContainerSlot;
 import org.geysermc.geyser.inventory.Container;
+import org.geysermc.geyser.inventory.holder.CompatibleInventoryHolder;
+import org.geysermc.geyser.inventory.holder.VirtualInventoryHolder;
 import org.geysermc.geyser.inventory.updater.ChestInventoryUpdater;
 import org.geysermc.geyser.inventory.updater.InventoryUpdater;
 import org.geysermc.geyser.session.GeyserSession;
@@ -35,10 +37,15 @@ import org.geysermc.geyser.translator.inventory.BaseInventoryTranslator;
 
 public abstract class ChestInventoryTranslator<Type extends Container> extends BaseInventoryTranslator<Type> {
     private final InventoryUpdater updater;
+    /**
+     * Virtual containers have exactly the Java size; the client drops content packets of any other length.
+     */
+    private final InventoryUpdater virtualContainerUpdater;
 
     public ChestInventoryTranslator(int size, int paddedSize) {
         super(size);
         this.updater = new ChestInventoryUpdater(paddedSize);
+        this.virtualContainerUpdater = new ChestInventoryUpdater(size);
     }
 
     @Override
@@ -53,17 +60,22 @@ public abstract class ChestInventoryTranslator<Type extends Container> extends B
 
     @Override
     public boolean requiresOpeningDelay(GeyserSession session, Type container) {
-        return !container.isUsingRealBlock();
+        // Fake blocks have to exist on the client first; virtual containers need no block
+        return !container.isUsingRealBlock() && !VirtualInventoryHolder.isSupported(session);
     }
 
     @Override
     public void updateInventory(GeyserSession session, Type container) {
-        updater.updateInventory(this, session, container);
+        updater(session, container).updateInventory(this, session, container);
     }
 
     @Override
     public void updateSlot(GeyserSession session, Type container, int slot) {
-        updater.updateSlot(this, session, container, slot);
+        updater(session, container).updateSlot(this, session, container, slot);
+    }
+
+    private InventoryUpdater updater(GeyserSession session, Type container) {
+        return CompatibleInventoryHolder.usesVirtualContainer(session, container) ? virtualContainerUpdater : updater;
     }
 
     @Override
@@ -79,6 +91,6 @@ public abstract class ChestInventoryTranslator<Type extends Container> extends B
      * Bedrock uses the ContainerSlotType.BARREL for those.
      */
     protected ContainerSlotType slotType(Type type) {
-        return ContainerSlotType.LEVEL_ENTITY;
+        return type.getVirtualContainerSessionId() != 0 ? ContainerSlotType.VIRTUAL_CONTAINER : ContainerSlotType.LEVEL_ENTITY;
     }
 }
