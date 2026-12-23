@@ -345,7 +345,8 @@ public class CodecProcessor {
     }
 
     /**
-     * Decodes packets from the client with one of the serializers above, and writes packets with the codec's own.
+     * Writes packets with the codec's own serializer. The codec is shared by all sessions, so {@link GeyserBedrockPeer}
+     * decodes packets from the client, with one of the serializers above unless an extension handles the packet.
      */
     public record ClientDecoder<T extends BedrockPacket>(BedrockPacketSerializer<T> original, BedrockPacketSerializer<T> fromClient) implements BedrockPacketSerializer<T> {
         @Override
@@ -355,7 +356,6 @@ public class CodecProcessor {
 
         @Override
         public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
-            this.fromClient.deserialize(buffer, helper, packet);
         }
     }
 

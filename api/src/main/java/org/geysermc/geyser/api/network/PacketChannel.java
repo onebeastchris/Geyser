@@ -43,6 +43,15 @@ import org.jetbrains.annotations.ApiStatus;
  * on raw buffers via {@link Message.Packet}
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
+ * <p>
+ * Geyser disconnects clients that send a Bedrock packet it has no use for, such
+ * as {@code ScriptMessagePacket}, and does not read some others, such as
+ * {@code EmoteListPacket}, so handlers get them empty. Once the player is logged
+ * in, a serverbound or bidirectional handler on a channel for exactly that packet
+ * class, or on a {@link RawPacketChannel} for its ID, makes Geyser accept the
+ * packet and read it in full. A channel for a superclass, such as
+ * {@code BedrockPacket}, does not, and packets that only servers send are always
+ * rejected.
  *
  * @param <P> the packet class this channel handles
  * @since 2.13.0

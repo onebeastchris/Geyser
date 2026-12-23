@@ -27,7 +27,13 @@ package org.geysermc.geyser.network.bedrock;
 
 import io.netty.channel.Channel;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
+import org.cloudburstmc.protocol.bedrock.BedrockSession;
 import org.cloudburstmc.protocol.bedrock.BedrockSessionFactory;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
+import org.cloudburstmc.protocol.bedrock.codec.PacketSerializeException;
+import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 
 import java.net.SocketAddress;
 
@@ -36,6 +42,31 @@ public class GeyserBedrockPeer extends BedrockPeer {
 
     public GeyserBedrockPeer(Channel channel, BedrockSessionFactory sessionFactory) {
         super(channel, sessionFactory);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    protected void onBedrockPacket(BedrockPacketWrapper wrapper) {
+        BedrockPacketDefinition<?> definition = this.getCodec().getPacketDefinition(wrapper.getPacketId());
+        if (definition != null && definition.getSerializer() instanceof CodecProcessor.ClientDecoder<?> decoder) {
+            // Before super, as rejected packets must not open a sub-client session or reach the login sequence
+            this.decode(wrapper, (CodecProcessor.ClientDecoder<BedrockPacket>) decoder);
+        }
+        super.onBedrockPacket(wrapper);
+    }
+
+    private void decode(BedrockPacketWrapper wrapper, CodecProcessor.ClientDecoder<BedrockPacket> decoder) {
+        BedrockPacket packet = wrapper.getPacket();
+        BedrockSession session = this.sessions.get(wrapper.getTargetSubClientId());
+        // Only installed after login, so extensions can't widen what is accepted before it
+        boolean handled = session != null && session.getPacketHandler() instanceof UpstreamPacketHandler handler
+            && handler.session.getNetwork().hasServerboundHandler(packet, wrapper.getPacketId());
+        BedrockPacketSerializer<BedrockPacket> serializer = handled ? decoder.original() : decoder.fromClient();
+        try {
+            serializer.deserialize(wrapper.getPacketBuffer().slice().skipBytes(wrapper.getHeaderLength()), this.getCodecHelper(), packet);
+        } catch (Exception e) {
+            throw new PacketSerializeException("Error whilst deserializing " + packet, e);
+        }
     }
 
     public SocketAddress getRealAddress() {

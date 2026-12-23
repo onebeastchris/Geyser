@@ -506,6 +506,21 @@ public class GeyserNetwork implements Network {
     }
 
     /**
+     * Whether an extension handles exactly this Bedrock packet from the client. Channels for a superclass don't count,
+     * so logging every packet doesn't change which ones Geyser accepts.
+     */
+    public boolean hasServerboundHandler(@NonNull BedrockPacket packet, int packetId) {
+        for (PacketChannelImpl channel : this.packetChannels) {
+            boolean matches = channel instanceof RawPacketChannel raw ? !raw.isJava() && raw.packetId() == packetId
+                    : channel.messageType() == packet.getClass();
+            if (matches && this.hasHandler(channel, MessageDirection.SERVERBOUND)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Runs the extension handlers for a Bedrock packet.
      *
      * @return the packet to continue with, or null if a handler cancelled it
