@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -49,7 +49,6 @@ import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mock
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,13 +61,14 @@ public class NetworkExceptionTest {
         mockContext(context -> {
             GeyserSession session = context.mock(GeyserSession.class);
             GeyserNetwork network = new GeyserNetwork(session);
+            PacketChannelImpl packetChannel = new PacketChannelImpl(this.xuidChannel.identifier(), false, XuidMessage.class);
 
             NetworkRegistrationException ex = assertThrows(NetworkRegistrationException.class, () ->
-                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
+                    new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(packetChannel, XuidMessage::new, registration))
                             .register()
             );
 
-            assertNull(ex.source(), "no channel was involved yet, so blame should be unattributed");
+            assertEquals("my_extension", ex.source(), "blame should be the channel's namespace");
             assertTrue(ex.getMessage().contains("clientbound") && ex.getMessage().contains("serverbound") && ex.getMessage().contains("bidirectional"), "the message should tell the user what to call instead, but was: " + ex.getMessage());
             assertTrue(ex.getMessage().startsWith("[Geyser Network API]"), "messages should be tagged so log readers can grep them, but was: " + ex.getMessage());
         });

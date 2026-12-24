@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -1230,11 +1230,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
-                        return;
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND, null);
+                    if (packet != null) {
+                        super.channelRead0(ctx, packet);
                     }
-
-                    super.channelRead0(ctx, packet);
                 }
             };
             downstream.setFlag(MinecraftConstants.CLIENT_HOST, this.remoteServer.address());
@@ -1249,11 +1248,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
                 @Override
                 protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
-                        return;
+                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND, null);
+                    if (packet != null) {
+                        super.channelRead0(ctx, packet);
                     }
-
-                    super.channelRead0(ctx, packet);
                 }
             };
 
@@ -2288,6 +2286,16 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * @param packet the java edition packet from MCProtocolLib
      */
     public void sendDownstreamPacket(Packet packet) {
+        sendDownstreamPacket(packet, (String) null);
+    }
+
+    /**
+     * Send a packet to the remote server.
+     *
+     * @param packet the java edition packet from MCProtocolLib
+     * @param sender the extension that sends the packet, whose own handlers are skipped
+     */
+    public void sendDownstreamPacket(Packet packet, @Nullable String sender) {
         if (!closed && this.downstream != null) {
             Channel channel = this.downstream.getSession().getChannel();
             if (channel == null) {
@@ -2301,18 +2309,18 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
             EventLoop eventLoop = channel.eventLoop();
             if (eventLoop.inEventLoop()) {
-                sendDownstreamPacket0(packet);
+                sendDownstreamPacket0(packet, sender);
             } else {
-                eventLoop.execute(() -> sendDownstreamPacket0(packet));
+                eventLoop.execute(() -> sendDownstreamPacket0(packet, sender));
             }
         }
     }
 
-    private void sendDownstreamPacket0(Packet packet) {
+    private void sendDownstreamPacket0(Packet packet, @Nullable String sender) {
         ProtocolState state = protocol.getOutboundState();
         if (state == ProtocolState.GAME || state == ProtocolState.CONFIGURATION || packet.getClass() == ServerboundCustomQueryAnswerPacket.class
             || packet.getClass() == ServerboundCookieResponsePacket.class) {
-            downstream.sendPacket(packet);
+            downstream.sendPacket(packet, sender);
         } else {
             geyser.getLogger().debug("Tried to send downstream packet " + packet.getClass().getSimpleName() + " before connected to the server");
         }

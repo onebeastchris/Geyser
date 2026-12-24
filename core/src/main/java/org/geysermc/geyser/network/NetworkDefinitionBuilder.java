@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -112,10 +112,6 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
         if (this.handler != null && (this.clientbound != null || this.serverbound != null)) {
             throw new NetworkRegistrationException(null,
                     "Cannot mix bidirectional() with clientbound()/serverbound() on the same registration. Pick one style: either a single bidirectional handler, or one or more sided handlers.");
-        }
-        if (this.handler == null && this.clientbound == null && this.serverbound == null) {
-            throw new NetworkRegistrationException(null,
-                    "No handler was attached before register() was called. Add at least one of clientbound(...), serverbound(...), or bidirectional(...) so messages have somewhere to go.");
         }
 
         RegistrationImpl<M> registration = new RegistrationImpl<>(

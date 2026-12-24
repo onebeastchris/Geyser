@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,6 +26,7 @@
 package org.geysermc.geyser.api.network;
 
 import org.geysermc.geyser.api.connection.GeyserConnection;
+import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.jetbrains.annotations.ApiStatus;
@@ -56,7 +57,12 @@ public interface Network {
     Set<NetworkChannel> registeredChannels();
 
     /**
-     * Sends a message to this connection on the specified channel.
+     * Sends a message to this connection on the specified channel. Plugin messages can only
+     * be sent serverbound, on a channel registered with their type.
+     * <p>
+     * A packet then passes the handlers that come after the last one of the sending
+     * extension. So an extension doesn't see its own packets, and can cancel a packet and
+     * send it again later.
      *
      * @param channel the channel to send the message on
      * @param message the message to send
@@ -64,4 +70,17 @@ public interface Network {
      * @param flags the message flags to use when sending the message
      */
     <T extends MessageBuffer> void send(NetworkChannel channel, Message<T> message, MessageDirection direction, MessageFlag... flags);
+
+    /**
+     * Sends a packet to this connection, like {@link #send}. No channel is needed.
+     * <p>
+     * Packets with a buffer are released once sent, so {@code retain()} them to send them again.
+     *
+     * @param sender the extension sending the packet
+     * @param packet a Bedrock packet (Cloudburst Protocol) or a Java packet (MCProtocolLib)
+     * @param direction the direction of the packet (clientbound or serverbound)
+     * @param flags the message flags to use when sending the packet
+     * @throws IllegalArgumentException if the packet is neither a Bedrock nor a Java packet
+     */
+    void sendPacket(Extension sender, Object packet, MessageDirection direction, MessageFlag... flags);
 }

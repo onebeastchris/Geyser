@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -69,7 +69,7 @@ public final class DataType<T> {
      */
     public static final DataType<Long> LONG = of(MessageCodec::readLong, MessageCodec::writeLong);
     /**
-     * A DataType for reading and writing variable-length integers.
+     * A DataType for reading and writing zigzag-encoded variable-length integers. Java Edition uses {@link #UNSIGNED_VAR_INT}.
      */
     public static final DataType<Integer> VAR_INT = of(MessageCodec::readVarInt, MessageCodec::writeVarInt);
     /**
@@ -77,7 +77,7 @@ public final class DataType<T> {
      */
     public static final DataType<Integer> UNSIGNED_VAR_INT = of(MessageCodec::readUnsignedVarInt, MessageCodec::writeUnsignedVarInt);
     /**
-     * A DataType for reading and writing variable-length long values.
+     * A DataType for reading and writing zigzag-encoded variable-length long values. Java Edition uses {@link #UNSIGNED_VAR_LONG}.
      */
     public static final DataType<Long> VAR_LONG = of(MessageCodec::readVarLong, MessageCodec::writeVarLong);
     /**
@@ -178,7 +178,7 @@ public final class DataType<T> {
             @Override
             public <B extends MessageBuffer, C extends MessageCodec<B>> List<T> read(C codec, B buffer) {
                 int size = codec.readUnsignedVarInt(buffer);
-                List<T> list = new ArrayList<>(size);
+                List<T> list = new ArrayList<>(Math.min(size, buffer.length())); // A client can claim any size
                 for (int i = 0; i < size; i++) {
                     list.add(type.read(codec, buffer));
                 }
