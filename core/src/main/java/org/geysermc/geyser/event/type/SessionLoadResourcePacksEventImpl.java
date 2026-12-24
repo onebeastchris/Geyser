@@ -228,8 +228,13 @@ public class SessionLoadResourcePacksEventImpl extends SessionLoadResourcePacksE
             ResourcePackManifest.Header header = pack.manifest().header();
 
             String url = cdnUrl(pack);
+            long size = pack.codec().size();
             if (serve && url.isEmpty() && holder.codec() instanceof PathPackCodec path) {
-                url = Objects.requireNonNullElse(netherNet.packUrl(session, header.uuid(), header.version().toString(), path.path()), "");
+                NetherNetServer.PackDownload download = netherNet.packDownload(session, header.uuid(), header.version().toString(), path);
+                if (download != null) {
+                    url = download.url();
+                    size = download.size();
+                }
             }
             if (!warned && anyCdn && url.isEmpty()) {
                 GeyserImpl.getInstance().getLogger().warning("Mixing pack codecs will result in all UrlPackCodec delivered packs to fall back to non-cdn delivery!");
@@ -237,7 +242,7 @@ public class SessionLoadResourcePacksEventImpl extends SessionLoadResourcePacksE
             }
 
             entries.add(new ResourcePacksInfoPacket.Entry(
-                header.uuid(), header.version().toString(), pack.codec().size(), pack.contentKey(),
+                header.uuid(), header.version().toString(), size, pack.contentKey(),
                 subpackName(pack), header.uuid().toString(), false, false, false, url)
             );
         }
