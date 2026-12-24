@@ -63,6 +63,9 @@ public interface Network {
      * The message then passes the handlers that come after the last one of the sending
      * extension. So an extension doesn't see its own messages, and can cancel a packet and
      * send it again later.
+     * <p>
+     * While a handler runs, it isn't called for further packets of the same type that it
+     * causes, so extensions that react to each other can't end up in a loop.
      *
      * @param channel the channel to send the message on
      * @param message the message to send

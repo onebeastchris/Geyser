@@ -35,6 +35,7 @@ import org.cloudburstmc.protocol.common.PacketSignal;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.RawPacketChannel;
@@ -180,6 +181,47 @@ class HandlerRunTest {
         })) {
             connection.session().sendUpstreamPacket(TestMessages.text("hello"));
             assertEquals(List.of("log"), seen);
+        }
+    }
+
+    @Test
+    void sendersDontSeeWhatOthersMakeOfTheirPackets() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, SetTimePacket.class)).clientbound(message -> see("a")).register();
+            event.define(PacketChannel.bedrock(B, BedrockPacket.class)).clientbound(message ->
+                message.packet() instanceof TextPacket ? message.replace(new SetTimePacket()) : see("b")).register();
+        })) {
+            connection.session().network().sendPacket(A, TestMessages.text("hello"), MessageDirection.CLIENTBOUND);
+            assertEquals(List.of(), seen);
+        }
+    }
+
+    @Test
+    void extensionsCantAnswerEachOtherForever() {
+        try (FakeConnection connection = joined(event -> {
+            Network network = event.connection().network();
+            // On one thread, and between those of the client and the server
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(message -> {
+                network.sendPacket(A, new SetTimePacket(), MessageDirection.CLIENTBOUND);
+                see("a");
+                return MessageHandler.State.HANDLED;
+            }).register();
+            event.define(PacketChannel.bedrock(B, SetTimePacket.class)).clientbound(message -> {
+                network.sendPacket(B, new ServerboundChatCommandPacket("help"), MessageDirection.SERVERBOUND);
+                see("b");
+                return MessageHandler.State.HANDLED;
+            }).register();
+            event.define(PacketChannel.java(B, ServerboundChatCommandPacket.class)).serverbound(message -> see("b2")).register();
+            event.define(PacketChannel.java(extension("c"), ServerboundChatCommandPacket.class)).serverbound(message -> {
+                network.sendPacket(extension("c"), TestMessages.text("hello"), MessageDirection.CLIENTBOUND);
+                see("c");
+                return MessageHandler.State.HANDLED;
+            }).register();
+        })) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            connection.settle();
+            assertEquals(List.of("a", "b", "c"), seen.stream().sorted().toList());
+            assertEquals(1, connection.clientReceived(TextPacket.class).size());
         }
     }
 

@@ -256,14 +256,14 @@ public final class GeyserNetwork implements Network {
     }
 
     void runOnSessionThread(Runnable task) {
-        session.ensureInEventLoop(task);
+        session.ensureInEventLoop(HandlerRun.withinCurrentCall(task));
     }
 
     private static void runOn(EventLoop thread, Runnable task) {
         if (thread.inEventLoop()) {
             task.run();
         } else {
-            thread.execute(task);
+            thread.execute(HandlerRun.withinCurrentCall(task));
         }
     }
 

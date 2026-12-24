@@ -33,6 +33,7 @@ import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.PacketFlag;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageCodec;
+import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 
 import java.util.Arrays;
@@ -101,7 +102,11 @@ final class ExtensionSender {
                 + ". Define and register the channel first, which also works without a handler");
         }
 
-        String sender = channel.extensionId() == null ? registration.owner() : channel.extensionId();
+        String sender = channel.extensionId();
+        if (sender == null) {
+            // Several extensions can register the same channel of a plugin
+            sender = message.getClass().getClassLoader() instanceof GeyserExtensionClassLoader loader ? loader.extensionId() : registration.owner();
+        }
         byte[] data = encode(message, registration.format().codec(), channel, sender);
         network.pluginMessageToServer(channel, data, sender);
     }

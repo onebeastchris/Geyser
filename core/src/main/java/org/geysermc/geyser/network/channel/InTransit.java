@@ -48,6 +48,11 @@ abstract class InTransit<C> {
 
     abstract C content();
 
+    /**
+     * The type of the packet, or the channel of the plugin message.
+     */
+    abstract Object type();
+
     abstract List<ChannelRegistration<?>> handlers(Registrations registrations);
 
     protected abstract byte[] encode();

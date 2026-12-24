@@ -35,6 +35,7 @@ import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
+import org.geysermc.geyser.api.network.message.MessageFactory;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.network.bedrock.FakeConnection;
 import org.geysermc.geyser.network.channel.TestMessages.Note;
@@ -196,6 +197,24 @@ class PluginMessageTest {
             connection.bedrockSession().getPeer().getChannel().close();
             assertTrue(left.await(10, TimeUnit.SECONDS));
             connection.settle();
+            assertEquals(1, connection.serverReceived(ServerboundCustomPayloadPacket.class).size());
+        }
+    }
+
+    @Test
+    void sentMessagesBelongToTheExtensionOfTheirCode() {
+        NetworkChannel shared = NetworkChannel.of("plugin", "chat", Message.Simple.class);
+        MessageFactory<MessageBuffer, Message.Simple> factory = Note::new;
+        try (FakeConnection connection = joined(event -> {
+            for (String extension : List.of("a", "b")) {
+                MessageHandler.Sided<Message.Simple> handler = message -> see(new Note(extension));
+                event.define(shared, factory).serverbound(classOf(extension, MessageHandler.Sided.class, handler)).register();
+            }
+        })) {
+            Message.Simple messageOfB = classOf("b", Message.Simple.class, new Note("hello"));
+            connection.session().network().send(shared, messageOfB, SERVERBOUND);
+            connection.settle();
+            assertEquals(List.of(), seen); // a's handler comes before b's
             assertEquals(1, connection.serverReceived(ServerboundCustomPayloadPacket.class).size());
         }
     }

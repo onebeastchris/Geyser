@@ -28,6 +28,7 @@ package org.geysermc.geyser.network.channel;
 import lombok.RequiredArgsConstructor;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserLogger;
+import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 
@@ -37,6 +38,9 @@ import java.util.stream.Stream;
 
 @RequiredArgsConstructor
 final class HandlerRun {
+    // Handlers aren't called again for what they cause while they run, or two extensions could answer each other forever
+    private static final ThreadLocal<Call> CURRENT_CALL = new ThreadLocal<>();
+
     private final Registrations registrations;
     private final BooleanSupplier closed;
     private final GeyserLogger logger;
@@ -53,7 +57,8 @@ final class HandlerRun {
                 // The new packet can have other handlers
                 inTransit = result;
                 List<ChannelRegistration<?>> passed = handlers.subList(0, next);
-                Stream<ChannelRegistration<?>> remaining = inTransit.handlers(registrations).stream().filter(handler -> !passed.contains(handler));
+                Stream<ChannelRegistration<?>> remaining = inTransit.handlers(registrations).stream()
+                    .filter(handler -> !passed.contains(handler) && !handler.owner().equals(sender));
                 handlers = Stream.concat(passed.stream(), remaining).toList();
             }
         }
@@ -72,6 +77,13 @@ final class HandlerRun {
     }
 
     private <C> @Nullable InTransit<C> call(ChannelRegistration<?> handler, InTransit<C> inTransit) {
+        Call outer = CURRENT_CALL.get();
+        Call call = new Call(handler, inTransit.direction(), inTransit.type(), outer);
+        if (call.isRepeated()) {
+            return inTransit;
+        }
+
+        CURRENT_CALL.set(call);
         try {
             Message<?> message = inTransit.messageFor(handler);
             MessageHandler.State state = handler.handle(message, inTransit.direction());
@@ -87,6 +99,41 @@ final class HandlerRun {
         } catch (Throwable failure) {
             handler.logFailure(logger, inTransit.direction(), failure);
             return inTransit;
+        } finally {
+            CURRENT_CALL.set(outer);
+        }
+    }
+
+    /**
+     * Has to wrap whatever sends a packet on another thread, so that it still counts as sent by the current handler.
+     */
+    static Runnable withinCurrentCall(Runnable task) {
+        Call call = CURRENT_CALL.get();
+        if (call == null) {
+            return task;
+        }
+        return () -> {
+            Call outer = CURRENT_CALL.get();
+            CURRENT_CALL.set(call);
+            try {
+                task.run();
+            } finally {
+                CURRENT_CALL.set(outer);
+            }
+        };
+    }
+
+    /**
+     * @param outer the call that led to this one
+     */
+    private record Call(ChannelRegistration<?> handler, MessageDirection direction, Object type, @Nullable Call outer) {
+        boolean isRepeated() {
+            for (Call call = outer; call != null; call = call.outer) {
+                if (call.handler == handler && call.direction == direction && call.type.equals(type)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }
