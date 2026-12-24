@@ -139,6 +139,9 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         if (registration != null) {
             throw failure("is already registered as '" + registration.name() + "'");
         }
+        if (before != null && after != null) {
+            throw failure("can't be placed both before '" + before + "' and after '" + after + "'");
+        }
         if (channel.isPacket() && handlers.isEmpty()) {
             throw failure("needs a handler, as packets can be sent without registering anything");
         }

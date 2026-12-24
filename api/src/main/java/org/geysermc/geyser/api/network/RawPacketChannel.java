@@ -41,8 +41,8 @@ import org.jetbrains.annotations.ApiStatus;
  * explicitly.
  * <p>
  * Messages hold the packet body without the packet ID, little-endian for Bedrock
- * and big-endian for Java. Bedrock packets that Geyser doesn't know can be sent to
- * the client as well.
+ * and big-endian for Java. If a handler returns {@code MODIFIED}, the message is encoded
+ * again. Bedrock packets that Geyser doesn't know can be sent and received as well.
  *
  * @since 2.13.0
  */

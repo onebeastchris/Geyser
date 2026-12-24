@@ -80,20 +80,22 @@ final class PacketInTransit<P> extends InTransit<P> {
 
     @Override
     InTransit<P> modified(ChannelRegistration<?> handler, Message<?> message) {
-        if (handler.readsBytes()) {
-            throw new UnsupportedOperationException("Can't modify a message that is only a copy of the packet, cancel it and send a new one instead");
+        if (!handler.readsBytes()) {
+            return new PacketInTransit<>(format, packet, direction());
         }
-        return new PacketInTransit<>(format, packet, direction());
+        if (message instanceof Message.PacketWrapped<?, ?> wrapped) {
+            return replaced(handler, wrapped);
+        }
+        P changed = format.decode((GeyserRawPacketChannel) handler.channel(), handler.format().encode(message), direction());
+        return new PacketInTransit<>(format, changed, direction());
     }
 
     @Override
     InTransit<P> replaced(ChannelRegistration<?> handler, Message<?> replacement) {
-        if (handler.readsBytes()) {
-            throw new UnsupportedOperationException("Can't replace the packet of a raw packet channel, cancel it and send a new one instead");
-        }
-
         Object newPacket = ((Message.PacketWrapped<?, ?>) replacement).packet();
-        handler.channel().messageType().cast(newPacket);
+        if (!handler.readsBytes()) {
+            handler.channel().messageType().cast(newPacket);
+        }
         return new PacketInTransit<>(format, format.packetClass().cast(newPacket), direction());
     }
 }

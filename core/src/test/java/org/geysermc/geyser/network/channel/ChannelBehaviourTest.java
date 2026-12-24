@@ -176,7 +176,7 @@ class ChannelBehaviourTest {
         NetworkChannel channel = NetworkChannel.of("test", "number", Number.class);
         byte[] littleEndian = {5, 0, 0, 0};
         try (FakeConnection connection = joined(event ->
-            event.define(channel, MessageCodec.provided(ByteBuf.class, MessageCodec.EncoderOptions.LITTLE_ENDIAN), Number::new).clientbound(this::see).register()
+            event.define(channel, MessageCodec.provided(ByteBuf.class, MessageCodec.EncoderOptions.LITTLE_ENDIAN), (MessageBuffer.Wrapped<ByteBuf> buffer) -> new Number(buffer)).clientbound(this::see).register()
         )) {
             connection.serverSends(new ClientboundCustomPayloadPacket(MinecraftKey.key("test:number"), littleEndian));
             connection.session().network().send(channel, new Number(5), SERVERBOUND);

@@ -61,6 +61,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.Serverbound
 import org.geysermc.mcprotocollib.protocol.packet.login.clientbound.ClientboundLoginFinishedPacket;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -283,11 +284,12 @@ class HandlerRunTest {
     }
 
     @Test
-    void rawMessagesCantBeModified() {
+    void modifiedRawMessagesReachLaterHandlersAndTheClient() {
         TextPacket text = TestMessages.text("hello");
         try (FakeConnection connection = joined(event -> {
             event.define(RawPacketChannel.bedrock(A, TEXT_ID, RawBody.class), RawBody::new).clientbound(message -> {
-                message.bytes()[0]++;
+                byte[] bytes = message.bytes();
+                bytes[new String(bytes, StandardCharsets.ISO_8859_1).indexOf("hello")] = 'j';
                 return MessageHandler.State.MODIFIED;
             }).register();
             event.define(RawPacketChannel.bedrock(B, TEXT_ID, RawBody.class), RawBody::new).clientbound(message -> see(message)).register();
@@ -295,9 +297,10 @@ class HandlerRunTest {
             connection.session().sendUpstreamPacket(text);
             connection.settle();
 
-            assertEquals(1, connection.log.errors.size());
-            assertArrayEquals(FakeConnection.encode(text), ((RawBody) seen.getFirst()).bytes());
-            assertEquals(List.of(text), connection.clientReceived(TextPacket.class));
+            TextPacket changed = TestMessages.text("jello");
+            assertArrayEquals(FakeConnection.encode(changed), ((RawBody) seen.getFirst()).bytes());
+            assertEquals(List.of("jello"), connection.clientReceived(TextPacket.class).stream().map(TextPacket::getMessage).toList());
+            assertEquals(List.of(), connection.log.errors);
         }
     }
 

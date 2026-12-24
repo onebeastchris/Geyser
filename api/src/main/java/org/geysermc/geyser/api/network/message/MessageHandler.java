@@ -34,14 +34,19 @@ import java.util.Objects;
 /**
  * Represents a handler for processing messages.
  * <p>
- * Handlers run on the thread that handles the message, so they must not block:
+ * Handlers are called on whichever thread the message passes through:
  * <ul>
- *     <li>Clientbound Java packets and plugin messages: the session's own thread, or the Java
- *     connection's network thread for a few packets, such as those of the login</li>
- *     <li>Serverbound Java packets and plugin messages: the Java connection's network thread</li>
- *     <li>Serverbound Bedrock packets: the Bedrock connection's network thread</li>
- *     <li>Clientbound Bedrock packets: the thread that sends the packet, usually the session's own</li>
+ *     <li>Packets from the Bedrock client: the network thread of that connection.</li>
+ *     <li>Packets to the Bedrock client: the thread that sent the packet, which may
+ *     be any thread.</li>
+ *     <li>Packets and plugin messages from the Java server: the session's own thread,
+ *     or the network thread of that connection for a few packets, such as those of the
+ *     login.</li>
+ *     <li>Packets to the Java server: the network thread of that connection.</li>
  * </ul>
+ * Handlers must not block, as they hold up the connection they are called on.
+ * Work that touches session state, or that may take a while, should be moved
+ * off the calling thread instead.
  *
  * @param <T> the type of message to handle
  * @since 2.13.0
@@ -76,7 +81,7 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     }
 
     /**
-     * Represents the state after handling a message. If a handler throws, that counts as {@link #UNHANDLED}.
+     * Represents the state after handling a message. A handler that throws is skipped.
      */
     final class State {
         /**
@@ -89,8 +94,7 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
         public static final State UNHANDLED = new State("UNHANDLED", null);
         /**
          * Indicates that the message has been modified but should still be
-         * passed through to the next handler or processing step. Not supported on
-         * raw packet channels, where the message is a copy.
+         * passed through to the next handler or processing step.
          */
         public static final State MODIFIED = new State("MODIFIED", null);
 

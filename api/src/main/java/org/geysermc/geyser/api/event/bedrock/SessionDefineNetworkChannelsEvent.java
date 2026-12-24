@@ -113,7 +113,8 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public interface Builder<M extends Message<? extends MessageBuffer>> {
 
         /**
-         * Configures the pipeline for this handler.
+         * Configures the pipeline for this handler: its name, and which handler it is placed
+         * before or after. It can't be placed both before and after others.
          *
          * @param pipeline the pipeline consumer
          * @return the builder instance

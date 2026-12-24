@@ -154,6 +154,7 @@ class ChannelRegistrationTest {
 
             assertRefused(() -> event.define(channel).register());
             assertRefused(() -> event.define(channel).pipeline(pipeline -> pipeline.tag("")));
+            assertRefused(() -> event.define(channel).clientbound(message -> null).pipeline(pipeline -> pipeline.before("used").after("b:*")).register());
             assertRefused(() -> event.define(RawPacketChannel.bedrock(extension("a"), 9, RawBody.class), RawBody::new).register());
         });
     }

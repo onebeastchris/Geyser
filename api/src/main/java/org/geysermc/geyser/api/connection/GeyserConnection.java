@@ -140,7 +140,7 @@ public interface GeyserConnection extends Connection, CommandSource {
      * </ul>
      *
      * @throws NoSuchElementException if called before the session is fully initialized
-     * @return the ip address or hostname string the player used to join 
+     * @return the ip address or hostname string the player used to join
      * @since 2.8.3
      */
     String joinAddress();
@@ -154,7 +154,7 @@ public interface GeyserConnection extends Connection, CommandSource {
      * </ul>
      *
      * @throws NoSuchElementException if called before the session is fully initialized
-     * @return the port the player used to join 
+     * @return the port the player used to join
      * @since 2.8.3
      */
     @Positive
