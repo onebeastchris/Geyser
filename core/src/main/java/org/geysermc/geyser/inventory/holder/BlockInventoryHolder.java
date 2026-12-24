@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -202,26 +202,19 @@ public class BlockInventoryHolder extends InventoryHolder {
     @Override
     public void closeInventory(GeyserSession session, Container container, ContainerType type) {
         if (container.isDisplayed() && !(container instanceof LecternContainer)) {
-            // No need to reset a block since we didn't change any blocks
-            // But send a container close packet because we aren't destroying the original.
-            ContainerClosePacket packet = new ContainerClosePacket();
-            packet.setId((byte) container.getBedrockId());
-            packet.setServerInitiated(true);
-            packet.setType(type != null ? type : containerType);
-            session.sendUpstreamPacket(packet);
+            if (type == null) {
+                // Type being null indicates that the screen ignores ContainerClosePacket
+                if (session.isClosingInventory()) {
+                    session.getPlayerInventory().closeScreenWithSleepFlag(session);
+                }
+            } else {
+                ContainerClosePacket packet = new ContainerClosePacket();
+                packet.setId((byte) container.getBedrockId());
+                packet.setServerInitiated(true);
+                packet.setType(type);
+                session.sendUpstreamPacket(packet);
 
-            if (container.isUsingRealBlock()) {
-                // Type being null indicates that the ContainerClosePacket is not effective.
-                // So we yeet away the block!
-                if (type == null) {
-                    Vector3i holderPos = container.getHolderPosition();
-                    UpdateBlockPacket blockPacket = new UpdateBlockPacket();
-                    blockPacket.setDataLayer(0);
-                    blockPacket.setBlockPosition(holderPos);
-                    blockPacket.setDefinition(session.getBlockMappings().getBedrockAir());
-                    blockPacket.getFlags().addAll(UpdateBlockPacket.FLAG_ALL_PRIORITY);
-                    session.sendUpstreamPacket(blockPacket);
-                } else {
+                if (container.isUsingRealBlock()) {
                     // We're using a real block and are able to close the block without destroying it,
                     // so we can don't need to reset it below.
                     return;

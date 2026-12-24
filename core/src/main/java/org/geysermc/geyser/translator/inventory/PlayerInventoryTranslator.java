@@ -594,7 +594,7 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
 
     @Override
     public void closeInventory(GeyserSession session, PlayerInventory inventory, boolean force) {
-        if (force) {
+        if (session.isClosingInventory()) {
             // Bedrock ignores ContainerClosePacket for its inventory screen
             inventory.closeScreenWithSleepFlag(session);
         }

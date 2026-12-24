@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -50,8 +50,10 @@ public abstract class AbstractMountInventoryTranslator extends BaseInventoryTran
 
     @Override
     public void closeInventory(GeyserSession session, Container container, boolean force) {
-        // TODO find a way to implement
-        // Can cause inventory de-sync if the Java server requests an inventory close
+        // Bedrock ignores ContainerClosePacket for the mount screen
+        if (session.isClosingInventory()) {
+            session.getPlayerInventory().closeScreenWithSleepFlag(session);
+        }
     }
 
     @Override
