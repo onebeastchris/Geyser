@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,8 +29,6 @@ import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import org.checkerframework.checker.nullness.qual.NonNull;
-import org.cloudburstmc.math.vector.Vector3i;
-import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.CreativeItemData;
@@ -47,7 +45,6 @@ import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.response.ItemS
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventoryContentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.InventorySlotPacket;
-import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.inventory.BedrockContainerSlot;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.inventory.Inventory;
@@ -69,7 +66,6 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.inventory.S
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 
 public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInventory> {
@@ -599,21 +595,8 @@ public class PlayerInventoryTranslator extends InventoryTranslator<PlayerInvento
     @Override
     public void closeInventory(GeyserSession session, PlayerInventory inventory, boolean force) {
         if (force) {
-            Vector3i pos = session.getPlayerEntity().bedrockPosition().toInt();
-
-            UpdateBlockPacket packet = new UpdateBlockPacket();
-            packet.setBlockPosition(pos);
-            packet.setDefinition(session.getBlockMappings().getNetherPortalBlock());
-            packet.setDataLayer(0);
-            packet.getFlags().add(UpdateBlockPacket.Flag.NETWORK);
-            session.sendUpstreamPacket(packet);
-
-            session.scheduleInEventLoop(() -> {
-                BlockDefinition definition = session.getBlockMappings().getBedrockBlock(session.getGeyser().getWorldManager().blockAt(session, pos));
-                packet.setDefinition(definition);
-                packet.getFlags().add(UpdateBlockPacket.Flag.PRIORITY);
-                session.sendUpstreamPacket(packet);
-            }, 50, TimeUnit.MILLISECONDS);
+            // Bedrock ignores ContainerClosePacket for its inventory screen
+            inventory.closeScreenWithSleepFlag(session);
         }
     }
 

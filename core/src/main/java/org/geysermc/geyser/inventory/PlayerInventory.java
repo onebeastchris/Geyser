@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -28,8 +28,11 @@ package org.geysermc.geyser.inventory;
 import lombok.Getter;
 import lombok.Setter;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.cloudburstmc.math.vector.Vector3i;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityEventType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
 import org.geysermc.geyser.item.Items;
@@ -44,14 +47,61 @@ import java.util.Map;
 @Getter
 public class PlayerInventory extends Inventory {
     /**
+     * The sleeping bit of {@link EntityDataTypes#PLAYER_FLAGS}.
+     */
+    private static final byte SLEEPING_FLAG = 2;
+
+    /**
      * Stores the held item slot, starting at index 0.
      * Add 36 in order to get the network item slot.
      */
     @Setter
     private int heldItemSlot;
 
+    /**
+     * Whether we set the sleep flag to close the Bedrock inventory screen and still have to restore it.
+     */
+    private boolean closingWithSleepFlag;
+
     @NonNull
     private GeyserItemStack cursor = GeyserItemStack.EMPTY;
+
+    /**
+     * Closes the Bedrock inventory screen: the client leaves any container screen while the player's sleep flag is set.
+     * The flags are restored once the client reports the close, see {@link #restoreSleepFlag(GeyserSession)}.
+     */
+    public void closeScreenWithSleepFlag(GeyserSession session) {
+        SessionPlayerEntity player = session.getPlayerEntity();
+        Vector3i position = player.bedrockPosition().toInt();
+        SetEntityDataPacket packet = new SetEntityDataPacket();
+        packet.setRuntimeEntityId(player.geyserId());
+        packet.getMetadata().put(EntityDataTypes.PLAYER_FLAGS, SLEEPING_FLAG);
+        // The client puts the player into a bed it finds at the bed position; below the world there is none
+        packet.getMetadata().put(EntityDataTypes.BED_POSITION, Vector3i.from(position.getX(), session.getBedrockDimension().minY() - 1, position.getZ()));
+        session.sendUpstreamPacket(packet);
+        closingWithSleepFlag = true;
+    }
+
+    /**
+     * Restores the player flags and bed position changed by {@link #closeScreenWithSleepFlag(GeyserSession)}.
+     * The client reports every container screen it leaves, so this also runs if the inventory wasn't open after all.
+     */
+    public void restoreSleepFlag(GeyserSession session) {
+        if (!closingWithSleepFlag) {
+            return;
+        }
+        closingWithSleepFlag = false;
+
+        SessionPlayerEntity player = session.getPlayerEntity();
+        Vector3i bedPosition = player.getBedPosition();
+        SetEntityDataPacket packet = new SetEntityDataPacket();
+        packet.setRuntimeEntityId(player.geyserId());
+        packet.getMetadata().put(EntityDataTypes.PLAYER_FLAGS, bedPosition != null ? SLEEPING_FLAG : (byte) 0);
+        if (bedPosition != null) {
+            packet.getMetadata().put(EntityDataTypes.BED_POSITION, bedPosition);
+        }
+        session.sendUpstreamPacket(packet);
+    }
 
     public PlayerInventory(GeyserSession session) {
         super(session, 0, 46, null);

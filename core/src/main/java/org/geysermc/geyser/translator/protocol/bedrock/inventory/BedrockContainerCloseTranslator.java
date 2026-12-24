@@ -47,6 +47,7 @@ public class BedrockContainerCloseTranslator extends PacketTranslator<ContainerC
         //Client wants close confirmation
         session.sendUpstreamPacket(packet);
         session.setClosingInventory(false);
+        session.getPlayerInventory().restoreSleepFlag(session);
 
         // 1.21.70: Bedrock can reject opening inventories - in those cases it replies with -1
         InventoryHolder<? extends Inventory> holder = session.getInventoryHolder();

@@ -60,6 +60,8 @@ public class BedrockVirtualContainerCloseTranslator extends PacketTranslator<Vir
         session.sendUpstreamPacket(confirm);
 
         session.setOpenVirtualContainerSessionId(0);
+        // A virtual container screen also closes while the sleep flag is set
+        session.getPlayerInventory().restoreSleepFlag(session);
         session.setClosingInventory(false);
         session.setPendingOrCurrentBedrockInventoryId(-1);
 
