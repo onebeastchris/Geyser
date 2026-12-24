@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -57,16 +57,7 @@ public interface Network {
     Set<NetworkChannel> registeredChannels();
 
     /**
-     * Sends a message to this connection on the specified channel. Plugin messages can only
-     * be sent serverbound, on a channel registered with their type.
-     * <p>
-     * A packet then passes the handlers that come after the last one of the sending
-     * extension. So an extension doesn't see its own packets, and can cancel a packet and
-     * send it again later. Java packets that keep the connection going must not be
-     * cancelled, such as keep alives and those that start or finish the configuration.
-     * <p>
-     * While a handler runs, it isn't called for further packets of the same type that it
-     * causes, so extensions that react to each other can't end up in a loop.
+     * Sends a message to this connection on the specified channel.
      *
      * @param channel the channel to send the message on
      * @param message the message to send

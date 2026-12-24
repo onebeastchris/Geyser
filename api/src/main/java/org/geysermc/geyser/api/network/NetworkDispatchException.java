@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -36,8 +36,8 @@ import java.io.Serial;
  * <p>
  * The original failure is always preserved as the {@linkplain #getCause()
  * cause} so the underlying stack trace remains intact when this exception
- * is logged. Use {@link #source()} to identify which extension or plugin is at
- * fault.
+ * surfaces through Netty's pipeline. Use {@link #source()} to identify which
+ * extension or plugin is at fault.
  *
  * @since 2.13.0
  */

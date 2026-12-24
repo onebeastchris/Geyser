@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -43,8 +43,11 @@ import java.util.function.Consumer;
 /**
  * Called whenever Geyser is registering network channels.
  * <p>
- * This event is called once for each {@link State}, so always check {@link #state()} before
- * registering channels. Otherwise, handlers are registered several times.
+ * It is important to note that this event may be called multiple times during a
+ * session's lifecycle, as channels can be registered at different stages of the connection.
+ * It is always important to check the {@link State} of the connection through {@link #state()}
+ * before registering channels to avoid creating multiple listeners that are only intended
+ * to be registered once.
  * <p>
  * It is typically advised to register channels at the {@link State#LOGGED_IN} state unless
  * creating a developer tool, such as a packet logger, that will never be used in production.
@@ -122,9 +125,6 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
 
         /**
          * Finalizes the registration.
-         * <p>
-         * Packet channels need a handler. Plugin message channels can also be registered
-         * without one, to only send messages.
          *
          * @return the completed registration
          */
@@ -191,10 +191,10 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         /**
          * Pipeline configuration for ordering handlers.
          * <p>
-         * All handlers for a packet share one pipeline, across all extensions, no matter whether
-         * they are registered for its class, a superclass such as {@code BedrockPacket}, or its
-         * ID. Plugin message channels have a pipeline per channel identifier. Handlers run in
-         * priority order, unless {@link #before(String)} or {@link #after(String)} moves them.
+         * Every handler for the same traffic shares one pipeline, across all extensions.
+         * Plugin message channels share a pipeline per channel identifier, packet channels
+         * per packet. Handlers run in priority order unless placed with
+         * {@link #before(String)} or {@link #after(String)}.
          * <p>
          * Every handler has a name, namespaced with the id of the extension that registered
          * it. Set one with {@link #tag(String)}, otherwise one is generated, such as
@@ -209,7 +209,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * The tag is namespaced with your extension id, so {@code tag("filter")} names this
              * handler {@code myextension:filter}. A tag cannot contain {@code :} or {@code #},
-             * and must be unique among your handlers on this channel.
+             * and must be unique among your handlers on this pipeline.
              *
              * @param tag the tag to apply
              * @return the pipeline instance
