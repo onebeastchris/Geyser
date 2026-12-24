@@ -26,7 +26,7 @@
 package org.geysermc.geyser.network.channel;
 
 /**
- * The place of a registration relative to others in its pipeline, instead of by priority.
+ * The place of a registration relative to others, instead of by priority.
  *
  * @param before whether it comes before or after the others
  * @param namespace the extension the others belong to

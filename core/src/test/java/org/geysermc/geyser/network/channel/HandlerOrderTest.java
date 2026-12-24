@@ -26,6 +26,7 @@
 package org.geysermc.geyser.network.channel;
 
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent.Builder.Pipeline;
@@ -202,14 +203,65 @@ class HandlerOrderTest {
     }
 
     @Test
-    void pipelinesRunInTheOrderTheirChannelsWereRegistered() {
-        assertOrder("raw superclass superclass2 class", event -> {
+    void priorityCountsAcrossChannels() {
+        assertOrder("class superclass superclass2 raw", event -> {
             event.define(RawPacketChannel.bedrock(extension("a"), FakeConnection.id(TextPacket.class), RawBody.class), RawBody::new)
                 .clientbound(MessagePriority.LAST, message -> record("raw")).register();
             event.define(PacketChannel.bedrock(extension("a"), BedrockPacket.class)).clientbound(message -> record("superclass")).register();
             event.define(PacketChannel.bedrock(extension("a"), TextPacket.class)).clientbound(MessagePriority.FIRST, message -> record("class")).register();
             event.define(PacketChannel.bedrock(extension("b"), BedrockPacket.class)).clientbound(message -> record("superclass2")).register();
         });
+    }
+
+    @Test
+    void anchorsCountAcrossChannels() {
+        assertOrder("a:first b:filter c:raw a:last", event -> {
+            event.define(PacketChannel.bedrock(extension("a"), BedrockPacket.class)).clientbound(MessagePriority.LAST, message -> record("a:first"))
+                .pipeline(pipeline -> pipeline.before("b:filter")).register();
+            event.define(PacketChannel.bedrock(extension("a"), BedrockPacket.class)).clientbound(MessagePriority.FIRST, message -> record("a:last"))
+                .pipeline(pipeline -> pipeline.after("c:*")).register();
+            event.define(RawPacketChannel.bedrock(extension("c"), FakeConnection.id(TextPacket.class), RawBody.class), RawBody::new)
+                .clientbound(message -> record("c:raw")).register();
+            handler(event, "b:filter", MessagePriority.EARLY);
+        });
+        assertEquals(List.of(), warnings);
+    }
+
+    @Test
+    void anchorsOnlyCountForPacketsThatTheirTargetHandles() {
+        try (FakeConnection connection = connect(event -> {
+            event.define(PacketChannel.bedrock(extension("a"), BedrockPacket.class)).clientbound(MessagePriority.LAST, message -> record("a:all"))
+                .pipeline(pipeline -> pipeline.before("b:text")).register();
+            event.define(PacketChannel.bedrock(extension("b"), BedrockPacket.class)).clientbound(message -> record("b:all")).register();
+            handler(event, "b:text", MessagePriority.FIRST);
+        })) {
+            calls.clear();
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            connection.session().sendUpstreamPacket(new SetTimePacket());
+            assertEquals(List.of("a:all", "b:text", "b:all", "b:all", "a:all"), calls);
+        }
+    }
+
+    @Test
+    void sameNamesOnOtherChannelsCanAskForAnotherOrder() {
+        assertOrder("a:filter a:log", event -> {
+            handler(event, "a:log", MessagePriority.FIRST, pipeline -> pipeline.after("filter"));
+            handler(event, "a:filter", MessagePriority.NORMAL);
+            PacketChannel<SetTimePacket> other = PacketChannel.bedrock(extension("a"), SetTimePacket.class);
+            event.define(other).clientbound(message -> null).pipeline(pipeline -> pipeline.tag("filter").after("log")).register();
+            event.define(other).clientbound(message -> null).pipeline(pipeline -> pipeline.tag("log")).register();
+        });
+        assertEquals(List.of(), warnings);
+    }
+
+    @Test
+    void anchorsAcrossChannelsCanContradictEachOther() {
+        assertOrder("a:all a:text", event -> {
+            event.define(PacketChannel.bedrock(extension("a"), BedrockPacket.class)).clientbound(MessagePriority.EARLY, message -> record("a:all"))
+                .pipeline(pipeline -> pipeline.tag("all").after("text")).register();
+            handler(event, "a:text", MessagePriority.NORMAL, pipeline -> pipeline.after("all"));
+        });
+        assertEquals(2, warnings.size(), warnings.toString());
     }
 
     private void assertOrder(String expected, Consumer<SessionDefineNetworkChannelsEvent> listener) {

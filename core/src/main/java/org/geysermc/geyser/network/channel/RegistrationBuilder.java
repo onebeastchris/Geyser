@@ -156,8 +156,8 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         return registration;
     }
 
-    ChannelRegistration<M> build(Pipelines pipelines) {
-        return new ChannelRegistration<>(name(pipelines.pipeline(channel)), owner(), channel, format, anchor(), Map.copyOf(handlers));
+    ChannelRegistration<M> build(Registrations others) {
+        return new ChannelRegistration<>(name(others), owner(), channel, format, anchor(), Map.copyOf(handlers));
     }
 
     /**
@@ -172,10 +172,10 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         return code.getClassLoader() instanceof GeyserExtensionClassLoader loader ? loader.extensionId() : channel.identifier().namespace();
     }
 
-    private String name(HandlerPipeline pipeline) {
+    private String name(Registrations others) {
         if (tag != null) {
             String name = owner() + ":" + tag;
-            if (pipeline.hasName(name)) {
+            if (others.hasName(channel, name)) {
                 throw failure("already has a handler with the tag '" + tag + "'. The define event fires once per State, so check state() before registering");
             }
             return name;
@@ -183,7 +183,7 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
 
         String base = owner() + ":" + baseName() + "#";
         int number = 0;
-        while (pipeline.hasName(base + number)) {
+        while (others.hasName(channel, base + number)) {
             number++;
         }
         return base + number;

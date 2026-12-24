@@ -33,13 +33,14 @@ import org.geysermc.geyser.api.network.message.MessageHandler;
 
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 
 /**
  * Takes a packet or plugin message through its handlers, one after the other.
  */
 @RequiredArgsConstructor
 final class HandlerRun {
-    private final Pipelines pipelines;
+    private final Registrations registrations;
     /**
      * Whether the connection has closed, which any handler can do. Later ones don't run then.
      */
@@ -52,7 +53,7 @@ final class HandlerRun {
      * @return the content that the handlers have left, or null if one of them stopped it
      */
     <C> @Nullable C run(InTransit<C> inTransit, @Nullable String sender) {
-        List<ChannelRegistration<?>> handlers = inTransit.handlers(pipelines);
+        List<ChannelRegistration<?>> handlers = inTransit.handlers(registrations);
         int position = sender == null ? 0 : positionAfter(sender, handlers);
         while (position < handlers.size() && !closed.getAsBoolean()) {
             ChannelRegistration<?> handler = handlers.get(position);
@@ -61,14 +62,24 @@ final class HandlerRun {
                 return null;
             }
             if (next != inTransit) {
-                // A new packet can match other channels than the previous one
                 inTransit = next;
-                handlers = inTransit.handlers(pipelines);
-                position = handlers.indexOf(handler);
+                handlers = goOnWith(inTransit.handlers(registrations), handlers.subList(0, position + 1));
             }
             position++;
         }
         return inTransit.content();
+    }
+
+    /**
+     * A new packet can match other channels than the previous one, which can also change the order of the handlers.
+     *
+     * @param handlers the ones for the new packet
+     * @param passed the ones before, up to the one that gave the new packet. None of them runs again
+     * @return those that have passed, followed by those that come next
+     */
+    private static List<ChannelRegistration<?>> goOnWith(List<ChannelRegistration<?>> handlers, List<ChannelRegistration<?>> passed) {
+        Stream<ChannelRegistration<?>> next = handlers.stream().skip(handlers.indexOf(passed.getLast()) + 1).filter(handler -> !passed.contains(handler));
+        return Stream.concat(passed.stream(), next).toList();
     }
 
     private static int positionAfter(String sender, List<ChannelRegistration<?>> handlers) {

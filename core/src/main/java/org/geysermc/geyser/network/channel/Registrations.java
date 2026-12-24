@@ -28,43 +28,72 @@ package org.geysermc.geyser.network.channel;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.message.Message;
 
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Everything registered on one channel, across all extensions. Immutable, as packets pass it while others register.
+ * Everything that extensions have registered on a connection. Immutable, as packets pass the handlers while others
+ * register.
  */
-final class HandlerPipeline {
-    static final HandlerPipeline EMPTY = new HandlerPipeline(List.of());
+final class Registrations {
+    static final Registrations EMPTY = new Registrations(List.of());
 
     /**
      * In the order they were registered.
      */
     private final List<ChannelRegistration<?>> registrations;
-    private final HandlerOrder clientbound;
-    private final HandlerOrder serverbound;
+    /**
+     * Looking through all channels for every packet would make each packet slower with every channel.
+     */
+    private final Map<PacketType, List<ChannelRegistration<?>>> handlersByPacket = new ConcurrentHashMap<>();
 
-    private HandlerPipeline(List<ChannelRegistration<?>> registrations) {
+    private Registrations(List<ChannelRegistration<?>> registrations) {
         this.registrations = registrations;
-        this.clientbound = new HandlerOrder(registrations, MessageDirection.CLIENTBOUND);
-        this.serverbound = new HandlerOrder(registrations, MessageDirection.SERVERBOUND);
     }
 
-    HandlerPipeline with(ChannelRegistration<?> registration) {
-        return new HandlerPipeline(Stream.concat(registrations.stream(), Stream.of(registration)).toList());
+    Registrations with(ChannelRegistration<?> registration) {
+        return new Registrations(Stream.concat(registrations.stream(), Stream.of(registration)).toList());
+    }
+
+    boolean isEmpty() {
+        return registrations.isEmpty();
+    }
+
+    Set<NetworkChannel> channels() {
+        return registrations.stream().map(ChannelRegistration::channel).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**
-     * Gets what handles a direction, in the order it runs.
+     * Gets what handles this type of packet, on all channels it matches, in the order it runs.
      */
-    List<ChannelRegistration<?>> handlers(MessageDirection direction) {
-        return (direction == MessageDirection.CLIENTBOUND ? clientbound : serverbound).handlers();
+    List<ChannelRegistration<?>> handlers(PacketType type) {
+        return handlersByPacket.computeIfAbsent(type, ignored -> on(channel -> channel.matches(type), type.direction()).handlers());
     }
 
-    boolean hasName(String name) {
-        return registrations.stream().anyMatch(registration -> registration.name().equals(name));
+    /**
+     * Gets what handles plugin messages on this channel, in the order it runs. Not remembered, as the server can send
+     * them on any number of channels.
+     */
+    List<ChannelRegistration<?>> handlers(PluginChannel channel, MessageDirection direction) {
+        return on(channel::equals, direction).handlers();
+    }
+
+    private HandlerOrder on(Predicate<GeyserChannel> channels, MessageDirection direction) {
+        return new HandlerOrder(registrations.stream().filter(registration -> channels.test(registration.channel())).toList(), direction);
+    }
+
+    boolean hasName(GeyserChannel channel, String name) {
+        return registrations.stream().anyMatch(registration -> registration.channel().equals(channel) && registration.name().equals(name));
     }
 
     /**
@@ -75,7 +104,7 @@ final class HandlerPipeline {
      */
     @Nullable ChannelRegistration<?> registrationFor(GeyserChannel channel, Message<?> message) {
         List<ChannelRegistration<?>> suitable = registrations.stream()
-            .filter(registration -> registration.channel().messageType().isInstance(message))
+            .filter(registration -> registration.channel().equals(channel) && registration.channel().messageType().isInstance(message))
             .toList();
         return suitable.stream().filter(registration -> registration.channel() == channel).findFirst()
             .or(() -> suitable.stream().findFirst())
@@ -88,7 +117,8 @@ final class HandlerPipeline {
     void logUnusedAnchors(GeyserLogger logger) {
         for (ChannelRegistration<?> registration : registrations) {
             Anchor anchor = registration.anchor();
-            if (anchor == null || clientbound.isAnchored(registration) || serverbound.isAnchored(registration)) {
+            // Handlers on other channels can have the same names, and ask for another order there
+            if (anchor == null || isAnchored(registration, registration.channel()::equals) || isAnchored(registration, channel -> true)) {
                 continue;
             }
 
@@ -101,5 +131,12 @@ final class HandlerPipeline {
                 logger.debug(message);
             }
         }
+    }
+
+    /**
+     * Whether the anchor of this registration counts among the handlers on these channels.
+     */
+    private boolean isAnchored(ChannelRegistration<?> registration, Predicate<GeyserChannel> channels) {
+        return Arrays.stream(MessageDirection.values()).anyMatch(direction -> on(channels, direction).isAnchored(registration));
     }
 }

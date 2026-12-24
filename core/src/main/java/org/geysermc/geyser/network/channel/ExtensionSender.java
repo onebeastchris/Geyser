@@ -95,7 +95,7 @@ final class ExtensionSender {
             throw new IllegalArgumentException("Plugin messages can only be sent to the Java server, Bedrock clients don't know them");
         }
 
-        ChannelRegistration<?> registration = network.pipelines().pipeline(channel).registrationFor(channel, message);
+        ChannelRegistration<?> registration = network.registrations().registrationFor(channel, message);
         if (registration == null) {
             throw new IllegalArgumentException("Nothing registered on channel '" + channel.identifier() + "' has the message type " + message.getClass().getName()
                 + ". Define and register the channel first, which also works without a handler");

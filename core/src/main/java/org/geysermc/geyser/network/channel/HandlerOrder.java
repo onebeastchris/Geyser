@@ -39,7 +39,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
- * The order in which the handlers of a pipeline run in one direction. They go by priority, but a handler with an
+ * The order in which the handlers of a packet or plugin message run. They go by priority, but a handler with an
  * {@link Anchor} goes right before or after the ones it points at, whatever its own priority is.
  */
 final class HandlerOrder {

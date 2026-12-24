@@ -54,7 +54,7 @@ abstract class InTransit<C> {
     /**
      * Gets what handles this, in the order it runs.
      */
-    abstract List<ChannelRegistration<?>> handlers(Pipelines pipelines);
+    abstract List<ChannelRegistration<?>> handlers(Registrations registrations);
 
     protected abstract byte[] encode();
 

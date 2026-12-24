@@ -42,6 +42,7 @@ import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
+import org.geysermc.geyser.api.network.message.MessagePriority;
 import org.geysermc.geyser.network.bedrock.FakeConnection;
 import org.geysermc.geyser.network.channel.TestMessages.RawBody;
 import org.geysermc.geyser.session.GeyserSession;
@@ -125,7 +126,7 @@ class HandlerRunTest {
     }
 
     @Test
-    void replacedPacketsGoOnInAllPipelines() {
+    void replacedPacketsGoOnOnAllChannels() {
         ClientboundSetHealthPacket original = new ClientboundSetHealthPacket(1, 2, 3);
         ClientboundSetHealthPacket replacement = original.withHealth(20);
         int id = TestMessages.JAVA_GAME_PACKETS.getClientboundId(original);
@@ -144,6 +145,26 @@ class HandlerRunTest {
             assertEquals(replacement, seen.getFirst());
             assertArrayEquals(FakeConnection.encode(replacement), ((RawBody) seen.get(1)).bytes());
             assertEquals(List.of(), connection.log.messages);
+        }
+    }
+
+    /** Here, the anchor of the first one only counts for the original packet. It would be next after the replacement. */
+    @Test
+    void handlersRunOnceEvenIfTheReplacementHasAnotherOrder() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, BedrockPacket.class)).clientbound(MessagePriority.LAST, message -> see("first"))
+                .pipeline(pipeline -> pipeline.before("text")).register();
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(MessagePriority.FIRST, message -> see("text"))
+                .pipeline(pipeline -> pipeline.tag("text")).register();
+            event.define(PacketChannel.bedrock(A, BedrockPacket.class)).clientbound(message -> {
+                see("replace");
+                return message.replace(new SetTimePacket());
+            }).register();
+            event.define(PacketChannel.bedrock(B, SetTimePacket.class)).clientbound(message -> see("time")).register();
+        })) {
+            seen.clear();
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            assertEquals(List.of("first", "text", "replace", "time"), seen);
         }
     }
 

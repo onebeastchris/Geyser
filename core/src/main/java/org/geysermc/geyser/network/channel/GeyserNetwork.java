@@ -86,7 +86,7 @@ public final class GeyserNetwork implements Network {
     /**
      * Never changes itself, but is replaced when an extension registers something.
      */
-    private volatile Pipelines pipelines = Pipelines.EMPTY;
+    private volatile Registrations registrations = Registrations.EMPTY;
 
     public GeyserNetwork(GeyserSession session, GeyserBedrockPeer client) {
         this.session = session;
@@ -254,18 +254,18 @@ public final class GeyserNetwork implements Network {
      * has one among those that come second, it skips all that come first.
      */
     private boolean hasLaterHandler(@Nullable String sender, InTransit<?> second) {
-        return second.handlers(pipelines).stream().anyMatch(handler -> handler.owner().equals(sender));
+        return second.handlers(registrations).stream().anyMatch(handler -> handler.owner().equals(sender));
     }
 
     /**
      * @return the packet or plugin message to go on with, or null if a handler stopped it
      */
     private <C> @Nullable C passHandlers(InTransit<C> inTransit, @Nullable String sender) {
-        if (pipelines.isEmpty()) {
+        if (registrations.isEmpty()) {
             return inTransit.content();
         }
 
-        return new HandlerRun(pipelines, this::isClosed, logger()).run(inTransit, sender);
+        return new HandlerRun(registrations, this::isClosed, logger()).run(inTransit, sender);
     }
 
     boolean clientKnows(BedrockPacket packet) {
@@ -318,7 +318,7 @@ public final class GeyserNetwork implements Network {
         session.getGeyser().eventBus().fire(new SessionDefineNetworkChannelsEventImpl(session, state));
         if (state == SessionDefineNetworkChannelsEvent.State.LOGGED_IN) {
             // This was the last chance to register what an anchor points at
-            pipelines.logUnusedAnchors(logger());
+            registrations.logUnusedAnchors(logger());
         }
     }
 
@@ -326,13 +326,13 @@ public final class GeyserNetwork implements Network {
      * Adds what the builder makes. Synchronised, as extensions can register on any thread.
      */
     synchronized <M extends Message<? extends MessageBuffer>> ChannelRegistration<M> register(RegistrationBuilder<M> builder) {
-        ChannelRegistration<M> registration = builder.build(pipelines);
-        pipelines = pipelines.with(registration);
+        ChannelRegistration<M> registration = builder.build(registrations);
+        registrations = registrations.with(registration);
         return registration;
     }
 
-    Pipelines pipelines() {
-        return pipelines;
+    Registrations registrations() {
+        return registrations;
     }
 
     /**
@@ -354,7 +354,7 @@ public final class GeyserNetwork implements Network {
      */
     public boolean isWantedFromClient(BedrockPacket packet) {
         boolean loggedIn = session.getUpstream().getSession().getPacketHandler() instanceof UpstreamPacketHandler;
-        return loggedIn && pipelines.handlers(bedrockFormat.typeOf(packet, MessageDirection.SERVERBOUND)).stream()
+        return loggedIn && registrations.handlers(bedrockFormat.typeOf(packet, MessageDirection.SERVERBOUND)).stream()
             .map(ChannelRegistration::channel)
             .anyMatch(channel -> channel instanceof GeyserRawPacketChannel || channel.messageType() == packet.getClass());
     }
@@ -368,7 +368,7 @@ public final class GeyserNetwork implements Network {
 
     @Override
     public Set<NetworkChannel> registeredChannels() {
-        return pipelines.channels();
+        return registrations.channels();
     }
 
     @Override

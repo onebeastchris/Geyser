@@ -96,7 +96,7 @@ class SendingTest {
             event.define(channel).clientbound(MessagePriority.LATE, message -> call("a2")).register();
             event.define(PacketChannel.bedrock(B, TextPacket.class)).clientbound(MessagePriority.LAST, message -> call("b2")).register();
             event.define(channel).serverbound(MessagePriority.LAST, message -> call("other direction")).register();
-            event.define(PacketChannel.bedrock(B, BedrockPacket.class)).clientbound(message -> message.packet() instanceof TextPacket ? call("b3") : null).register();
+            event.define(PacketChannel.bedrock(B, BedrockPacket.class)).clientbound(MessagePriority.LAST, message -> message.packet() instanceof TextPacket ? call("b3") : null).register();
         })) {
             Network network = connection.session().network();
             network.sendPacket(A, TestMessages.text("hello"), CLIENTBOUND);

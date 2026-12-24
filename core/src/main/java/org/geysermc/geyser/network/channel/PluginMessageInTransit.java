@@ -49,8 +49,8 @@ final class PluginMessageInTransit extends InTransit<byte[]> {
     }
 
     @Override
-    List<ChannelRegistration<?>> handlers(Pipelines pipelines) {
-        return pipelines.pipeline(channel).handlers(direction());
+    List<ChannelRegistration<?>> handlers(Registrations registrations) {
+        return registrations.handlers(channel, direction());
     }
 
     @Override

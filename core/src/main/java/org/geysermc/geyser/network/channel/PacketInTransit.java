@@ -61,8 +61,8 @@ final class PacketInTransit<P> extends InTransit<P> {
     }
 
     @Override
-    List<ChannelRegistration<?>> handlers(Pipelines pipelines) {
-        return pipelines.handlers(format.typeOf(packet, direction()));
+    List<ChannelRegistration<?>> handlers(Registrations registrations) {
+        return registrations.handlers(format.typeOf(packet, direction()));
     }
 
     @Override

@@ -202,14 +202,15 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         /**
          * Pipeline configuration for ordering handlers.
          * <p>
-         * Handlers on the same channel share one pipeline, across all extensions: plugin
-         * message channels per channel identifier, packet channels per packet class, raw
-         * packet channels per packet ID (and protocol state). They run in priority order
-         * unless placed with {@link #before(String)} or {@link #after(String)}.
+         * All handlers that a packet matches share one pipeline, across all extensions. It makes
+         * no difference whether they are registered for its class, for a superclass such as
+         * {@code BedrockPacket}, or for its packet ID. They run in priority order, and those of
+         * the same priority in the order they were registered, unless placed with
+         * {@link #before(String)} or {@link #after(String)}.
          * <p>
-         * If a packet matches several channels, such as one for its class and one for
-         * {@code BedrockPacket}, their pipelines run one after the other, in the order the
-         * channels were first registered. Priorities and names only count within a pipeline.
+         * Handlers of plugin message channels share a pipeline per channel identifier. The
+         * packet that carries the message has its own: from the server, its handlers run
+         * before those of the plugin message, and to the server after them.
          * <p>
          * Every handler has a name, namespaced with the id of the extension that registered
          * it. Set one with {@link #tag(String)}, otherwise one is generated, such as
@@ -224,7 +225,8 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * The tag is namespaced with your extension id, so {@code tag("filter")} names this
              * handler {@code myextension:filter}. A tag cannot contain {@code :} or {@code #},
-             * and must be unique among your handlers on this pipeline.
+             * and must be unique among your handlers on this channel. If you use it on several
+             * channels, {@link #before(String)} and {@link #after(String)} refer to all of them.
              *
              * @param tag the tag to apply
              * @return the pipeline instance
@@ -241,7 +243,8 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * Anchors are resolved once every extension has registered its handlers, so
              * registration order does not matter. If no handler matches, for example because the
-             * other extension is not installed, this handler is placed by priority instead.
+             * other extension is not installed or doesn't handle this packet, this handler is
+             * placed by priority instead.
              * <p>
              * A handler has one anchor: the last call counts, and {@code before} wins over
              * {@code after}.
@@ -261,7 +264,8 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * Anchors are resolved once every extension has registered its handlers, so
              * registration order does not matter. If no handler matches, for example because the
-             * other extension is not installed, this handler is placed by priority instead.
+             * other extension is not installed or doesn't handle this packet, this handler is
+             * placed by priority instead.
              * <p>
              * A handler has one anchor: the last call counts, and {@code before} wins over
              * {@code after}.

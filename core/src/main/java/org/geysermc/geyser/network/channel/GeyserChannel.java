@@ -29,8 +29,8 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.network.NetworkChannel;
 
 /**
- * What Geyser needs to know about any channel. Two channels are equal if their handlers share a pipeline, no matter
- * which extension made them or which message type they use.
+ * What Geyser needs to know about any channel. Two channels are equal if they are for the same messages, no matter
+ * which extension made them or how it reads them.
  */
 public sealed interface GeyserChannel extends NetworkChannel permits PluginChannel, TypedPacketChannel, GeyserRawPacketChannel {
 
