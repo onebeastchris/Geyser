@@ -27,8 +27,10 @@ package org.geysermc.geyser.network.channel;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
+import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.common.PacketSignal;
@@ -46,7 +48,9 @@ import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.api.network.message.MessagePriority;
 import org.geysermc.geyser.network.bedrock.FakeConnection;
 import org.geysermc.geyser.network.channel.TestMessages.RawBody;
+import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.protocol.bedrock.BedrockContainerCloseTranslator;
 import org.geysermc.geyser.util.MinecraftKey;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
@@ -58,9 +62,11 @@ import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.Serverbound
 import org.geysermc.mcprotocollib.protocol.packet.configuration.clientbound.ClientboundFinishConfigurationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundUpdateAttributesPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundSetHealthPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerCombatEndPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandPacket;
 import org.geysermc.mcprotocollib.protocol.packet.login.clientbound.ClientboundLoginFinishedPacket;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -193,6 +199,58 @@ class HandlerRunTest {
         })) {
             connection.session().network().sendPacket(A, TestMessages.text("hello"), MessageDirection.CLIENTBOUND);
             assertEquals(List.of(), seen);
+        }
+    }
+
+    @Test
+    void extensionsCantAnswerEachOtherForeverOnTheSessionThread() {
+        try (FakeConnection connection = joined(event -> {
+            Network network = event.connection().network();
+            event.define(PacketChannel.java(A, ServerboundChatCommandPacket.class)).serverbound(message -> {
+                network.sendPacket(A, new ClientboundPlayerCombatEndPacket(0), MessageDirection.CLIENTBOUND);
+                see("a");
+                return MessageHandler.State.HANDLED;
+            }).register();
+            event.define(PacketChannel.java(B, ClientboundPlayerCombatEndPacket.class)).clientbound(message -> {
+                network.sendPacket(B, new ServerboundChatCommandPacket("help"), MessageDirection.SERVERBOUND);
+                see("b");
+                return MessageHandler.State.HANDLED;
+            }).register();
+        })) {
+            connection.session().sendDownstreamPacket(new ServerboundChatCommandPacket("help"));
+            connection.settle();
+            assertEquals(List.of("a", "b"), seen.stream().sorted().toList());
+        }
+    }
+
+    @Test
+    void extensionsCantLoopThroughTranslators() {
+        Registries.BEDROCK_PACKET_TRANSLATORS.register(ContainerClosePacket.class, new BedrockContainerCloseTranslator());
+        ContainerClosePacket packet = new ContainerClosePacket();
+        packet.setType(ContainerType.CONTAINER);
+        try (FakeConnection connection = joined(event -> {
+            Network network = event.connection().network();
+            event.define(PacketChannel.bedrock(A, ContainerClosePacket.class)).clientbound(message -> {
+                network.sendPacket(A, packet, MessageDirection.SERVERBOUND);
+                return see("a");
+            }).register();
+        })) {
+            connection.session().sendUpstreamPacket(packet);
+            connection.settle();
+            assertEquals(List.of("a"), seen);
+            assertEquals(2, connection.clientReceived(ContainerClosePacket.class).size());
+        }
+    }
+
+    @Test
+    void replacementsThatTheClientDoesntHaveAreIgnored() {
+        BedrockPacket unknown = Mockito.mock(BedrockPacket.class);
+        try (FakeConnection connection = joined(event ->
+            event.define(PacketChannel.bedrock(A, BedrockPacket.class)).clientbound(message -> message.packet() instanceof TextPacket ? message.replace(unknown) : null).register()
+        )) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            connection.settle();
+            assertEquals(1, connection.clientReceived(TextPacket.class).size());
         }
     }
 

@@ -28,6 +28,7 @@ package org.geysermc.geyser.network.channel;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import org.checkerframework.checker.nullness.qual.Nullable;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.message.Message;
 
@@ -101,6 +102,10 @@ final class PacketInTransit<P> extends InTransit<P> {
         if (!handler.readsBytes()) {
             handler.channel().messageType().cast(newPacket);
         }
-        return new PacketInTransit<>(format, format.packetClass().cast(newPacket), direction());
+        PacketInTransit<P> replaced = new PacketInTransit<>(format, format.packetClass().cast(newPacket), direction());
+        if (direction() == MessageDirection.CLIENTBOUND && newPacket instanceof BedrockPacket && replaced.type().id() == PacketType.NO_ID) {
+            throw new IllegalArgumentException("The version of the client has no " + newPacket.getClass().getSimpleName());
+        }
+        return replaced;
     }
 }

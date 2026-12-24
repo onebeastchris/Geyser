@@ -30,6 +30,7 @@ import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -73,13 +74,16 @@ final class Registrations {
     }
 
     /**
-     * Finds a registration for the type of the message, preferably the one made with this very channel object.
+     * Finds a registration for the type of the message, preferably one of the extension whose message this is. Several
+     * extensions can register the same channel of a plugin.
      */
     @Nullable ChannelRegistration<?> registrationFor(GeyserChannel channel, Message<?> message) {
         List<ChannelRegistration<?>> suitable = registrations.stream()
             .filter(registration -> registration.channel().equals(channel) && registration.channel().messageType().isInstance(message))
             .toList();
-        return suitable.stream().filter(registration -> registration.channel() == channel).findFirst()
+        String owner = message.getClass().getClassLoader() instanceof GeyserExtensionClassLoader loader ? loader.extensionId() : null;
+        return suitable.stream().filter(registration -> registration.owner().equals(owner)).findFirst()
+            .or(() -> suitable.stream().filter(registration -> registration.channel() == channel).findFirst())
             .or(() -> suitable.stream().findFirst())
             .orElse(null);
     }

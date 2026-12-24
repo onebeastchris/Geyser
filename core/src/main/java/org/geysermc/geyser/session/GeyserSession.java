@@ -166,6 +166,7 @@ import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
 import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
 import org.geysermc.geyser.network.channel.GeyserNetwork;
+import org.geysermc.geyser.network.channel.HandlerRun;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -1336,7 +1337,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * Executes a task and prints a stack trace if an error occurs.
      */
     public void executeInEventLoop(Runnable runnable) {
-        tickEventLoop.execute(() -> executeRunnable(runnable));
+        tickEventLoop.execute(HandlerRun.withinCurrentCall(() -> executeRunnable(runnable)));
     }
 
     /**

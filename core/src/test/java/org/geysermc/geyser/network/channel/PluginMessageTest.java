@@ -220,6 +220,22 @@ class PluginMessageTest {
     }
 
     @Test
+    void sentMessagesCanHaveAClassOfAnotherExtension() {
+        NetworkChannel plugin = NetworkChannel.of("plugin", "chat", Message.Simple.class);
+        MessageFactory<MessageBuffer, Message.Simple> factory = Note::new;
+        try (FakeConnection connection = joined(event -> {
+            MessageHandler.Sided<Message.Simple> handler = message -> see(new Note("b"));
+            event.define(plugin, factory).serverbound(classOf("b", MessageHandler.Sided.class, handler)).register();
+        })) {
+            Message.Simple message = classOf("library", Message.Simple.class, new Note("hello"));
+            connection.session().network().send(plugin, message, SERVERBOUND);
+            connection.settle();
+            assertEquals(List.of(), seen);
+            assertEquals(1, connection.serverReceived(ServerboundCustomPayloadPacket.class).size());
+        }
+    }
+
+    @Test
     void sentMessagesSkipThePacketHandlersOfTheSender() {
         try (FakeConnection connection = joined(event -> {
             event.define(NetworkChannel.of(extension("a"), "chat", Note.class), Note::new).register();

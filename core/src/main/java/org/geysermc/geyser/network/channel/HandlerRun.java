@@ -37,7 +37,7 @@ import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 @RequiredArgsConstructor
-final class HandlerRun {
+public final class HandlerRun {
     // Handlers aren't called again for what they cause while they run, or two extensions could answer each other forever
     private static final ThreadLocal<Call> CURRENT_CALL = new ThreadLocal<>();
 
@@ -107,7 +107,7 @@ final class HandlerRun {
     /**
      * Has to wrap whatever sends a packet on another thread, so that it still counts as sent by the current handler.
      */
-    static Runnable withinCurrentCall(Runnable task) {
+    public static Runnable withinCurrentCall(Runnable task) {
         Call call = CURRENT_CALL.get();
         if (call == null) {
             return task;
