@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,6 +29,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
@@ -41,12 +42,11 @@ public class DownstreamSession {
     private final GeyserSession geyserSession;
     private final ClientNetworkSession session;
 
-    public void sendPacket(@NonNull Packet packet) {
-        if (!this.geyserSession.getNetwork().handleJavaPacket((MinecraftPacket) packet, MessageDirection.SERVERBOUND)) {
-            return;
+    public void sendPacket(@NonNull Packet packet, @Nullable String sender) {
+        packet = this.geyserSession.getNetwork().handleJavaPacket((MinecraftPacket) packet, MessageDirection.SERVERBOUND, sender);
+        if (packet != null) {
+            this.session.send(packet);
         }
-
-        this.session.send(packet);
     }
 
     public void disconnect(Component reason) {

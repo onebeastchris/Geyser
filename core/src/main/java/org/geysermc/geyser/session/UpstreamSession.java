@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -48,21 +48,15 @@ public class UpstreamSession {
     private Queue<BedrockPacket> postStartGamePackets = new ArrayDeque<>();
 
     public void sendPacket(@NonNull BedrockPacket packet) {
-        if (!this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND)) {
-            return;
-        }
-
-        if (!isClosed()) {
+        packet = this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND, null);
+        if (packet != null && !isClosed()) {
             session.sendPacket(packet);
         }
     }
 
     public void sendPacketImmediately(@NonNull BedrockPacket packet) {
-        if (!this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND)) {
-            return;
-        }
-
-        if (!isClosed()) {
+        packet = this.geyserSession.getNetwork().handleBedrockPacket(packet, MessageDirection.CLIENTBOUND, null);
+        if (packet != null && !isClosed()) {
             session.sendPacketImmediately(packet);
         }
     }

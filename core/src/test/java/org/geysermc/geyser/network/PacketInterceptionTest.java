@@ -44,22 +44,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 public class PacketInterceptionTest {
 
     @Test
     void bedrockPacketInvokesEachMatchingChannelOnce() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            GeyserNetwork network = new GeyserNetwork(Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS));
 
             AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.UNHANDLED);
             AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
             AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, AnimatePacket.class));
 
-            assertTrue(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND, null));
             assertEquals(1, first.get());
             assertEquals(1, second.get());
             assertEquals(0, java.get(), "Java packet channels must not see Bedrock packets");
@@ -69,12 +69,12 @@ public class PacketInterceptionTest {
     @Test
     void handledBedrockPacketIsNotForwarded() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            GeyserNetwork network = new GeyserNetwork(Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS));
 
             AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.HANDLED);
             AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
 
-            assertFalse(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND, null));
             assertEquals(1, first.get());
             assertEquals(0, second.get(), "Channels after a HANDLED result should not run");
         });
@@ -88,7 +88,7 @@ public class PacketInterceptionTest {
             AtomicInteger java = register(network, new PacketChannelImpl(id("java"), true, ServerboundKeepAlivePacket.class));
             AtomicInteger bedrock = register(network, new PacketChannelImpl(id("bedrock"), false, ServerboundKeepAlivePacket.class));
 
-            assertTrue(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND, null));
             assertEquals(1, java.get());
             assertEquals(0, bedrock.get(), "Bedrock packet channels must not see Java packets");
         });
@@ -103,7 +103,7 @@ public class PacketInterceptionTest {
             AtomicInteger game = register(network, new RawPacketChannelImpl(id("game"), true, ProtocolState.GAME, 0, Message.Packet.class));
             AtomicInteger config = register(network, new RawPacketChannelImpl(id("config"), true, ProtocolState.CONFIGURATION, 0, Message.Packet.class));
 
-            assertTrue(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleJavaPacket(new ServerboundKeepAlivePacket(1L), MessageDirection.SERVERBOUND, null));
             assertEquals(1, game.get());
             assertEquals(0, config.get(), "Raw channels for another protocol state must not run");
         });
@@ -112,7 +112,7 @@ public class PacketInterceptionTest {
     @Test
     void extensionsShareOnePipelineAndAnchorAcrossIt() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            GeyserNetwork network = new GeyserNetwork(Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS));
             List<String> order = new ArrayList<>();
 
             // y registers first, anchored after x's handler, which isn't registered yet
@@ -131,7 +131,7 @@ public class PacketInterceptionTest {
                     .pipeline(pipeline -> pipeline.tag("audit"))
                     .register().name();
 
-            assertTrue(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND));
+            assertNotNull(network.handleBedrockPacket(new AnimatePacket(), MessageDirection.SERVERBOUND, null));
             assertEquals(List.of("x", "y"), order);
             assertEquals("x:audit", xName);
             assertEquals("y:AnimatePacket#0", yName);

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,12 +26,16 @@
 package org.geysermc.geyser.network.message;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
 import org.cloudburstmc.protocol.bedrock.codec.PacketSerializeException;
+import org.cloudburstmc.protocol.bedrock.data.EncodingSettings;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.network.bedrock.CodecProcessor;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.UpstreamSession;
 
 public record BedrockPacketMessage<T extends BedrockPacket>(@NonNull T packet) implements Message.PacketWrapped<ByteBufMessageBuffer, T> {
 
@@ -43,11 +47,27 @@ public record BedrockPacketMessage<T extends BedrockPacket>(@NonNull T packet) i
         }
 
         BedrockPacketSerializer<BedrockPacket> serializer = (BedrockPacketSerializer<BedrockPacket>) definition.getSerializer();
+        if (serializer instanceof CodecProcessor.PatchedSerializer<BedrockPacket> patched) {
+            serializer = patched.original();
+        }
         try {
-            serializer.deserialize(buffer.buffer(), session.getUpstream().getCodecHelper(), this.packet);
+            serializer.deserialize(buffer.buffer(), helperFor(session.getUpstream()), this.packet);
         } catch (Exception e) {
             throw new PacketSerializeException("Error whilst deserializing " + this.packet, e);
         }
+    }
+
+    // The helper of the session has the size limits for what clients send
+    private static BedrockCodecHelper helperFor(UpstreamSession upstream) {
+        BedrockCodecHelper helper = upstream.getSession().getCodec().createHelper();
+        if (helper == upstream.getCodecHelper()) {
+            return helper; // Before the login, all connections share one that has no definitions
+        }
+        helper.setEncodingSettings(EncodingSettings.CLIENT);
+        helper.setItemDefinitions(upstream.getCodecHelper().getItemDefinitions());
+        helper.setBlockDefinitions(upstream.getCodecHelper().getBlockDefinitions());
+        helper.setCameraPresetDefinitions(upstream.getCodecHelper().getCameraPresetDefinitions());
+        return helper;
     }
 
     @Override

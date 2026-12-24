@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -31,7 +31,7 @@ import org.geysermc.geyser.api.util.Identifier;
 
 import java.util.Objects;
 
-public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel {
+public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel<Object> {
     private final boolean java;
 
     public PacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNull Class<?> packetType) {

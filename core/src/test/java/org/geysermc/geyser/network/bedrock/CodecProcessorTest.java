@@ -87,6 +87,10 @@ public class CodecProcessorTest {
 
         BedrockPacketSerializer<T> processedSerializer = processedDefinition.getSerializer();
         BedrockPacketSerializer<T> baseSerializer = baseDefinition.getSerializer();
+        if (processedSerializer instanceof CodecProcessor.PatchedSerializer<T> patchedSerializer) {
+            Assertions.assertSame(baseSerializer, patchedSerializer.original());
+            processedSerializer = patchedSerializer.patched();
+        }
 
         // No changes on our end, we can skip checking this serializer
         if (Objects.equals(processedSerializer, baseSerializer)) {
