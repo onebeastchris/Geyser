@@ -577,7 +577,8 @@ public interface GeyserConfig {
         boolean preferSignalingProxyAddress();
 
         @Comment("""
-                Whether players who join through built-in signaling download resource packs over HTTP from the signaling port.""")
+                Whether players who join through built-in signaling download resource packs over HTTP from the signaling port.
+                Bedrock 26.70 and above downloads them uncompressed, so it doesn't have to extract them. A copy is kept in the cache folder.""")
         @DefaultBoolean(true)
         boolean signalingResourcePacks();
 

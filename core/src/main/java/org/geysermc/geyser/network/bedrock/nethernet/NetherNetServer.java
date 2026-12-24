@@ -57,14 +57,17 @@ import org.geysermc.geyser.GeyserLogger;
 import org.geysermc.geyser.api.event.EventRegistrar;
 import org.geysermc.geyser.api.event.bedrock.SessionJoinEvent;
 import org.geysermc.geyser.api.network.BedrockListener;
+import org.geysermc.geyser.api.pack.PathPackCodec;
 import org.geysermc.geyser.configuration.GeyserConfig;
 import org.geysermc.geyser.configuration.GeyserPluginConfig;
 import org.geysermc.geyser.event.type.SessionDisconnectEventImpl;
 import org.geysermc.geyser.network.BedrockPingHandler;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
-import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GameOutcomeReporter;
 import org.geysermc.geyser.network.bedrock.nethernet.signaling.provider.GeyserStatusCollector;
+import org.geysermc.geyser.pack.BrpakCache;
+import org.geysermc.geyser.pack.ResourcePackHolder;
+import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.network.helper.TransportHelper;
 import tel.schich.libdatachannel.LibDataChannelArchDetect;
@@ -174,6 +177,8 @@ public final class NetherNetServer implements EventRegistrar {
     private volatile Channel inbuiltChannel;
     /** Packs built-in signaling serves, by the path they are served at. */
     private final Map<String, Path> servedPacks = new ConcurrentHashMap<>();
+    /** The .brpak versions of those packs, or null if they are only served as zips. */
+    private @Nullable BrpakCache brpaks;
     private NetherNetChannelInitialiser inbuiltInitialiser;
 
     public NetherNetServer(GeyserImpl geyser) {
@@ -381,6 +386,7 @@ public final class NetherNetServer implements EventRegistrar {
                         exchange.respondFile(pack, "application/zip");
                     }
                 });
+                convertPacks();
             }
             this.signaling = signalingBuilder.setIceOnLocalPort(!separateIcePort).build();
 
@@ -809,11 +815,28 @@ public final class NetherNetServer implements EventRegistrar {
     }
 
     /**
+     * Converts the packs every player gets, so they are ready before the first player joins.
+     */
+    private void convertPacks() {
+        try {
+            BrpakCache cache = new BrpakCache(geyser.configDirectory().resolve("cache").resolve("brpak"));
+            for (ResourcePackHolder holder : Registries.RESOURCE_PACKS.get().values()) {
+                if (holder.codec() instanceof PathPackCodec path) {
+                    cache.get(path.path());
+                }
+            }
+            this.brpaks = cache;
+        } catch (IOException e) {
+            logger().warning("Could not prepare the .brpak cache, resource packs will be served as zips: " + e);
+        }
+    }
+
+    /**
      * Where a player who joined through built-in signaling downloads a pack, from where they reached it.
      *
-     * @return The pack's URL, or null if the player joined another way
+     * @return The pack's download, or null if the player joined another way
      */
-    public @Nullable String packUrl(GeyserSession session, UUID uuid, String version, Path file) {
+    public @Nullable PackDownload packDownload(GeyserSession session, UUID uuid, String version, PathPackCodec codec) {
         Channel inbuilt = inbuiltChannel;
         if (!geyser.config().advanced().bedrock().signalingResourcePacks()) {
             return null;
@@ -826,9 +849,14 @@ public final class NetherNetServer implements EventRegistrar {
         if (player == null || player.origin() == null) {
             return null;
         }
-        String path = PACK_ROUTE + uuid + "_" + version + ".zip";
-        servedPacks.put(path, file);
-        return player.origin() + path;
+        // Older clients would extract a .brpak like any zip, but it is a larger download
+        Path brpak = brpaks != null && GameProtocol.is26_70orHigher(session.protocolVersion()) ? brpaks.get(codec.path()) : null;
+        String path = PACK_ROUTE + uuid + "_" + version + (brpak != null ? ".brpak" : ".zip");
+        servedPacks.put(path, brpak != null ? brpak : codec.path());
+        return new PackDownload(player.origin() + path, brpak != null ? brpak.toFile().length() : codec.size());
+    }
+
+    public record PackDownload(String url, long size) {
     }
 
     private void onSessionJoin(SessionJoinEvent event) {

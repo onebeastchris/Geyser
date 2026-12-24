@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -85,7 +85,7 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
             .expireAfterWrite(15, TimeUnit.MINUTES)
             .build();
 
-    static final PathMatcher PACK_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.{zip,mcpack}");
+    static final PathMatcher PACK_MATCHER = FileSystems.getDefault().getPathMatcher("glob:**.{zip,mcpack,brpak}");
 
     private static final boolean SHOW_RESOURCE_PACK_LENGTH_WARNING = Boolean.parseBoolean(System.getProperty("Geyser.ShowResourcePackLengthWarning", "true"));
 
@@ -158,7 +158,7 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
      */
     public static GeyserResourcePack.Builder readPack(Path path) throws IllegalArgumentException {
         if (!PACK_MATCHER.matches(path)) {
-            throw new IllegalArgumentException("Resource pack " + path.getFileName() + " must be a .zip or .mcpack file!");
+            throw new IllegalArgumentException("Resource pack " + path.getFileName() + " must be a .zip, .mcpack or .brpak file!");
         }
 
         ResourcePackManifest manifest = readManifest(path, path.getFileName().toString());
@@ -306,9 +306,9 @@ public class ResourcePackLoader implements RegistryLoader<Path, Map<UUID, Resour
                 throw new CompletionException(e);
             }
 
-            // Check if the pack is a .zip or .mcpack file
+            // Check if the pack is a .zip, .mcpack or .brpak file
             if (!PACK_MATCHER.matches(path)) {
-                throw new IllegalArgumentException("Invalid pack format from url %s! Not a .zip or .mcpack file.".formatted(url));
+                throw new IllegalArgumentException("Invalid pack format from url %s! Not a .zip, .mcpack or .brpak file.".formatted(url));
             }
 
             // The manifest is checked by readPack, which every caller runs on the downloaded pack
