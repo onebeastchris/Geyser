@@ -500,6 +500,21 @@ class PacketHandlingTest {
     }
 
     @Test
+    void handlersCanBePlacedBetweenOthers() {
+        test(network -> {
+            packets(network, "c", TextPacket.class).clientbound(MessagePriority.FIRST, message -> call("between")).pipeline(pipeline -> pipeline.after("a:one").before("b:two")).register();
+            packets(network, "c", TextPacket.class).clientbound(MessagePriority.FIRST, message -> call("only after")).pipeline(pipeline -> pipeline.after("b:two").before("missing:*")).register();
+            packets(network, "c", TextPacket.class).clientbound(message -> call("contradiction")).pipeline(pipeline -> pipeline.after("b:two").before("a:one")).register();
+            packets(network, "a", TextPacket.class).clientbound(message -> call("one")).pipeline(pipeline -> pipeline.tag("one")).register();
+            // Agrees with the first one, so this isn't a loop
+            packets(network, "b", TextPacket.class).clientbound(message -> call("two")).pipeline(pipeline -> pipeline.tag("two").after("c:TextPacket#0")).register();
+
+            network.handleBedrockPacket(new TextPacket(), CLIENTBOUND, null);
+            assertEquals(List.of("contradiction", "one", "between", "two", "only after"), calls);
+        });
+    }
+
+    @Test
     void anchorsStandForAllHandlersWithThatTag() {
         test(network -> {
             packets(network, "b", TextPacket.class).clientbound(message -> call("after")).pipeline(pipeline -> pipeline.after("a:filter")).register();

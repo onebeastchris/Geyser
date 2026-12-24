@@ -688,7 +688,13 @@ public class GeyserNetwork implements Network {
         List<MessageDefinition<?, ?>> ordered = new ArrayList<>();
         List<MessageDefinition<?, ?>> pending = new ArrayList<>();
         for (MessageDefinition<?, ?> definition : definitions) {
-            (definition.anchor() == null ? ordered : pending).add(definition);
+            (definition.anchors().isEmpty() ? ordered : pending).add(definition);
+            for (String anchor : definition.anchors()) {
+                // Not worth reporting if it is on a channel that doesn't match this packet
+                if (this.definitions.values().stream().flatMap(List::stream).noneMatch(other -> definition.isAnchoredTo(other, anchor))) {
+                    this.reportAnchor(definition, anchor, "no such handler is registered");
+                }
+            }
         }
         ordered.sort(Comparator.comparingInt((MessageDefinition<?, ?> definition) -> definition.priority(direction)).reversed());
 
@@ -696,32 +702,23 @@ public class GeyserNetwork implements Network {
 
         // Missing anchors (e.g. the other extension isn't installed) and anchor loops fall back to priority
         while (!pending.isEmpty()) {
-            MessageDefinition<?, ?> definition = pending.getFirst();
+            MessageDefinition<?, ?> next = pending.getFirst();
             for (int i = pending.size(); i > 0; i--) { // Ends at the handler with the missing anchor, or in the loop
-                definition = pending.stream().filter(definition::isAnchoredTo).findFirst().orElse(definition);
+                next = pending.stream().filter(next::isAnchoredTo).findFirst().orElse(next);
             }
+            MessageDefinition<?, ?> definition = next;
             pending.remove(definition);
 
-            // Not worth reporting if the anchor is on a channel that doesn't match this packet
-            boolean elsewhere = definitions.stream().noneMatch(definition::isAnchoredTo)
-                    && this.definitions.values().stream().flatMap(List::stream).anyMatch(definition::isAnchoredTo);
-            if (!elsewhere && this.reportedAnchors.add(definition.channel().identifier() + " " + definition.name())) {
-                String namespace = definition.name().substring(0, definition.name().indexOf(':'));
-                String message = "Handler '" + definition.name() + "' on channel '" + definition.channel().identifier() + "' is placed "
-                        + (definition.beforeTag() != null ? "before" : "after") + " '" + definition.anchor()
-                        + "', but no matching handler is registered, or the anchors form a loop. Placing it by priority instead.";
-                if (definition.anchor().startsWith(namespace + ":")) {
-                    GeyserImpl.getInstance().getLogger().warning(message + " (source: '" + namespace + "')");
-                } else {
-                    GeyserImpl.getInstance().getLogger().debug(message);
+            int index = anchorIndex(definition, ordered);
+            if (index < 0) {
+                for (String anchor : definition.anchors()) {
+                    if (pending.stream().anyMatch(other -> definition.isAnchoredTo(other, anchor))) {
+                        this.reportAnchor(definition, anchor, "the anchors form a loop");
+                    }
                 }
-            }
-
-            int index = ordered.size();
-            for (int i = 0; i < ordered.size(); i++) {
-                if (definition.priority(direction) > ordered.get(i).priority(direction)) {
-                    index = i;
-                    break;
+                index = 0;
+                while (index < ordered.size() && definition.priority(direction) <= ordered.get(index).priority(direction)) {
+                    index++;
                 }
             }
             ordered.add(index, definition);
@@ -732,6 +729,21 @@ public class GeyserNetwork implements Network {
         return List.copyOf(ordered);
     }
 
+    private void reportAnchor(@NonNull MessageDefinition<?, ?> definition, @NonNull String anchor, @NonNull String problem) {
+        if (!this.reportedAnchors.add(definition.channel().identifier() + " " + definition.name() + " " + anchor)) {
+            return;
+        }
+
+        String namespace = definition.name().substring(0, definition.name().indexOf(':'));
+        String message = "Handler '" + definition.name() + "' on channel '" + definition.channel().identifier() + "' can't be placed "
+                + (anchor.equals(definition.beforeTag()) ? "before" : "after") + " '" + anchor + "', as " + problem + ".";
+        if (anchor.startsWith(namespace + ":")) {
+            GeyserImpl.getInstance().getLogger().warning(message + " (source: '" + namespace + "')");
+        } else {
+            GeyserImpl.getInstance().getLogger().debug(message);
+        }
+    }
+
     private static void placeAnchored(List<MessageDefinition<?, ?>> ordered, List<MessageDefinition<?, ?>> pending) {
         // Anchors can point at other anchored handlers, so place until nothing more resolves
         boolean progress = true;
@@ -739,7 +751,8 @@ public class GeyserNetwork implements Network {
             progress = false;
             for (Iterator<MessageDefinition<?, ?>> iterator = pending.iterator(); iterator.hasNext(); ) {
                 MessageDefinition<?, ?> definition = iterator.next();
-                int index = anchorIndex(definition, ordered, pending);
+                // Wait until all of them are placed, as "x:*" and a tag used on several channels stand for more than one handler
+                int index = pending.stream().anyMatch(definition::isAnchoredTo) ? -1 : anchorIndex(definition, ordered);
                 if (index >= 0) {
                     ordered.add(index, definition);
                     iterator.remove();
@@ -749,26 +762,18 @@ public class GeyserNetwork implements Network {
         }
     }
 
-    private static int anchorIndex(MessageDefinition<?, ?> definition, List<MessageDefinition<?, ?>> ordered, List<MessageDefinition<?, ?>> pending) {
-        // Wait until all of them are placed, as "x:*" and a tag used on several channels stand for more than one handler
-        if (pending.stream().anyMatch(definition::isAnchoredTo)) {
-            return -1;
-        }
-
-        int first = -1;
-        int last = -1;
+    private static int anchorIndex(MessageDefinition<?, ?> definition, List<MessageDefinition<?, ?>> ordered) {
+        int before = -1;
+        int after = -1;
         for (int i = 0; i < ordered.size(); i++) {
-            if (definition.isAnchoredTo(ordered.get(i))) {
-                if (first == -1) {
-                    first = i;
-                }
-                last = i;
+            if (before == -1 && definition.isAnchoredTo(ordered.get(i), definition.beforeTag())) {
+                before = i;
+            }
+            if (definition.isAnchoredTo(ordered.get(i), definition.afterTag())) {
+                after = i;
             }
         }
-        if (first == -1) {
-            return -1;
-        }
-        return definition.beforeTag() != null ? first : last + 1;
+        return before != -1 || after == -1 ? before : after + 1;
     }
 
     @SuppressWarnings("unchecked")
@@ -884,12 +889,15 @@ public class GeyserNetwork implements Network {
             return this.channel.isPacket() ? this.channel.identifier().namespace() : this.source;
         }
 
-        public @Nullable String anchor() {
-            return this.beforeTag != null ? this.beforeTag : this.afterTag;
+        @NonNull List<String> anchors() {
+            return Stream.of(this.beforeTag, this.afterTag).filter(Objects::nonNull).toList();
         }
 
         boolean isAnchoredTo(@NonNull MessageDefinition<?, ?> other) {
-            String anchor = this.anchor();
+            return this.isAnchoredTo(other, this.beforeTag) || this.isAnchoredTo(other, this.afterTag);
+        }
+
+        boolean isAnchoredTo(@NonNull MessageDefinition<?, ?> other, @Nullable String anchor) {
             return other != this && anchor != null
                     && (anchor.endsWith(":*") ? other.name().startsWith(anchor.substring(0, anchor.length() - 1)) : other.name().equals(anchor));
         }

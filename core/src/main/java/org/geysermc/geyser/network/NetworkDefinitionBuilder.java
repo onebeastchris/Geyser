@@ -107,10 +107,6 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             throw new NetworkRegistrationException(null,
                     "Cannot mix bidirectional() with clientbound()/serverbound() on the same registration. Pick one style: either a single bidirectional handler, or one or more sided handlers.");
         }
-        if (this.pipeline.beforeTag != null && this.pipeline.afterTag != null) {
-            throw new NetworkRegistrationException(null,
-                    "Cannot place a handler both before '" + this.pipeline.beforeTag + "' and after '" + this.pipeline.afterTag + "'. Pick one of them.");
-        }
 
         RegistrationImpl<M> registration = new RegistrationImpl<>(
                 this.handler,

@@ -137,9 +137,6 @@ public class NetworkExceptionTest {
         builder.pipeline(pipeline -> pipeline.tag("filter")).pipeline(pipeline -> pipeline.after("other:*")).register();
         assertEquals("filter", registrations.getFirst().tag());
         assertEquals("other:*", registrations.getFirst().afterTag());
-
-        assertThrows(NetworkRegistrationException.class, () -> new NetworkDefinitionBuilder<XuidMessage>(registration -> "")
-                .pipeline(pipeline -> pipeline.before("other:a").after("other:b")).register());
     }
 
     @Test
