@@ -60,6 +60,9 @@ public record BedrockPacketMessage<T extends BedrockPacket>(@NonNull T packet) i
     // The helper of the session has the size limits for what clients send
     private static BedrockCodecHelper helperFor(UpstreamSession upstream) {
         BedrockCodecHelper helper = upstream.getSession().getCodec().createHelper();
+        if (helper == upstream.getCodecHelper()) {
+            return helper; // Before the login, all connections share one that has no definitions
+        }
         helper.setEncodingSettings(EncodingSettings.CLIENT);
         helper.setItemDefinitions(upstream.getCodecHelper().getItemDefinitions());
         helper.setBlockDefinitions(upstream.getCodecHelper().getBlockDefinitions());

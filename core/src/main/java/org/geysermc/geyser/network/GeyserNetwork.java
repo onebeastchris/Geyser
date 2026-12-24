@@ -81,6 +81,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -301,7 +302,7 @@ public class GeyserNetwork implements Network {
         byte[] data = buffer.serialize();
 
         ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(channelKey, data);
-        this.session.sendDownstreamPacket(packet, sourceOf(message, channel));
+        this.session.sendDownstreamPacket(packet, definition.source());
     }
 
     @Override
@@ -330,9 +331,7 @@ public class GeyserNetwork implements Network {
             return;
         }
 
-        if (!(packet instanceof UnknownPacket) && this.definitionOf(packet) == null) {
-            throw new NetworkDispatchException(sender, "The version of the client has no " + packet.getClass().getSimpleName());
-        }
+        this.checkClientKnows(packet, sender);
         BedrockPacket handled = this.handleBedrockPacket(packet, direction, sender);
         if (handled == null || this.session.getUpstream().isClosed()) {
             return;
@@ -351,7 +350,7 @@ public class GeyserNetwork implements Network {
             return;
         }
 
-        this.session.ensureInEventLoop(withinCurrentCall(() -> {
+        this.session.ensureInEventLoop(() -> {
             // Handlers on plugin channels come after those for the packet, so a sender that has one skips all of the latter
             boolean skip = packet instanceof ClientboundCustomPayloadPacket message && this.handlesPluginMessages(sender, message.getChannel().asString());
             MinecraftPacket handled = skip ? packet : this.handleJavaPacket(packet, direction, sender);
@@ -360,7 +359,7 @@ public class GeyserNetwork implements Network {
             } else if (handled != null) {
                 Registries.JAVA_PACKET_TRANSLATORS.translate(handled.getClass(), handled, this.session, true);
             }
-        }));
+        });
     }
 
     /**
@@ -448,9 +447,19 @@ public class GeyserNetwork implements Network {
 
         Class<? extends MinecraftPacket> type = ((MinecraftPacket) packet).getClass();
         MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
-        return direction == MessageDirection.CLIENTBOUND
-                ? protocol.getInboundPacketRegistry().getClientboundId(type)
-                : protocol.getOutboundPacketRegistry().getServerboundId(type);
+        try {
+            return direction == MessageDirection.CLIENTBOUND
+                    ? protocol.getInboundPacketRegistry().getClientboundId(type)
+                    : protocol.getOutboundPacketRegistry().getServerboundId(type);
+        } catch (IllegalArgumentException e) {
+            return -1; // Not a packet of the current protocol state
+        }
+    }
+
+    private void checkClientKnows(@NonNull BedrockPacket packet, @Nullable String source) {
+        if (!(packet instanceof UnknownPacket) && this.definitionOf(packet) == null) {
+            throw new NetworkDispatchException(source, "The version of the client has no " + packet.getClass().getSimpleName());
+        }
     }
 
     // Null for packets that the version of the client doesn't have
@@ -487,6 +496,9 @@ public class GeyserNetwork implements Network {
             if (packet instanceof BedrockPacket != replacement.packet() instanceof BedrockPacket) {
                 throw new NetworkDispatchException(definition.source(), "Handler '" + definition.name() + "' replaced a " + packet.getClass().getSimpleName()
                         + " with a " + replacement.packet().getClass().getSimpleName() + ", which is for the other edition");
+            }
+            if (direction == MessageDirection.CLIENTBOUND && replacement.packet() instanceof BedrockPacket bedrockPacket) {
+                this.checkClientKnows(bedrockPacket, definition.source());
             }
             return replacement.packet();
         }
@@ -767,10 +779,11 @@ public class GeyserNetwork implements Network {
             throw new IllegalArgumentException("No message definition registered for channel: " + channel);
         }
 
-        for (MessageDefinition<?, ?> definition : definitions) {
-            if (definition.messageType().isInstance(message)) {
-                return (MessageDefinition<T, M>) definition;
-            }
+        List<MessageDefinition<?, ?>> suitable = definitions.stream().filter(definition -> definition.messageType().isInstance(message)).toList();
+        if (!suitable.isEmpty()) {
+            // Several extensions can register the same channel, so preferably the definition of the one whose message this is
+            String source = sourceOf(message, channel);
+            return (MessageDefinition<T, M>) suitable.stream().filter(definition -> Objects.equals(definition.source(), source)).findFirst().orElse(suitable.getFirst());
         }
 
         throw new IllegalArgumentException("No suitable message definition found for channel: " + channel + " and message type: " + message.getClass());

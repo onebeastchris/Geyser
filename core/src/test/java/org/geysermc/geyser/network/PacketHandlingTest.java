@@ -33,12 +33,17 @@ import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
+import org.cloudburstmc.protocol.bedrock.codec.compat.BedrockCompat;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
+import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RequestNetworkSettingsPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
+import org.cloudburstmc.protocol.common.PacketSignal;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent.Builder;
 import org.geysermc.geyser.api.network.NetworkChannel;
@@ -56,7 +61,12 @@ import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.extension.GeyserExtensionDescription;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
+import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.protocol.bedrock.BedrockContainerCloseTranslator;
+import org.geysermc.mcprotocollib.network.packet.PacketRegistry;
+import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
@@ -69,6 +79,7 @@ import org.mockito.invocation.InvocationOnMock;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -165,8 +176,7 @@ class PacketHandlingTest {
 
     @Test
     void extensionsCannotAnswerEachOtherForeverAcrossThreads() {
-        Queue<Runnable> sessionThread = new ArrayDeque<>();
-        doAnswer(invocation -> sessionThread.add(invocation.getArgument(0))).when(session).ensureInEventLoop(any());
+        Queue<Runnable> sessionThread = sessionThread();
         test(network -> {
             java(network, "a", ClientboundCustomPayloadPacket.class).clientbound(message -> {
                 network.send(javaChannel("a", ClientboundPlayerCombatEndPacket.class), Message.Packet.of(new ClientboundPlayerCombatEndPacket(1)), CLIENTBOUND);
@@ -178,10 +188,35 @@ class PacketHandlingTest {
             }).register();
 
             network.handleJavaPacket(payload("chat"), CLIENTBOUND, null);
-            for (int i = 0; i < 10 && !sessionThread.isEmpty(); i++) {
-                sessionThread.remove().run();
-            }
+            run(sessionThread);
             assertEquals(List.of("a", "b"), calls);
+        });
+    }
+
+    @Test
+    void extensionsCannotLoopThroughTranslators() {
+        Queue<Runnable> sessionThread = sessionThread();
+        Mockito.when(session.getInventoryHolder()).thenReturn(null);
+        Mockito.when(upstream.getPeer().getChannel().eventLoop().inEventLoop()).thenReturn(true);
+        test(network -> {
+            BedrockPacketHandler translators = Mockito.mock(BedrockPacketHandler.class);
+            Mockito.when(upstream.getPacketHandler()).thenReturn(translators);
+            Mockito.when(translators.handle(any(ContainerClosePacket.class))).thenAnswer(invocation -> {
+                Registries.BEDROCK_PACKET_TRANSLATORS.translate(ContainerClosePacket.class, invocation.getArgument(0), session, false);
+                return PacketSignal.HANDLED;
+            });
+            Registries.BEDROCK_PACKET_TRANSLATORS.register(ContainerClosePacket.class, new BedrockContainerCloseTranslator());
+            doAnswer(invocation -> network.handleBedrockPacket(invocation.getArgument(0), CLIENTBOUND, null)).when(session).sendUpstreamPacket(any());
+
+            packets(network, "a", ContainerClosePacket.class).clientbound(message -> {
+                network.send(channel("a", ContainerClosePacket.class), Message.Packet.of(new ContainerClosePacket()), SERVERBOUND);
+                return call("a");
+            }).register();
+
+            network.handleBedrockPacket(new ContainerClosePacket(), CLIENTBOUND, null);
+            run(sessionThread);
+            assertEquals(List.of("a"), calls);
+            verify(session).sendUpstreamPacket(any());
         });
     }
 
@@ -213,6 +248,29 @@ class PacketHandlingTest {
             Message.Simple note = extension("b", Note.class);
             network.send(PLUGIN_CHANNEL, note, SERVERBOUND);
             verify(session).sendDownstreamPacket(any(ServerboundCustomPayloadPacket.class), eq("b"));
+        });
+    }
+
+    @Test
+    void pluginMessagesCanHaveAClassOfAnotherExtension() {
+        test(network -> {
+            plugin(network, extension("b", PluginHandler.class, "b", calls, State.UNHANDLED));
+
+            Message.Simple note = extension("library", Note.class);
+            network.send(PLUGIN_CHANNEL, note, SERVERBOUND);
+            verify(session).sendDownstreamPacket(any(ServerboundCustomPayloadPacket.class), eq("b"));
+        });
+    }
+
+    @Test
+    void replacementsThatTheClientDoesNotHaveAreIgnored() {
+        test(network -> {
+            packets(network, "a", BedrockPacket.class).clientbound(message -> message.replace(Mockito.mock(BedrockPacket.class))).register();
+            packets(network, "b", TextPacket.class).clientbound(message -> call("b")).register();
+
+            TextPacket packet = new TextPacket();
+            assertSame(packet, network.handleBedrockPacket(packet, CLIENTBOUND, null));
+            assertEquals(List.of("b"), calls);
         });
     }
 
@@ -286,6 +344,41 @@ class PacketHandlingTest {
             packet.setTime(5);
             assertEquals(6, ((SetTimePacket) network.handleBedrockPacket(packet, CLIENTBOUND, null)).getTime());
             assertEquals(List.of("time 6"), calls);
+        });
+    }
+
+    @Test
+    void rawPacketsCanBeModifiedBeforeTheLogin() {
+        test(network -> {
+            BedrockCodecHelper shared = BedrockCompat.CODEC.createHelper();
+            Mockito.when(session.getUpstream().getCodecHelper()).thenReturn(shared);
+            Mockito.when(session.getUpstream().getSession().getCodec()).thenReturn(BedrockCompat.CODEC);
+            raw(network, idOf(RequestNetworkSettingsPacket.class), buffer -> {
+                int version = Integer.reverseBytes(buffer.read(DataType.INT));
+                return out -> out.write(DataType.INT, Integer.reverseBytes(version + 1));
+            }).serverbound(message -> State.MODIFIED).register();
+
+            RequestNetworkSettingsPacket packet = new RequestNetworkSettingsPacket();
+            packet.setProtocolVersion(5);
+            assertEquals(6, ((RequestNetworkSettingsPacket) network.handleBedrockPacket(packet, SERVERBOUND, null)).getProtocolVersion());
+        });
+    }
+
+    @Test
+    void rawChannelsIgnorePacketsOfOtherStates() {
+        test(network -> {
+            MinecraftProtocol protocol = Mockito.mock(MinecraftProtocol.class);
+            PacketRegistry packets = MinecraftCodec.CODEC.getCodec(org.geysermc.mcprotocollib.protocol.data.ProtocolState.CONFIGURATION);
+            Mockito.when(protocol.getInboundState()).thenReturn(org.geysermc.mcprotocollib.protocol.data.ProtocolState.CONFIGURATION);
+            Mockito.when(protocol.getInboundPacketRegistry()).thenReturn(packets);
+            Mockito.when(session.getDownstream().getSession().getPacketProtocol()).thenReturn(protocol);
+
+            RawPacketChannelImpl channel = new RawPacketChannelImpl(new IdentifierImpl(Key.key("raw", "packet")), true, ProtocolState.CONFIGURATION, 0, Message.Packet.class);
+            new NetworkDefinitionBuilder<Message.Packet>(registration -> network.onRegister(channel, buffer -> out -> {}, registration)).clientbound(message -> call("raw")).register();
+            java(network, "a", ClientboundPlayerCombatEndPacket.class).clientbound(message -> call("a")).register();
+
+            network.handleJavaPacket(new ClientboundPlayerCombatEndPacket(0), CLIENTBOUND, null);
+            assertEquals(List.of("a"), calls);
         });
     }
 
@@ -477,6 +570,30 @@ class PacketHandlingTest {
             doAnswer(InvocationOnMock::callRealMethod).when(geyser).provider(eq(Message.PacketWrapped.class), any(Object.class));
             test.accept(new GeyserNetwork(session));
         });
+    }
+
+    // Tasks for the session's thread wait until run is called
+    private Queue<Runnable> sessionThread() {
+        Queue<Runnable> tasks = new ArrayDeque<>();
+        EventLoop thread = Mockito.mock(EventLoop.class);
+        doAnswer(invocation -> tasks.add(invocation.getArgument(0))).when(thread).execute(any());
+        try {
+            Field field = GeyserSession.class.getDeclaredField("tickEventLoop");
+            field.setAccessible(true);
+            field.set(session, thread);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        Mockito.when(session.getTickEventLoop()).thenReturn(thread);
+        doAnswer(InvocationOnMock::callRealMethod).when(session).ensureInEventLoop(any());
+        doAnswer(InvocationOnMock::callRealMethod).when(session).executeInEventLoop(any());
+        return tasks;
+    }
+
+    private static void run(Queue<Runnable> tasks) {
+        for (int i = 0; i < 10 && !tasks.isEmpty(); i++) {
+            tasks.remove().run();
+        }
     }
 
     private State call(String name) {

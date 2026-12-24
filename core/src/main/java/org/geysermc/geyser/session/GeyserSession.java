@@ -1361,7 +1361,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * Executes a task and prints a stack trace if an error occurs.
      */
     public void executeInEventLoop(Runnable runnable) {
-        tickEventLoop.execute(() -> executeRunnable(runnable));
+        tickEventLoop.execute(GeyserNetwork.withinCurrentCall(() -> executeRunnable(runnable)));
     }
 
     /**
