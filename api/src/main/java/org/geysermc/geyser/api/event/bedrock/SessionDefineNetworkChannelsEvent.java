@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,6 +29,7 @@ import org.checkerframework.common.returnsreceiver.qual.This;
 import org.geysermc.geyser.api.connection.GeyserConnection;
 import org.geysermc.geyser.api.event.connection.ConnectionEvent;
 import org.geysermc.geyser.api.network.NetworkChannel;
+import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageCodec;
@@ -42,11 +43,8 @@ import java.util.function.Consumer;
 /**
  * Called whenever Geyser is registering network channels.
  * <p>
- * It is important to note that this event may be called multiple times during a
- * session's lifecycle, as channels can be registered at different stages of the connection.
- * It is always important to check the {@link State} of the connection through {@link #state()}
- * before registering channels to avoid creating multiple listeners that are only intended
- * to be registered once.
+ * This event is called once for each {@link State}, so always check {@link #state()} before
+ * registering channels. Otherwise, handlers are registered several times.
  * <p>
  * It is typically advised to register channels at the {@link State#LOGGED_IN} state unless
  * creating a developer tool, such as a packet logger, that will never be used in production.
@@ -87,6 +85,15 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public abstract <M extends Message<MessageBuffer>> Builder.Initial<M> define(NetworkChannel channel, MessageFactory<MessageBuffer, M> messageFactory);
 
     /**
+     * Defines the registration of a packet channel, whose handlers receive the packet itself.
+     *
+     * @param channel the packet channel to register
+     * @param <P> the packet class
+     * @return a registration builder to configure handlers
+     */
+    public abstract <P> Builder.Initial<Message.PacketWrapped<MessageBuffer, P>> define(PacketChannel<P> channel);
+
+    /**
      * Defines the registration of a new network channel with a codec and message factory.
      *
      * @param channel the channel to register
@@ -115,6 +122,9 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
 
         /**
          * Finalizes the registration.
+         * <p>
+         * Packet channels need a handler. Plugin message channels can also be registered
+         * without one, to only send messages.
          *
          * @return the completed registration
          */
@@ -181,10 +191,10 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         /**
          * Pipeline configuration for ordering handlers.
          * <p>
-         * Every handler for the same traffic shares one pipeline, across all extensions.
-         * Plugin message channels share a pipeline per channel identifier, packet channels
-         * per packet. Handlers run in priority order unless placed with
-         * {@link #before(String)} or {@link #after(String)}.
+         * All handlers for a packet share one pipeline, across all extensions, no matter whether
+         * they are registered for its class, a superclass such as {@code BedrockPacket}, or its
+         * ID. Plugin message channels have a pipeline per channel identifier. Handlers run in
+         * priority order, unless {@link #before(String)} or {@link #after(String)} moves them.
          * <p>
          * Every handler has a name, namespaced with the id of the extension that registered
          * it. Set one with {@link #tag(String)}, otherwise one is generated, such as
@@ -199,7 +209,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * The tag is namespaced with your extension id, so {@code tag("filter")} names this
              * handler {@code myextension:filter}. A tag cannot contain {@code :} or {@code #},
-             * and must be unique among your handlers on this pipeline.
+             * and must be unique among your handlers on this channel.
              *
              * @param tag the tag to apply
              * @return the pipeline instance

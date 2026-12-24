@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -36,7 +36,8 @@ import org.jetbrains.annotations.ApiStatus;
  */
 @FunctionalInterface
 @ApiStatus.Experimental
-public interface MessageFactory<T extends MessageBuffer, M extends Message<T>> {
+// With a bound on M, javac can't infer define(channel, codec, MyMessage::new) if MyMessage has several constructors
+public interface MessageFactory<T extends MessageBuffer, M> {
 
     /**
      * Creates a new message from the provided buffer.
