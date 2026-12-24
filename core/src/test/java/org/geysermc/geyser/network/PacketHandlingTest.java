@@ -26,19 +26,24 @@
 package org.geysermc.geyser.network;
 
 import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.EventLoop;
 import net.kyori.adventure.key.Key;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityMotionPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent.Builder;
+import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
+import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
@@ -48,7 +53,9 @@ import org.geysermc.geyser.api.network.message.MessagePriority;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerCombatEndPacket;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -75,7 +82,7 @@ class PacketHandlingTest {
     private static final int UNKNOWN_ID = 1000;
 
     private final GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
-    private final BedrockServerSession upstream = Mockito.mock(BedrockServerSession.class);
+    private final BedrockServerSession upstream = Mockito.mock(BedrockServerSession.class, Mockito.RETURNS_DEEP_STUBS);
     private final List<String> calls = new ArrayList<>();
 
     @Test
@@ -120,12 +127,25 @@ class PacketHandlingTest {
     }
 
     @Test
+    void replacementsOfAnotherClassPassTheirOwnHandlers() {
+        test(network -> {
+            SetTimePacket replacement = new SetTimePacket();
+            packets(network, "a", BedrockPacket.class).clientbound(message -> message.packet() == replacement ? call("twice") : message.replace(replacement)).register();
+            packets(network, "a", TextPacket.class).clientbound(message -> call("text")).register();
+            packets(network, "a", SetTimePacket.class).clientbound(message -> call("time")).register();
+
+            assertSame(replacement, network.handleBedrockPacket(new TextPacket(), CLIENTBOUND, null));
+            assertEquals(List.of("time"), calls);
+        });
+    }
+
+    @Test
     void failingHandlersAreSkipped() {
         test(network -> {
             packets(network, "a", BedrockPacket.class).clientbound(message -> {
                 throw new IllegalStateException();
             }).register();
-            packets(network, "a", BedrockPacket.class).clientbound(message -> message.replace(new SetTimePacket())).register();
+            packets(network, "a", Object.class).clientbound(message -> message.replace(new ClientboundPlayerCombatEndPacket(0))).register();
             packets(network, "a", BedrockPacket.class).clientbound(message -> call("next")).register();
 
             TextPacket packet = new TextPacket();
@@ -148,6 +168,139 @@ class PacketHandlingTest {
             network.handleBedrockPacket(packet, CLIENTBOUND, null);
             network.handleBedrockPacket(packet, SERVERBOUND, null); // Nothing handles these, so they aren't even decoded
             assertEquals(List.of("300 1.5"), calls);
+        });
+    }
+
+    @Test
+    void modifiedRawPacketsAreReadBack() {
+        test(network -> {
+            raw(network, idOf(SetTimePacket.class), buffer -> {
+                int time = buffer.read(DataType.VAR_INT);
+                return out -> out.write(DataType.VAR_INT, time + 1);
+            }).clientbound(message -> State.MODIFIED).register();
+            packets(network, "a", SetTimePacket.class).clientbound(message -> call("time " + message.packet().getTime())).register();
+
+            SetTimePacket packet = new SetTimePacket();
+            packet.setTime(5);
+            assertEquals(6, ((SetTimePacket) network.handleBedrockPacket(packet, CLIENTBOUND, null)).getTime());
+            assertEquals(List.of("time 6"), calls);
+        });
+    }
+
+    @Test
+    void unknownBedrockPacketsFromTheClientAreHandled() {
+        test(network -> {
+            raw(network, UNKNOWN_ID, buffer -> {
+                calls.add("read " + buffer.read(DataType.INT));
+                return out -> {};
+            }).serverbound(message -> call("handled", State.HANDLED)).register();
+
+            UnknownPacket packet = new UnknownPacket();
+            packet.setPacketId(UNKNOWN_ID);
+            packet.setPayload(Unpooled.buffer().writeIntLE(42));
+            assertNull(network.handleBedrockPacket(packet, SERVERBOUND, null));
+            assertEquals(List.of("read 42", "handled"), calls);
+
+            packet.setPacketId(UNKNOWN_ID + 1);
+            assertSame(packet, network.handleBedrockPacket(packet, SERVERBOUND, null));
+        });
+    }
+
+    @Test
+    void rawPacketsThatClientsCannotSendAreSentInFull() {
+        test(network -> {
+            Message.Packet motion = buffer -> {
+                buffer.write(DataType.UNSIGNED_VAR_LONG, 300L);
+                for (float axis : new float[]{1.5f, 0, 0}) {
+                    buffer.write(DataType.FLOAT, axis);
+                }
+                buffer.write(DataType.UNSIGNED_VAR_LONG, 0L);
+            };
+            network.send(rawChannel(idOf(SetEntityMotionPacket.class)), motion, CLIENTBOUND);
+
+            ArgumentCaptor<BedrockPacket> sent = ArgumentCaptor.forClass(BedrockPacket.class);
+            verify(upstream).sendPacket(sent.capture());
+            assertEquals(Vector3f.from(1.5f, 0, 0), ((SetEntityMotionPacket) sent.getValue()).getMotion());
+        });
+    }
+
+    @Test
+    void packetsThatTheClientDoesNotHaveAreNotSent() {
+        test(network -> assertThrows(NetworkDispatchException.class, () ->
+            network.send(channel("a", BedrockPacket.class), Message.Packet.of(Mockito.mock(BedrockPacket.class)), CLIENTBOUND)));
+    }
+
+    @Test
+    void largeRawPacketsCanBeSent() {
+        test(network -> {
+            String form = "x".repeat(40_000); // More than clients may send
+            Message.Packet message = buffer -> {
+                buffer.write(DataType.VAR_INT, 1);
+                buffer.write(DataType.STRING, form);
+            };
+            network.send(rawChannel(idOf(ModalFormRequestPacket.class)), message, CLIENTBOUND);
+
+            ArgumentCaptor<BedrockPacket> sent = ArgumentCaptor.forClass(BedrockPacket.class);
+            verify(upstream).sendPacket(sent.capture());
+            assertEquals(form, ((ModalFormRequestPacket) sent.getValue()).getFormData());
+        });
+    }
+
+    @Test
+    void packetsForGeyserAreHandledOnTheNetworkThread() {
+        test(network -> {
+            EventLoop eventLoop = Mockito.mock(EventLoop.class);
+            Mockito.when(upstream.getPeer().getChannel().eventLoop()).thenReturn(eventLoop);
+            packets(network, "b", TextPacket.class).serverbound(message -> call("b")).register();
+
+            network.send(channel("a", TextPacket.class), Message.Packet.of(new TextPacket()), SERVERBOUND);
+            assertEquals(List.of(), calls);
+
+            ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+            verify(eventLoop).execute(task.capture());
+            task.getValue().run();
+            assertEquals(List.of("b"), calls);
+        });
+    }
+
+    @Test
+    void worksBeforeAndAfterTheJavaConnection() {
+        test(network -> {
+            Mockito.when(session.getDownstream()).thenReturn(null);
+            assertEquals(ProtocolState.HANDSHAKE, network.javaState().inbound());
+            assertEquals(ProtocolState.HANDSHAKE, network.javaState().outbound());
+
+            PacketChannelImpl channel = new PacketChannelImpl(new IdentifierImpl(Key.key("a", "packet")), true, MinecraftPacket.class);
+            new NetworkDefinitionBuilder<Message.PacketWrapped<MessageBuffer, MinecraftPacket>>(registration -> network.onRegister(channel, buffer -> null, registration))
+                    .clientbound(message -> call("java")).register();
+            network.handleJavaPacket(new ClientboundPlayerCombatEndPacket(0), CLIENTBOUND, null);
+
+            Mockito.when(session.isClosed()).thenReturn(true);
+            network.handleJavaPacket(new ClientboundPlayerCombatEndPacket(0), CLIENTBOUND, null);
+            assertEquals(List.of("java"), calls);
+        });
+    }
+
+    @Test
+    void anchorsToHandlersWithAMissingAnchorStillWork() {
+        test(network -> {
+            packets(network, "a", BedrockPacket.class).clientbound(message -> call("audit")).pipeline(pipeline -> pipeline.tag("audit").after("missing:filter")).register();
+            packets(network, "a", BedrockPacket.class).clientbound(message -> call("stats")).pipeline(pipeline -> pipeline.before("audit")).register();
+
+            network.handleBedrockPacket(new TextPacket(), CLIENTBOUND, null);
+            assertEquals(List.of("stats", "audit"), calls);
+        });
+    }
+
+    @Test
+    void anchorsToHandlersInALoopStillWork() {
+        test(network -> {
+            packets(network, "log", TextPacket.class).clientbound(message -> call("log")).pipeline(pipeline -> pipeline.after("a:*")).register();
+            packets(network, "a", TextPacket.class).clientbound(message -> call("a")).pipeline(pipeline -> pipeline.before("b:*")).register();
+            packets(network, "b", TextPacket.class).clientbound(message -> call("b")).pipeline(pipeline -> pipeline.before("a:*")).register();
+
+            network.handleBedrockPacket(new TextPacket(), CLIENTBOUND, null);
+            assertEquals(List.of("b", "a", "log"), calls);
         });
     }
 

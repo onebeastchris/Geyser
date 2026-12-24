@@ -27,8 +27,8 @@ package org.geysermc.geyser.network;
 
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
+import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.network.MessageDirection;
-import org.geysermc.geyser.api.network.NetworkApiException;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
@@ -38,16 +38,19 @@ import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.impl.IdentifierImpl;
+import org.geysermc.geyser.scoreboard.network.util.EmptyGeyserLogger;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContext.mockContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -125,6 +128,21 @@ public class NetworkExceptionTest {
     }
 
     @Test
+    void pipelineCallsAddUp() {
+        List<NetworkDefinitionBuilder.RegistrationImpl<XuidMessage>> registrations = new ArrayList<>();
+        NetworkDefinitionBuilder<XuidMessage> builder = new NetworkDefinitionBuilder<>(registration -> {
+            registrations.add(registration);
+            return "";
+        });
+        builder.pipeline(pipeline -> pipeline.tag("filter")).pipeline(pipeline -> pipeline.after("other:*")).register();
+        assertEquals("filter", registrations.getFirst().tag());
+        assertEquals("other:*", registrations.getFirst().afterTag());
+
+        assertThrows(NetworkRegistrationException.class, () -> new NetworkDefinitionBuilder<XuidMessage>(registration -> "")
+                .pipeline(pipeline -> pipeline.before("other:a").after("other:b")).register());
+    }
+
+    @Test
     void rawJavaSendInWrongProtocolStateBlamesExtension() {
         mockContext(context -> {
             GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
@@ -193,51 +211,54 @@ public class NetworkExceptionTest {
     }
 
     @Test
-    void handlerExceptionDuringDispatchWrapsWithBlameAndCause() {
-        mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
-            GeyserNetwork network = new GeyserNetwork(session);
+    void failingHandlerIsLoggedWithBlameAndCause() {
+        RuntimeException handlerFailure = new RuntimeException("boom from extension code");
+        NetworkDispatchException ex = assertInstanceOf(NetworkDispatchException.class, loggedFailureOf(handlerFailure));
 
-            RuntimeException handlerFailure = new RuntimeException("boom from extension code");
+        assertSame(handlerFailure, ex.getCause(), "original cause must be preserved for stack-trace forensics");
+        assertEquals("my_extension", ex.source(), "blame should be the channel's namespace");
+        assertNotNull(ex.getMessage());
+        assertTrue(ex.getMessage().contains("RuntimeException"), "message should call out the thrown exception type, but was: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("my_extension:xuid"), "message should include the channel identifier so admins know what to look at, but was: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("clientbound"), "message should name the direction the dispatch was going, but was: " + ex.getMessage());
+    }
+
+    @Test
+    void networkApiExceptionFromHandlerIsNotRewrapped() {
+        NetworkDispatchException originallyThrown = new NetworkDispatchException("downstream_extension", "pre-wrapped failure");
+        assertSame(originallyThrown, loggedFailureOf(originallyThrown), "already-attributed Network API exceptions should be logged unchanged");
+    }
+
+    private Throwable loggedFailureOf(RuntimeException handlerFailure) {
+        List<Throwable> logged = new ArrayList<>();
+        mockContext(context -> {
+            EmptyGeyserLogger logger = new EmptyGeyserLogger() {
+                @Override
+                public void error(String message, Throwable error) {
+                    logged.add(error);
+                }
+            };
+            Mockito.when(context.mockOrSpy(GeyserImpl.class).getLogger()).thenReturn(logger);
+            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
 
             new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
                     .clientbound(message -> {
                         throw handlerFailure;
                     })
                     .register();
-
-            NetworkDispatchException ex = assertThrows(NetworkDispatchException.class, () ->
-                    network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND));
-
-            assertSame(handlerFailure, ex.getCause(), "original cause must be preserved for stack-trace forensics");
-            assertEquals("my_extension", ex.source(), "blame should be the channel's namespace");
-            assertNotNull(ex.getMessage());
-            assertTrue(ex.getMessage().contains("RuntimeException"), "message should call out the thrown exception type, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("my_extension:xuid"), "message should include the channel identifier so admins know what to look at, but was: " + ex.getMessage());
-            assertTrue(ex.getMessage().contains("clientbound"), "message should name the direction the dispatch was going, but was: " + ex.getMessage());
-        });
-    }
-
-    @Test
-    void networkApiExceptionFromHandlerIsNotRewrapped() {
-        mockContext(context -> {
-            GeyserSession session = context.mock(GeyserSession.class);
-            GeyserNetwork network = new GeyserNetwork(session);
-
-            NetworkDispatchException originallyThrown = new NetworkDispatchException("downstream_extension", "pre-wrapped failure");
-
+            AtomicInteger calls = new AtomicInteger();
             new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
                     .clientbound(message -> {
-                        throw originallyThrown;
+                        calls.incrementAndGet();
+                        return MessageHandler.State.UNHANDLED;
                     })
                     .register();
 
-            NetworkApiException ex = assertThrows(NetworkApiException.class, () ->
-                    network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND));
-
-            assertSame(originallyThrown, ex, "already-attributed Network API exceptions should propagate unchanged");
-            assertEquals("downstream_extension", ex.source());
+            network.handleMessages(this.xuidChannel, List.of(new XuidMessage("test-xuid"), new XuidMessage("test-xuid")), MessageDirection.CLIENTBOUND);
+            assertEquals(2, calls.get(), "the other handlers should still run");
         });
+        assertEquals(1, logged.size(), "only the first failure of a handler should be an error");
+        return logged.getFirst();
     }
 
     @Test

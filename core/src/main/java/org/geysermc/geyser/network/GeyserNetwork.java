@@ -28,14 +28,14 @@ package org.geysermc.geyser.network;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.EventLoop;
 import net.kyori.adventure.key.Key;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
-import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
@@ -63,7 +63,6 @@ import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
 import org.geysermc.geyser.network.message.JavaPacketMessage;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
-import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
@@ -83,7 +82,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -130,8 +128,12 @@ public class GeyserNetwork implements Network {
 
     @VisibleForTesting
     <M extends Message<MessageBuffer>> String onRegister(@NonNull NetworkChannel channel, @NonNull MessageFactory<MessageBuffer, M> messageFactory, NetworkDefinitionBuilder.@NonNull RegistrationImpl<M> registration) {
-        boolean littleEndian = channel instanceof RawPacketChannel raw && !raw.isJava(); // As on the wire of Bedrock Edition
-        return this.onRegister(channel, littleEndian ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE, messageFactory, registration);
+        return this.onRegister(channel, codecOf(channel), messageFactory, registration);
+    }
+
+    // Little-endian for Bedrock packets, as on the wire
+    private static MessageCodec<ByteBufMessageBuffer> codecOf(@NonNull NetworkChannel channel) {
+        return channel instanceof RawPacketChannel raw && !raw.isJava() ? ByteBufCodec.INSTANCE_LE : ByteBufCodec.INSTANCE;
     }
 
     @SuppressWarnings("unchecked")
@@ -256,49 +258,19 @@ public class GeyserNetwork implements Network {
                                     + "' is a " + channel.getClass().getSimpleName() + ". "
                                     + "Use PacketChannel.bedrock(...)/java(...) with a wrapped packet, or register a RawPacketChannel instead.");
                 }
-                int packetId = packetChannel.packetId();
+                if (packetChannel.isJava() && packetChannel.protocolState() != this.javaState(direction)) {
+                    throw new NetworkDispatchException(sourceOf(channel),
+                            "Raw Java packet channel '" + channel.identifier() + "' is for the " + packetChannel.protocolState()
+                                    + " protocol state, but the connection is in " + this.javaState(direction) + " for " + direction.name().toLowerCase(Locale.ROOT) + " packets.");
+                }
 
-                if (packetChannel.isJava()) {
-                    ProtocolState state = this.javaState(direction);
-                    if (packetChannel.protocolState() != state) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "Raw Java packet channel '" + channel.identifier() + "' is for the " + packetChannel.protocolState()
-                                        + " protocol state, but the connection is in " + state + " for " + direction.name().toLowerCase(Locale.ROOT) + " packets.");
-                    }
-
-                    ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE.createBuffer();
-                    encode(channel, packet, buffer);
-
-                    MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
-                    Packet javaPacket;
-                    if (direction == MessageDirection.CLIENTBOUND) {
-                        javaPacket = protocol.getInboundPacketRegistry().createClientboundPacket(packetId, buffer.buffer());
-                    } else {
-                        javaPacket = protocol.getOutboundPacketRegistry().createServerboundPacket(packetId, buffer.buffer());
-                    }
-
-                    if (javaPacket == null) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "No Java packet definition found for packet ID " + packetId + " (channel '" + channel.identifier()
-                                        + "'). Check the packet ID supplied to RawPacketChannel.java(...) against the current Java protocol.");
-                    }
-
-                    this.sendJavaPacket(channel, (MinecraftPacket) javaPacket, direction);
-                } else {
-                    ByteBufMessageBuffer buffer = ByteBufCodec.INSTANCE_LE.createBuffer();
-                    encode(channel, packet, buffer);
-
-                    BedrockCodec codec = this.session.getUpstream().getSession().getCodec();
-                    BedrockCodecHelper helper = this.session.getUpstream().getCodecHelper();
-
-                    BedrockPacket bedrockPacket = codec.tryDecode(helper, buffer.buffer(), packetId);
-                    if (bedrockPacket == null) {
-                        throw new NetworkDispatchException(sourceOf(channel),
-                                "No Bedrock packet definition found for packet ID " + packetId + " (channel '" + channel.identifier()
-                                        + "'). Check the packet ID supplied to RawPacketChannel.bedrock(...) against the active Bedrock codec.");
-                    }
-
+                ByteBufMessageBuffer buffer = codecOf(channel).createBuffer();
+                encode(channel, packet, buffer);
+                Object decoded = this.toPacket(packetChannel, buffer, direction);
+                if (decoded instanceof BedrockPacket bedrockPacket) {
                     this.sendBedrockPacket(channel, bedrockPacket, direction, flagSet);
+                } else {
+                    this.sendJavaPacket(channel, (MinecraftPacket) decoded, direction);
                 }
             }
 
@@ -330,19 +302,36 @@ public class GeyserNetwork implements Network {
     }
 
     private void sendBedrockPacket(@NonNull NetworkChannel channel, @NonNull BedrockPacket packet, @NonNull MessageDirection direction, @NonNull Set<MessageFlag> flags) {
-        packet = this.handleBedrockPacket(packet, direction, channel.identifier().namespace());
-        if (packet == null || this.session.getUpstream().isClosed()) {
+        String sender = channel.identifier().namespace();
+        BedrockServerSession upstream = this.session.getUpstream().getSession();
+        if (direction == MessageDirection.SERVERBOUND) {
+            // Handled as if the client sent it, so on the thread that reads its packets
+            EventLoop eventLoop = upstream.getPeer().getChannel().eventLoop();
+            Runnable task = () -> {
+                BedrockPacket handled = this.handleBedrockPacket(packet, direction, sender);
+                if (handled != null) {
+                    handled.handle(upstream.getPacketHandler()); // Not handlePacket, which would run the handlers again
+                }
+            };
+            if (eventLoop.inEventLoop()) {
+                task.run();
+            } else {
+                eventLoop.execute(task);
+            }
             return;
         }
 
-        // Clientbound packets are sent upstream, serverbound packets are sent downstream
-        BedrockServerSession upstream = this.session.getUpstream().getSession();
-        if (direction == MessageDirection.SERVERBOUND) {
-            packet.handle(upstream.getPacketHandler()); // Not handlePacket, which would run the handlers again
-        } else if (flags.contains(PacketFlag.IMMEDIATE)) {
-            upstream.sendPacketImmediately(packet);
+        if (!(packet instanceof UnknownPacket) && this.definitionOf(packet) == null) {
+            throw new NetworkDispatchException(sender, "The version of the client has no " + packet.getClass().getSimpleName());
+        }
+        BedrockPacket handled = this.handleBedrockPacket(packet, direction, sender);
+        if (handled == null || this.session.getUpstream().isClosed()) {
+            return;
+        }
+        if (flags.contains(PacketFlag.IMMEDIATE)) {
+            upstream.sendPacketImmediately(handled);
         } else {
-            upstream.sendPacket(packet);
+            upstream.sendPacket(handled);
         }
     }
 
@@ -353,10 +342,12 @@ public class GeyserNetwork implements Network {
             return;
         }
 
-        packet = this.handleJavaPacket(packet, direction, sender);
-        if (packet != null) {
-            Registries.JAVA_PACKET_TRANSLATORS.translate(packet.getClass(), packet, this.session, true);
-        }
+        this.session.ensureInEventLoop(() -> {
+            MinecraftPacket handled = this.handleJavaPacket(packet, direction, sender);
+            if (handled != null) {
+                Registries.JAVA_PACKET_TRANSLATORS.translate(handled.getClass(), handled, this.session, true);
+            }
+        });
     }
 
     /**
@@ -365,100 +356,174 @@ public class GeyserNetwork implements Network {
      * @return the packet to go on with, or null if a handler took care of it
      */
     public @Nullable BedrockPacket handleBedrockPacket(BedrockPacket packet, MessageDirection direction, @Nullable String sender) {
-        if (this.packetChannels.isEmpty()) {
-            return packet; // Avoid processing anything if we have nothing to handle
-        }
-
-        List<MessageDefinition<?, ?>> handlers = this.ordered(new PipelineKey(packet.getClass(), null, direction), () ->
-                this.packetChannels.stream().filter(channel -> !channel.isJava() && (channel.messageType().isInstance(packet)
-                        || channel instanceof RawPacketChannelImpl raw && raw.packetId() == this.bedrockPacketId(packet))));
-        return this.dispatch(packet, handlers, direction, sender, BedrockPacketMessage::new, (current, buffer) ->
-                this.bedrockDefinition(current).getSerializer().serialize(buffer, this.session.getUpstream().getCodecHelper(), current));
+        return (BedrockPacket) this.handlePacket(packet, direction, sender);
     }
 
     /**
      * @see #handleBedrockPacket
      */
     public @Nullable MinecraftPacket handleJavaPacket(MinecraftPacket packet, MessageDirection direction, @Nullable String sender) {
-        if (this.packetChannels.isEmpty()) {
+        return (MinecraftPacket) this.handlePacket(packet, direction, sender);
+    }
+
+    private @Nullable Object handlePacket(@NonNull Object packet, @NonNull MessageDirection direction, @Nullable String sender) {
+        if (this.packetChannels.isEmpty() || this.session.isClosed()) {
             return packet; // Avoid processing anything if we have nothing to handle
         }
 
-        ProtocolState state = this.javaState(direction);
-        List<MessageDefinition<?, ?>> handlers = this.ordered(new PipelineKey(packet.getClass(), state, direction), () ->
-                this.packetChannels.stream().filter(channel -> channel.isJava() && (channel.messageType().isInstance(packet)
-                        || channel instanceof RawPacketChannelImpl raw && raw.protocolState() == state && raw.packetId() == this.javaPacketId(packet, direction))));
-        return this.dispatch(packet, handlers, direction, sender, JavaPacketMessage::new, MinecraftPacket::serialize);
-    }
-
-    // Null for packets that the version of the client doesn't have
-    @SuppressWarnings("unchecked")
-    private @Nullable BedrockPacketDefinition<BedrockPacket> bedrockDefinition(BedrockPacket packet) {
-        return this.session.getUpstream().getSession().getCodec().getPacketDefinition((Class<BedrockPacket>) packet.getClass());
-    }
-
-    private int bedrockPacketId(BedrockPacket packet) {
-        BedrockPacketDefinition<BedrockPacket> definition = this.bedrockDefinition(packet);
-        return definition == null ? -1 : definition.getId();
-    }
-
-    private int javaPacketId(MinecraftPacket packet, MessageDirection direction) {
-        MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
-        return direction == MessageDirection.CLIENTBOUND
-                ? protocol.getInboundPacketRegistry().getClientboundId(packet.getClass())
-                : protocol.getOutboundPacketRegistry().getServerboundId(packet.getClass());
-    }
-
-    @SuppressWarnings("unchecked")
-    private <P> @Nullable P dispatch(@NonNull P packet, @NonNull List<MessageDefinition<?, ?>> handlers, @NonNull MessageDirection direction, @Nullable String sender,
-                                     @NonNull Function<P, Message<?>> wrapper, @NonNull BiConsumer<P, ByteBuf> serializer) {
-        int first = 0;
+        List<MessageDefinition<?, ?>> handlers = this.handlers(packet, direction);
+        int next = 0;
         for (int i = 0; sender != null && i < handlers.size(); i++) {
             if (handlers.get(i).channel().identifier().namespace().equals(sender)) {
-                first = i + 1;
+                next = i + 1;
             }
         }
 
-        for (MessageDefinition<?, ?> definition : handlers.subList(first, handlers.size())) {
+        while (next < handlers.size()) {
+            MessageDefinition<?, ?> definition = handlers.get(next++);
             try {
-                Message<?> message = definition.channel() instanceof RawPacketChannel
-                        ? this.decode(definition, serialize(packet, serializer), direction)
-                        : wrapper.apply(packet);
+                Message<?> message = this.toMessage(definition, packet, direction);
+                if (message == null) {
+                    continue;
+                }
+
                 MessageHandler.State state = this.handle(definition, message, direction);
                 if (state == MessageHandler.State.HANDLED) {
                     return null;
                 }
-                if (state.replacement() instanceof Message.PacketWrapped<?, ?> replacement) {
-                    if (replacement.packet().getClass() != packet.getClass()) {
-                        throw new NetworkDispatchException(definition.source(), "Handler '" + definition.name() + "' replaced a " + packet.getClass().getSimpleName()
-                                + " with a " + replacement.packet().getClass().getSimpleName() + ". Return HANDLED and send the other packet instead.");
-                    }
-                    packet = (P) replacement.packet();
+
+                Object result = this.changedPacket(definition, message, state, packet, direction);
+                if (!typeOf(result).equals(typeOf(packet))) {
+                    // Go on with the handlers for the new packet that haven't seen the old one
+                    List<MessageDefinition<?, ?>> passed = handlers.subList(0, next);
+                    handlers = Stream.concat(passed.stream(), this.handlers(result, direction).stream().filter(other -> !passed.contains(other))).toList();
                 }
+                packet = result;
             } catch (Exception e) {
-                // Would otherwise disconnect the player. It can happen on every packet, so only the first one is an error
-                if (this.reportedFailures.add(definition.channel().identifier() + " " + definition.name())) {
-                    GeyserImpl.getInstance().getLogger().error("Skipping the handler '" + definition.name() + "', as it failed", e);
-                } else {
-                    GeyserImpl.getInstance().getLogger().debug(e);
-                }
+                this.reportFailure(definition, e);
             }
         }
 
         return packet;
     }
 
-    private static <P> byte[] serialize(@NonNull P packet, @NonNull BiConsumer<P, ByteBuf> serializer) {
+    private List<MessageDefinition<?, ?>> handlers(@NonNull Object packet, @NonNull MessageDirection direction) {
+        boolean java = packet instanceof MinecraftPacket;
+        ProtocolState state = java ? this.javaState(direction) : null;
+        return this.ordered(new PipelineKey(typeOf(packet), state, direction), () -> this.packetChannels.stream()
+                .filter(channel -> channel.isJava() == java && (channel.messageType().isInstance(packet)
+                        || channel instanceof RawPacketChannelImpl raw && raw.protocolState() == state && raw.packetId() == this.packetId(packet, direction))));
+    }
+
+    // Packets that Geyser doesn't know share a class
+    private static Object typeOf(@NonNull Object packet) {
+        return packet instanceof UnknownPacket unknown ? unknown.getPacketId() : packet.getClass();
+    }
+
+    private int packetId(@NonNull Object packet, @NonNull MessageDirection direction) {
+        if (packet instanceof UnknownPacket unknown) {
+            return unknown.getPacketId();
+        }
+        if (packet instanceof BedrockPacket bedrockPacket) {
+            BedrockPacketDefinition<BedrockPacket> definition = this.definitionOf(bedrockPacket);
+            return definition == null ? -1 : definition.getId();
+        }
+
+        Class<? extends MinecraftPacket> type = ((MinecraftPacket) packet).getClass();
+        MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
+        return direction == MessageDirection.CLIENTBOUND
+                ? protocol.getInboundPacketRegistry().getClientboundId(type)
+                : protocol.getOutboundPacketRegistry().getServerboundId(type);
+    }
+
+    // Null for packets that the version of the client doesn't have
+    @SuppressWarnings("unchecked")
+    private @Nullable BedrockPacketDefinition<BedrockPacket> definitionOf(@NonNull BedrockPacket packet) {
+        return this.session.getUpstream().getSession().getCodec().getPacketDefinition((Class<BedrockPacket>) packet.getClass());
+    }
+
+    private @Nullable Message<?> toMessage(@NonNull MessageDefinition<?, ?> definition, @NonNull Object packet, @NonNull MessageDirection direction) {
+        if (!(definition.channel() instanceof RawPacketChannel)) {
+            return packet instanceof BedrockPacket bedrockPacket ? new BedrockPacketMessage<>(bedrockPacket) : new JavaPacketMessage<>((MinecraftPacket) packet);
+        }
+
         ByteBuf buffer = Unpooled.buffer();
         try {
-            serializer.accept(packet, buffer);
-            return ByteBufUtil.getBytes(buffer);
+            if (packet instanceof MinecraftPacket javaPacket) {
+                javaPacket.serialize(buffer);
+            } else if (packet instanceof UnknownPacket unknown) {
+                buffer.writeBytes(unknown.getPayload().duplicate());
+            } else {
+                BedrockPacket bedrockPacket = (BedrockPacket) packet;
+                this.definitionOf(bedrockPacket).getSerializer().serialize(buffer, this.session.getUpstream().getCodecHelper(), bedrockPacket);
+            }
+            return this.decode(definition, ByteBufUtil.getBytes(buffer), direction);
         } finally {
             buffer.release();
         }
     }
 
+    // The packet after the handler: replaced, changed as raw message, or still the same
+    private Object changedPacket(@NonNull MessageDefinition<?, ?> definition, @NonNull Message<?> message, MessageHandler.@NonNull State state,
+                                 @NonNull Object packet, @NonNull MessageDirection direction) {
+        if (state.replacement() instanceof Message.PacketWrapped<?, ?> replacement) {
+            if (packet instanceof BedrockPacket != replacement.packet() instanceof BedrockPacket) {
+                throw new NetworkDispatchException(definition.source(), "Handler '" + definition.name() + "' replaced a " + packet.getClass().getSimpleName()
+                        + " with a " + replacement.packet().getClass().getSimpleName() + ", which is for the other edition");
+            }
+            return replacement.packet();
+        }
+        if (state != MessageHandler.State.MODIFIED || !(definition.channel() instanceof RawPacketChannelImpl channel)) {
+            return packet;
+        }
+        if (message instanceof Message.PacketWrapped<?, ?> wrapped) {
+            return wrapped.packet();
+        }
+        return this.toPacket(channel, codecOf(channel).createBuffer(definition.encode(message)), direction);
+    }
+
+    private @NonNull Object toPacket(@NonNull RawPacketChannelImpl channel, @NonNull ByteBufMessageBuffer body, @NonNull MessageDirection direction) {
+        int packetId = channel.packetId();
+        try {
+            if (channel.isJava()) {
+                MinecraftProtocol protocol = this.session.getDownstream().getSession().getPacketProtocol();
+                return direction == MessageDirection.CLIENTBOUND
+                        ? protocol.getInboundPacketRegistry().createClientboundPacket(packetId, body.buffer())
+                        : protocol.getOutboundPacketRegistry().createServerboundPacket(packetId, body.buffer());
+            }
+
+            BedrockPacketDefinition<?> definition = this.session.getUpstream().getSession().getCodec().getPacketDefinition(packetId);
+            if (definition == null) {
+                UnknownPacket unknown = new UnknownPacket();
+                unknown.setPacketId(packetId);
+                unknown.setPayload(body.buffer());
+                return unknown;
+            }
+
+            BedrockPacketMessage<?> message = new BedrockPacketMessage<>(definition.getFactory().get());
+            message.postProcess(this.session, body);
+            return message.packet();
+        } catch (RuntimeException e) {
+            throw new NetworkDispatchException(sourceOf(channel),
+                    "Could not read a packet with ID " + packetId + " (channel '" + channel.identifier() + "') from what was written. Check the packet ID and the fields.", e);
+        }
+    }
+
+    // It can happen on every packet, so only the first one is an error
+    private void reportFailure(@NonNull MessageDefinition<?, ?> definition, @NonNull Exception failure) {
+        String message = "Skipping the handler '" + definition.name() + "', as it failed";
+        if (this.reportedFailures.add(definition.channel().identifier() + " " + definition.name())) {
+            GeyserImpl.getInstance().getLogger().error(message, failure);
+        } else {
+            GeyserImpl.getInstance().getLogger().debug(message + ": " + failure);
+        }
+    }
+
     public void handleCustomPayload(@NonNull String identifier, byte @NonNull [] data) {
+        if (this.session.isClosed()) {
+            return;
+        }
+
         for (NetworkChannel channel : this.definitions.keySet()) {
             if (!channel.isPacket() && channel.identifier().toString().equals(identifier)) {
                 this.dispatch(channel, MessageDirection.CLIENTBOUND, def -> this.decode(def, data, MessageDirection.CLIENTBOUND));
@@ -483,13 +548,13 @@ public class GeyserNetwork implements Network {
         // Each message type is decoded once and shared, so handlers of one type see each other's changes
         Map<Class<?>, Message<?>> decoded = new HashMap<>();
         for (MessageDefinition<?, ?> def : this.ordered(new PipelineKey(channel, null, direction), () -> Stream.of(channel))) {
-            Message<?> message = decoded.computeIfAbsent(def.messageType(), type -> decoder.apply(def));
-            if (message == null) {
-                continue;
-            }
-
-            if (this.handle(def, message, direction) == MessageHandler.State.HANDLED) {
-                return false;
+            try {
+                Message<?> message = decoded.computeIfAbsent(def.messageType(), type -> decoder.apply(def));
+                if (message != null && this.handle(def, message, direction) == MessageHandler.State.HANDLED) {
+                    return false;
+                }
+            } catch (NetworkApiException e) {
+                this.reportFailure(def, e);
             }
         }
 
@@ -561,25 +626,19 @@ public class GeyserNetwork implements Network {
         }
         ordered.sort(Comparator.comparingInt((MessageDefinition<?, ?> definition) -> definition.priority(direction)).reversed());
 
-        // Anchors can point at other anchored handlers, so place until nothing more resolves
-        boolean progress = true;
-        while (progress && !pending.isEmpty()) {
-            progress = false;
-            for (Iterator<MessageDefinition<?, ?>> iterator = pending.iterator(); iterator.hasNext(); ) {
-                MessageDefinition<?, ?> definition = iterator.next();
-                int index = anchorIndex(definition, ordered, pending);
-                if (index >= 0) {
-                    ordered.add(index, definition);
-                    iterator.remove();
-                    progress = true;
-                }
-            }
-        }
+        placeAnchored(ordered, pending);
 
         // Missing anchors (e.g. the other extension isn't installed) and anchor loops fall back to priority
-        for (MessageDefinition<?, ?> definition : pending) {
+        while (!pending.isEmpty()) {
+            MessageDefinition<?, ?> definition = pending.getFirst();
+            for (int i = pending.size(); i > 0; i--) { // Ends at the handler with the missing anchor, or in the loop
+                definition = pending.stream().filter(definition::isAnchoredTo).findFirst().orElse(definition);
+            }
+            pending.remove(definition);
+
             // Not worth reporting if the anchor is on a channel that doesn't match this packet
-            boolean elsewhere = !hasName(definitions, definition.anchor()) && this.definitions.values().stream().anyMatch(other -> hasName(other, definition.anchor()));
+            boolean elsewhere = definitions.stream().noneMatch(definition::isAnchoredTo)
+                    && this.definitions.values().stream().flatMap(List::stream).anyMatch(definition::isAnchoredTo);
             if (!elsewhere && this.reportedAnchors.add(definition.channel().identifier() + " " + definition.name())) {
                 String namespace = definition.name().substring(0, definition.name().indexOf(':'));
                 String message = "Handler '" + definition.name() + "' on channel '" + definition.channel().identifier() + "' is placed "
@@ -600,10 +659,28 @@ public class GeyserNetwork implements Network {
                 }
             }
             ordered.add(index, definition);
+            placeAnchored(ordered, pending);
         }
 
         ordered.removeIf(definition -> !definition.handles(direction));
         return List.copyOf(ordered);
+    }
+
+    private static void placeAnchored(List<MessageDefinition<?, ?>> ordered, List<MessageDefinition<?, ?>> pending) {
+        // Anchors can point at other anchored handlers, so place until nothing more resolves
+        boolean progress = true;
+        while (progress && !pending.isEmpty()) {
+            progress = false;
+            for (Iterator<MessageDefinition<?, ?>> iterator = pending.iterator(); iterator.hasNext(); ) {
+                MessageDefinition<?, ?> definition = iterator.next();
+                int index = anchorIndex(definition, ordered, pending);
+                if (index >= 0) {
+                    ordered.add(index, definition);
+                    iterator.remove();
+                    progress = true;
+                }
+            }
+        }
     }
 
     private static int anchorIndex(MessageDefinition<?, ?> definition, List<MessageDefinition<?, ?>> ordered, List<MessageDefinition<?, ?>> pending) {
@@ -745,6 +822,19 @@ public class GeyserNetwork implements Network {
 
         public @Nullable String anchor() {
             return this.beforeTag != null ? this.beforeTag : this.afterTag;
+        }
+
+        boolean isAnchoredTo(@NonNull MessageDefinition<?, ?> other) {
+            String anchor = this.anchor();
+            return other != this && anchor != null
+                    && (anchor.endsWith(":*") ? other.name().startsWith(anchor.substring(0, anchor.length() - 1)) : other.name().equals(anchor));
+        }
+
+        @SuppressWarnings("unchecked")
+        byte @NonNull [] encode(@NonNull Message<?> message) {
+            T buffer = this.codec.createBuffer();
+            GeyserNetwork.encode(this.channel, (Message<T>) message, buffer);
+            return buffer.serialize();
         }
 
         public int priority(@NonNull MessageDirection direction) {

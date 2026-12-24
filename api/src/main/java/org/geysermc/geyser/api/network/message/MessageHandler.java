@@ -36,11 +36,13 @@ import java.util.Objects;
  * <p>
  * Handlers are called on whichever thread the message passes through:
  * <ul>
- *     <li>Packets received from the network (serverbound Bedrock, clientbound Java):
- *     that connection's network thread.</li>
- *     <li>Plugin messages: the session's own thread.</li>
- *     <li>Packets being sent (clientbound Bedrock, serverbound Java): the thread
- *     that sent the packet, which may be any thread.</li>
+ *     <li>Packets from the Bedrock client: the network thread of that connection.</li>
+ *     <li>Packets to the Bedrock client: the thread that sent the packet, which may
+ *     be any thread.</li>
+ *     <li>Packets and plugin messages from the Java server: the session's own thread,
+ *     or the network thread of that connection for a few packets, such as those of the
+ *     login.</li>
+ *     <li>Packets to the Java server: the network thread of that connection.</li>
  * </ul>
  * Handlers must not block, as they hold up the connection they are called on.
  * Work that touches session state, or that may take a while, should be moved
@@ -79,7 +81,7 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     }
 
     /**
-     * Represents the state after handling a message. A packet handler that throws is skipped.
+     * Represents the state after handling a message. A handler that throws is skipped.
      */
     final class State {
         /**
@@ -92,8 +94,7 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
         public static final State UNHANDLED = new State("UNHANDLED", null);
         /**
          * Indicates that the message has been modified but should still be
-         * passed through to the next handler or processing step. Not supported on
-         * raw packet channels, where the message is a copy.
+         * passed through to the next handler or processing step.
          */
         public static final State MODIFIED = new State("MODIFIED", null);
 

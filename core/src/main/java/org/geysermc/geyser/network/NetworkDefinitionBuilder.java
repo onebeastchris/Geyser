@@ -42,9 +42,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     private SidedHandlerEntry<M> clientbound;
     private SidedHandlerEntry<M> serverbound;
 
-    private String tag;
-    private String beforeTag;
-    private String afterTag;
+    private final PipelineImpl pipeline = new PipelineImpl();
 
     private final Function<RegistrationImpl<M>, String> registrationCallback;
     private boolean registered;
@@ -56,11 +54,7 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
     @Override
     public SessionDefineNetworkChannelsEvent.Builder.@NonNull Initial<M> pipeline(@NonNull Consumer<Pipeline> pipeline) {
         Objects.requireNonNull(pipeline, "pipeline");
-        PipelineImpl impl = new PipelineImpl();
-        pipeline.accept(impl);
-        this.tag = impl.tag;
-        this.beforeTag = impl.beforeTag;
-        this.afterTag = impl.afterTag;
+        pipeline.accept(this.pipeline);
         return this;
     }
 
@@ -113,14 +107,18 @@ public class NetworkDefinitionBuilder<M extends Message<? extends MessageBuffer>
             throw new NetworkRegistrationException(null,
                     "Cannot mix bidirectional() with clientbound()/serverbound() on the same registration. Pick one style: either a single bidirectional handler, or one or more sided handlers.");
         }
+        if (this.pipeline.beforeTag != null && this.pipeline.afterTag != null) {
+            throw new NetworkRegistrationException(null,
+                    "Cannot place a handler both before '" + this.pipeline.beforeTag + "' and after '" + this.pipeline.afterTag + "'. Pick one of them.");
+        }
 
         RegistrationImpl<M> registration = new RegistrationImpl<>(
                 this.handler,
                 this.clientbound,
                 this.serverbound,
-                this.tag,
-                this.beforeTag,
-                this.afterTag
+                this.pipeline.tag,
+                this.pipeline.beforeTag,
+                this.pipeline.afterTag
         );
 
         this.registered = true;

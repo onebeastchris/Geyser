@@ -113,8 +113,9 @@ public interface Message<T extends MessageBuffer> {
         P packet();
 
         /**
-         * Continues with the given packet of the same class instead of this one, for example as
-         * Java packets are immutable: {@code return message.replace(message.packet().withText(text));}
+         * Continues with the given packet instead of this one, for example as Java packets are
+         * immutable: {@code return message.replace(message.packet().withText(text));}
+         * It can be of any class that the channel is for, so of another one if that is a superclass.
          *
          * @param packet the packet to continue with
          * @return the state to return from the handler

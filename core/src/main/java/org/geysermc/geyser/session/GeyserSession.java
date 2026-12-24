@@ -27,7 +27,6 @@ package org.geysermc.geyser.session;
 
 import com.google.gson.JsonObject;
 import io.netty.channel.Channel;
-import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.EventLoop;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -271,6 +270,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 @Getter
 public class GeyserSession implements GeyserConnection, GeyserCommandSource, JavaRegistryProvider.Provider {
@@ -1229,11 +1229,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             ) {
 
                 @Override
-                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND, null);
-                    if (packet != null) {
-                        super.channelRead0(ctx, packet);
-                    }
+                public void callPacketReceived(Packet packet) {
+                    handleDownstreamPacket(packet, super::callPacketReceived);
                 }
             };
             downstream.setFlag(MinecraftConstants.CLIENT_HOST, this.remoteServer.address());
@@ -1247,11 +1244,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             ) {
 
                 @Override
-                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    packet = network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND, null);
-                    if (packet != null) {
-                        super.channelRead0(ctx, packet);
-                    }
+                public void callPacketReceived(Packet packet) {
+                    handleDownstreamPacket(packet, super::callPacketReceived);
                 }
             };
 
@@ -2278,6 +2272,20 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         }
 
         sendDownstreamPacket(packet);
+    }
+
+    private void handleDownstreamPacket(Packet packet, Consumer<Packet> receiver) {
+        MinecraftPacket handled = this.network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND, null);
+        if (handled == null) {
+            return;
+        }
+
+        // MCProtocolLib chose the thread for the original packet
+        if (handled.shouldRunOnGameThread()) {
+            ensureInEventLoop(() -> receiver.accept(handled));
+        } else {
+            receiver.accept(handled);
+        }
     }
 
     /**

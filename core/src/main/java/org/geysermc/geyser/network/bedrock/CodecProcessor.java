@@ -28,6 +28,7 @@ package org.geysermc.geyser.network.bedrock;
 import io.netty.buffer.ByteBuf;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.BossEventSerializer_v1001;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.InventoryContentSerializer_v1001;
@@ -95,6 +96,7 @@ import org.geysermc.geyser.session.UpstreamSession;
  */
 @SuppressWarnings("deprecation")
 public class CodecProcessor {
+    private static final int MAX_PACKET_ID = 0x3ff; // Packet headers have 10 bits for it
     
     /**
      * Generic serializer that throws an exception when trying to serialize or deserialize a packet, leading to client disconnection.
@@ -329,7 +331,29 @@ public class CodecProcessor {
             codecBuilder.updateSerializer(BossEventPacket.class, BOSS_EVENT_SERIALIZER_V1001);
         }
 
+        // All of this is only for reading what the client sends. Packets are still written in full, and extensions can read them in full
+        BedrockCodec patched = codecBuilder.build();
+        codecBuilder = codec.toBuilder();
+        for (int id = 0; id <= MAX_PACKET_ID; id++) {
+            BedrockPacketDefinition<BedrockPacket> original = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(id);
+            if (original != null && patched.getPacketDefinition(id).getSerializer() != original.getSerializer()) {
+                codecBuilder.updateSerializer((Class<BedrockPacket>) original.getFactory().get().getClass(), new PatchedSerializer<>(
+                    original.getSerializer(), (BedrockPacketSerializer<BedrockPacket>) patched.getPacketDefinition(id).getSerializer()));
+            }
+        }
         return codecBuilder.build();
+    }
+
+    public record PatchedSerializer<T extends BedrockPacket>(BedrockPacketSerializer<T> original, BedrockPacketSerializer<T> patched) implements BedrockPacketSerializer<T> {
+        @Override
+        public void serialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
+            this.original.serialize(buffer, helper, packet);
+        }
+
+        @Override
+        public void deserialize(ByteBuf buffer, BedrockCodecHelper helper, T packet) {
+            this.patched.deserialize(buffer, helper, packet);
+        }
     }
 
     /**
