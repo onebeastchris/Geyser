@@ -38,7 +38,7 @@ import java.util.Map;
 import java.util.Set;
 
 record ChannelRegistration<M extends Message<?>>(String name, String owner, GeyserChannel channel, @Nullable MessageFormat<?> format,
-                                                 @Nullable Anchor anchor, Map<MessageDirection, Handler> handlers
+                                                 @Nullable Anchor before, @Nullable Anchor after, Map<MessageDirection, Handler> handlers
 ) implements SessionDefineNetworkChannelsEvent.Registration<M> {
 
     record Handler(MessageHandler<?> function, MessagePriority priority, Set<Class<?>> loggedFailures) {

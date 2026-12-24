@@ -139,9 +139,6 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         if (registration != null) {
             throw failure("is already registered as '" + registration.name() + "'");
         }
-        if (before != null && after != null) {
-            throw failure("can't be placed both before '" + before + "' and after '" + after + "'");
-        }
         if (channel.isPacket() && handlers.isEmpty()) {
             throw failure("needs a handler, as packets can be sent without registering anything");
         }
@@ -151,7 +148,7 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
     }
 
     ChannelRegistration<M> build(Registrations others) {
-        return new ChannelRegistration<>(name(others), owner(), channel, format, anchor(), Map.copyOf(handlers));
+        return new ChannelRegistration<>(name(others), owner(), channel, format, anchor(before), anchor(after), Map.copyOf(handlers));
     }
 
     private String owner() {
@@ -186,11 +183,8 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         return (hasName ? handlerClass : channel.messageType()).getSimpleName();
     }
 
-    private @Nullable Anchor anchor() {
-        if (before != null) {
-            return Anchor.of(true, before, owner());
-        }
-        return after == null ? null : Anchor.of(false, after, owner());
+    private @Nullable Anchor anchor(@Nullable String target) {
+        return target == null ? null : Anchor.of(target, owner());
     }
 
     private NetworkRegistrationException failure(String problem) {

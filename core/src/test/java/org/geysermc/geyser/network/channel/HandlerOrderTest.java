@@ -90,6 +90,17 @@ class HandlerOrderTest {
     }
 
     @Test
+    void handlersCanBePlacedBetweenOthers() {
+        assertOrder("c:contradiction a:one c:between b:two c:after", event -> {
+            handler(event, "c:between", MessagePriority.FIRST, pipeline -> pipeline.after("a:one").before("b:two"));
+            handler(event, "c:after", MessagePriority.FIRST, pipeline -> pipeline.after("b:two").before("missing:*"));
+            handler(event, "c:contradiction", MessagePriority.NORMAL, pipeline -> pipeline.after("b:two").before("a:one"));
+            handler(event, "a:one", MessagePriority.NORMAL);
+            handler(event, "b:two", MessagePriority.NORMAL, pipeline -> pipeline.after("c:between"));
+        });
+    }
+
+    @Test
     void anchorsCanPointAtAnchoredHandlers() {
         assertOrder("a:three b:two a:one a:zero", event -> {
             handler(event, "a:three", MessagePriority.LAST, pipeline -> pipeline.before("b:two"));

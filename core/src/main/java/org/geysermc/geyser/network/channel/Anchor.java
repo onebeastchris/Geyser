@@ -25,12 +25,12 @@
 
 package org.geysermc.geyser.network.channel;
 
-record Anchor(boolean before, String namespace, String tag) {
-    static Anchor of(boolean before, String target, String owner) {
+record Anchor(String namespace, String tag) {
+    static Anchor of(String target, String owner) {
         int separator = target.indexOf(':');
         return separator == -1
-            ? new Anchor(before, owner, target)
-            : new Anchor(before, target.substring(0, separator), target.substring(separator + 1));
+            ? new Anchor(owner, target)
+            : new Anchor(target.substring(0, separator), target.substring(separator + 1));
     }
 
     boolean matches(ChannelRegistration<?> registration) {

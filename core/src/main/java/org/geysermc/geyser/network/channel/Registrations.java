@@ -112,37 +112,44 @@ final class Registrations {
 
     private static boolean moveAnchored(List<ChannelRegistration<?>> handlers) {
         List<ChannelRegistration<?>> previous = List.copyOf(handlers);
-        previous.stream().filter(handler -> handler.anchor() != null && handler.anchor().before()).forEach(handler -> move(handler, handlers));
+        previous.forEach(handler -> move(handler, true, handlers));
         // The other way around, so that handlers after the same one stay in order
-        previous.reversed().stream().filter(handler -> handler.anchor() != null && !handler.anchor().before()).forEach(handler -> move(handler, handlers));
+        previous.reversed().forEach(handler -> move(handler, false, handlers));
         return !previous.equals(handlers);
     }
 
-    private static void move(ChannelRegistration<?> handler, List<ChannelRegistration<?>> handlers) {
-        boolean before = handler.anchor().before();
-        IntStream others = IntStream.range(0, handlers.size()).filter(i -> handlers.get(i) != handler && handler.anchor().matches(handlers.get(i)));
+    private static void move(ChannelRegistration<?> handler, boolean before, List<ChannelRegistration<?>> handlers) {
         int from = handlers.indexOf(handler);
-        int to = (before ? others.min() : others.max()).orElse(from);
-        if (before ? from > to : from < to) {
+        int first = positions(handler.before(), handler, handlers).min().orElse(handlers.size());
+        int last = positions(handler.after(), handler, handlers).max().orElse(-1);
+        if (before ? first < from : from < last && last < first) {
             handlers.remove(from);
-            handlers.add(to, handler);
+            handlers.add(before ? first : last, handler);
         }
+    }
+
+    private static IntStream positions(@Nullable Anchor anchor, ChannelRegistration<?> handler, List<ChannelRegistration<?>> handlers) {
+        return IntStream.range(0, handlers.size()).filter(i -> anchor != null && handlers.get(i) != handler && anchor.matches(handlers.get(i)));
     }
 
     void logMissingAnchors(GeyserLogger logger) {
         for (ChannelRegistration<?> registration : registrations) {
-            Anchor anchor = registration.anchor();
-            if (anchor == null || registrations.stream().anyMatch(other -> other != registration && anchor.matches(other))) {
-                continue;
-            }
+            logIfMissing(registration.before(), "before", registration, logger);
+            logIfMissing(registration.after(), "after", registration, logger);
+        }
+    }
 
-            String message = "Handler '" + registration.name() + "' on channel '" + registration.channel().identifier() + "' goes by priority, "
-                + "as there is no handler '" + anchor.namespace() + ":" + anchor.tag() + "'";
-            if (anchor.namespace().equals(registration.owner())) {
-                logger.warning(message);
-            } else {
-                logger.debug(message); // The other extension may not be installed
-            }
+    private void logIfMissing(@Nullable Anchor anchor, String side, ChannelRegistration<?> registration, GeyserLogger logger) {
+        if (anchor == null || registrations.stream().anyMatch(other -> other != registration && anchor.matches(other))) {
+            return;
+        }
+
+        String message = "Handler '" + registration.name() + "' on channel '" + registration.channel().identifier() + "' can't be placed " + side
+            + " '" + anchor.namespace() + ":" + anchor.tag() + "', as there is no such handler";
+        if (anchor.namespace().equals(registration.owner())) {
+            logger.warning(message);
+        } else {
+            logger.debug(message); // The other extension may not be installed
         }
     }
 }
