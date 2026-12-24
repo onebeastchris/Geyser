@@ -169,6 +169,20 @@ class HandlerRunTest {
     }
 
     @Test
+    void handlersStillToComeRunAfterAReplacement() {
+        try (FakeConnection connection = joined(event -> {
+            event.define(PacketChannel.bedrock(A, BedrockPacket.class)).clientbound(MessagePriority.FIRST, message -> see("log"))
+                .pipeline(pipeline -> pipeline.after("text")).register();
+            event.define(PacketChannel.bedrock(A, TextPacket.class)).clientbound(MessagePriority.LATE, message -> see("text"))
+                .pipeline(pipeline -> pipeline.tag("text")).register();
+            event.define(PacketChannel.bedrock(B, BedrockPacket.class)).clientbound(message -> message.replace(new SetTimePacket())).register();
+        })) {
+            connection.session().sendUpstreamPacket(TestMessages.text("hello"));
+            assertEquals(List.of("log"), seen);
+        }
+    }
+
+    @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void replacementsHaveToFitTheChannel() {
         for (Object wrong : new Object[] {new SetTimePacket(), new ServerboundChatCommandPacket("help"), "text"}) {

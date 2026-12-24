@@ -417,7 +417,7 @@ public class GeyserExtensionLoader extends ExtensionLoader {
     protected ExtensionDescription description(@NonNull Extension extension) {
         GeyserExtensionContainer container = this.extensionContainers.get(extension);
         if (container == null) {
-            // Its constructor is still running, for example to create a network channel for a field
+            // Still being constructed, e.g. a field creates a network channel
             return ((GeyserExtensionClassLoader) extension.getClass().getClassLoader()).description();
         }
         return container.description();

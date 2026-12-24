@@ -96,8 +96,7 @@ public interface MessageCodec<T extends MessageBuffer> {
     long readLong(T buffer);
 
     /**
-     * Reads a variable-length integer from the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
-     * For the VarInt of Java Edition, use {@link #readUnsignedVarInt}.
+     * Reads a zigzag-encoded variable-length integer from the {@link T buffer}.
      *
      * @param buffer the buffer to read from
      * @return the variable-length integer read
@@ -113,8 +112,7 @@ public interface MessageCodec<T extends MessageBuffer> {
     int readUnsignedVarInt(T buffer);
 
     /**
-     * Reads a variable-length long from the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
-     * For the VarLong of Java Edition, use {@link #readUnsignedVarLong}.
+     * Reads a zigzag-encoded variable-length long from the {@link T buffer}.
      *
      * @param buffer the buffer to read from
      * @return the variable-length long read
@@ -211,8 +209,7 @@ public interface MessageCodec<T extends MessageBuffer> {
     void writeLong(T buffer, long value);
 
     /**
-     * Writes a variable-length integer to the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
-     * For the VarInt of Java Edition, use {@link #writeUnsignedVarInt}.
+     * Writes a zigzag-encoded variable-length integer to the {@link T buffer}.
      *
      * @param buffer the buffer to write to
      * @param value the variable-length integer to write
@@ -228,8 +225,7 @@ public interface MessageCodec<T extends MessageBuffer> {
     void writeUnsignedVarInt(T buffer, int value);
 
     /**
-     * Writes a variable-length long to the {@link T buffer}. Zigzag encoded, as in Bedrock Edition.
-     * For the VarLong of Java Edition, use {@link #writeUnsignedVarLong}.
+     * Writes a zigzag-encoded variable-length long to the {@link T buffer}.
      *
      * @param buffer the buffer to write to
      * @param value the variable-length long to write

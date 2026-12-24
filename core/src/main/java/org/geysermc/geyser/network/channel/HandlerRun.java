@@ -35,64 +35,42 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
-/**
- * Takes a packet or plugin message through its handlers, one after the other.
- */
 @RequiredArgsConstructor
 final class HandlerRun {
     private final Registrations registrations;
-    /**
-     * Whether the connection has closed, which any handler can do. Later ones don't run then.
-     */
     private final BooleanSupplier closed;
     private final GeyserLogger logger;
 
-    /**
-     * @param sender the extension that sent it, whose handlers and all before them are skipped, or null if it wasn't an
-     *               extension
-     * @return the content that the handlers have left, or null if one of them stopped it
-     */
     <C> @Nullable C run(InTransit<C> inTransit, @Nullable String sender) {
         List<ChannelRegistration<?>> handlers = inTransit.handlers(registrations);
-        int position = sender == null ? 0 : positionAfter(sender, handlers);
-        while (position < handlers.size() && !closed.getAsBoolean()) {
-            ChannelRegistration<?> handler = handlers.get(position);
-            InTransit<C> next = call(handler, inTransit);
-            if (next == null) {
+        int next = sender == null ? 0 : indexAfter(sender, handlers);
+        while (next < handlers.size() && !closed.getAsBoolean()) {
+            InTransit<C> result = call(handlers.get(next++), inTransit);
+            if (result == null) {
                 return null;
             }
-            if (next != inTransit) {
-                inTransit = next;
-                handlers = goOnWith(inTransit.handlers(registrations), handlers.subList(0, position + 1));
+            if (result != inTransit) {
+                // The new packet can have other handlers
+                inTransit = result;
+                List<ChannelRegistration<?>> passed = handlers.subList(0, next);
+                Stream<ChannelRegistration<?>> remaining = inTransit.handlers(registrations).stream().filter(handler -> !passed.contains(handler));
+                handlers = Stream.concat(passed.stream(), remaining).toList();
             }
-            position++;
         }
         return inTransit.content();
     }
 
     /**
-     * A new packet can match other channels than the previous one, which can also change the order of the handlers.
-     *
-     * @param handlers the ones for the new packet
-     * @param passed the ones before, up to the one that gave the new packet. None of them runs again
-     * @return those that have passed, followed by those that come next
+     * Senders don't see their own packets, so everything up to their last handler is skipped.
      */
-    private static List<ChannelRegistration<?>> goOnWith(List<ChannelRegistration<?>> handlers, List<ChannelRegistration<?>> passed) {
-        Stream<ChannelRegistration<?>> next = handlers.stream().skip(handlers.indexOf(passed.getLast()) + 1).filter(handler -> !passed.contains(handler));
-        return Stream.concat(passed.stream(), next).toList();
-    }
-
-    private static int positionAfter(String sender, List<ChannelRegistration<?>> handlers) {
-        int position = handlers.size();
-        while (position > 0 && !handlers.get(position - 1).owner().equals(sender)) {
-            position--;
+    private static int indexAfter(String sender, List<ChannelRegistration<?>> handlers) {
+        int index = handlers.size();
+        while (index > 0 && !handlers.get(index - 1).owner().equals(sender)) {
+            index--;
         }
-        return position;
+        return index;
     }
 
-    /**
-     * @return what to go on with, or null if the handler stopped it
-     */
     private <C> @Nullable InTransit<C> call(ChannelRegistration<?> handler, InTransit<C> inTransit) {
         try {
             Message<?> message = inTransit.messageFor(handler);

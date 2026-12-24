@@ -33,15 +33,9 @@ import org.geysermc.geyser.api.network.message.Message;
 
 import java.util.List;
 
-/**
- * A packet passing the handlers of all channels it matches.
- */
 final class PacketInTransit<P> extends InTransit<P> {
     private final PacketFormat<P> format;
     private final P packet;
-    /**
-     * What the packet was read from, or null if it only exists as an object.
-     */
     private final @Nullable ByteBuf body;
 
     PacketInTransit(PacketFormat<P> format, P packet, MessageDirection direction) {
@@ -67,7 +61,7 @@ final class PacketInTransit<P> extends InTransit<P> {
 
     @Override
     protected byte[] encode() {
-        // Not every packet can be written again, for example if Geyser skipped a part of it
+        // Encoding it again would lose what Geyser skipped when reading it
         return body == null ? format.encode(packet) : ByteBufUtil.getBytes(body);
     }
 
@@ -99,7 +93,7 @@ final class PacketInTransit<P> extends InTransit<P> {
         }
 
         Object newPacket = ((Message.PacketWrapped<?, ?>) replacement).packet();
-        handler.channel().messageType().cast(newPacket); // Throws if this is another kind of packet
+        handler.channel().messageType().cast(newPacket);
         return new PacketInTransit<>(format, format.packetClass().cast(newPacket), direction());
     }
 }

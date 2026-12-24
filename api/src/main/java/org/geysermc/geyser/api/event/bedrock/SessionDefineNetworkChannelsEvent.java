@@ -43,11 +43,8 @@ import java.util.function.Consumer;
 /**
  * Called whenever Geyser is registering network channels.
  * <p>
- * It is important to note that this event is called once for each {@link State}, as
- * channels can be registered at different stages of the connection. It is always important
- * to check the {@link State} of the connection through {@link #state()} before registering
- * channels: handlers stay registered for the whole session, so registering them at every
- * state runs them several times per message, or throws if they have a tag.
+ * This event is called once for each {@link State}, so always check {@link #state()} before
+ * registering channels. Otherwise, handlers are registered several times.
  * <p>
  * It is typically advised to register channels at the {@link State#LOGGED_IN} state unless
  * creating a developer tool, such as a packet logger, that will never be used in production.
@@ -88,8 +85,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public abstract <M extends Message<MessageBuffer>> Builder.Initial<M> define(NetworkChannel channel, MessageFactory<MessageBuffer, M> messageFactory);
 
     /**
-     * Defines the registration of a packet channel. Handlers receive the packet itself
-     * through {@link Message.PacketWrapped#packet()}, so no message factory is needed.
+     * Defines the registration of a packet channel, whose handlers receive the packet itself.
      *
      * @param channel the packet channel to register
      * @param <P> the packet class
@@ -117,8 +113,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
     public interface Builder<M extends Message<? extends MessageBuffer>> {
 
         /**
-         * Configures the pipeline for this handler. Calling this more than once
-         * adds to the previous configuration.
+         * Configures the pipeline for this handler.
          *
          * @param pipeline the pipeline consumer
          * @return the builder instance
@@ -128,10 +123,8 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         /**
          * Finalizes the registration.
          * <p>
-         * A plugin message channel without handlers is send-only: it lets
-         * {@link org.geysermc.geyser.api.network.Network#send} encode messages
-         * on the channel without listening to it. Packet channels need a handler,
-         * as packets can be sent without registering anything.
+         * Packet channels need a handler. Plugin message channels can also be registered
+         * without one, to only send messages.
          *
          * @return the completed registration
          */
@@ -160,10 +153,6 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
 
             /**
              * Registers a serverbound handler.
-             * <p>
-             * On plugin channels, it sees what extensions send with {@code Network#send}. For
-             * everything that goes to the server, use a {@code PacketChannel} for the custom
-             * payload packet.
              */
             @This Sided<M> serverbound(MessageHandler.Sided<M> handler);
 
@@ -202,15 +191,10 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
         /**
          * Pipeline configuration for ordering handlers.
          * <p>
-         * All handlers that a packet matches share one pipeline, across all extensions. It makes
-         * no difference whether they are registered for its class, for a superclass such as
-         * {@code BedrockPacket}, or for its packet ID. They run in priority order, and those of
-         * the same priority in the order they were registered, unless placed with
-         * {@link #before(String)} or {@link #after(String)}.
-         * <p>
-         * Handlers of plugin message channels share a pipeline per channel identifier. The
-         * packet that carries the message has its own: from the server, its handlers run
-         * before those of the plugin message, and to the server after them.
+         * All handlers for a packet share one pipeline, across all extensions, no matter whether
+         * they are registered for its class, a superclass such as {@code BedrockPacket}, or its
+         * ID. Plugin message channels have a pipeline per channel identifier. Handlers run in
+         * priority order, unless {@link #before(String)} or {@link #after(String)} moves them.
          * <p>
          * Every handler has a name, namespaced with the id of the extension that registered
          * it. Set one with {@link #tag(String)}, otherwise one is generated, such as
@@ -225,8 +209,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * The tag is namespaced with your extension id, so {@code tag("filter")} names this
              * handler {@code myextension:filter}. A tag cannot contain {@code :} or {@code #},
-             * and must be unique among your handlers on this channel. If you use it on several
-             * channels, {@link #before(String)} and {@link #after(String)} refer to all of them.
+             * and must be unique among your handlers on this channel.
              *
              * @param tag the tag to apply
              * @return the pipeline instance
@@ -243,11 +226,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * Anchors are resolved once every extension has registered its handlers, so
              * registration order does not matter. If no handler matches, for example because the
-             * other extension is not installed or doesn't handle this packet, this handler is
-             * placed by priority instead.
-             * <p>
-             * A handler has one anchor: the last call counts, and {@code before} wins over
-             * {@code after}.
+             * other extension is not installed, this handler is placed by priority instead.
              *
              * @param tag the name of the handler, or {@code namespace:*}, to place before
              * @return the pipeline instance
@@ -264,11 +243,7 @@ public abstract class SessionDefineNetworkChannelsEvent extends ConnectionEvent 
              * <p>
              * Anchors are resolved once every extension has registered its handlers, so
              * registration order does not matter. If no handler matches, for example because the
-             * other extension is not installed or doesn't handle this packet, this handler is
-             * placed by priority instead.
-             * <p>
-             * A handler has one anchor: the last call counts, and {@code before} wins over
-             * {@code after}.
+             * other extension is not installed, this handler is placed by priority instead.
              *
              * @param tag the name of the handler, or {@code namespace:*}, to place after
              * @return the pipeline instance

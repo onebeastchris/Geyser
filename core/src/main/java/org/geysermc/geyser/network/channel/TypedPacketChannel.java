@@ -37,9 +37,6 @@ import org.geysermc.geyser.impl.IdentifierImpl;
 
 import java.util.Locale;
 
-/**
- * A channel for the packets of a class, and of its subclasses.
- */
 @Getter
 @Accessors(fluent = true)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)

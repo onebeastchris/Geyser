@@ -130,8 +130,7 @@ public interface NetworkChannel {
      * This method is used for external channels provided
      * by third parties, such as plugins or mods.
      * <p>
-     * If the server has Floodgate, Geyser keeps the messages of Floodgate's own channels for
-     * itself. A {@link PacketChannel} for the custom payload packet sees them.
+     * With Floodgate, handlers don't get the messages that Geyser itself uses.
      *
      * @param identifier the {@link Identifier} of the channel
      * @param messageType the type of the message sent over this channel

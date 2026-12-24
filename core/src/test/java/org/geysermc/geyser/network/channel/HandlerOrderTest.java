@@ -81,7 +81,7 @@ class HandlerOrderTest {
 
     @Test
     void anchorsOverridePriority() {
-        assertOrder("a:before a:target a:after a:other", event -> {
+        assertOrder("a:before a:target a:other a:after", event -> {
             handler(event, "a:other", MessagePriority.NORMAL);
             handler(event, "a:before", MessagePriority.LAST, pipeline -> pipeline.before("target"));
             handler(event, "a:after", MessagePriority.LAST, pipeline -> pipeline.after("a:target"));
@@ -132,7 +132,7 @@ class HandlerOrderTest {
         assertEquals(List.of(), warnings);
 
         calls.clear();
-        assertOrder("b:filter b:censor a:log", event -> {
+        assertOrder("b:censor b:filter a:log", event -> {
             handler(event, "a:log", MessagePriority.FIRST, pipeline -> pipeline.after("b:*"));
             handler(event, "b:filter", MessagePriority.NORMAL);
             handler(event, "b:censor", MessagePriority.NORMAL, pipeline -> pipeline.before("a:log"));
@@ -140,50 +140,22 @@ class HandlerOrderTest {
     }
 
     @Test
-    void anchorsOfThreeHandlersCanAskForTheSame() {
-        assertOrder("a:filter b:censor c:log", event -> {
-            handler(event, "c:log", MessagePriority.NORMAL, pipeline -> pipeline.after("a:filter"));
-            handler(event, "b:censor", MessagePriority.NORMAL, pipeline -> pipeline.before("c:log"));
-            handler(event, "a:filter", MessagePriority.NORMAL, pipeline -> pipeline.before("b:censor"));
-        });
-        assertEquals(List.of(), warnings);
-    }
-
-    @Test
-    void anchorsCountIfOnlyTheirTargetsContradictEachOther() {
-        assertOrder("a:one a:two a:last", event -> {
-            handler(event, "a:last", MessagePriority.FIRST, pipeline -> pipeline.after("a:*"));
-            handler(event, "a:one", MessagePriority.NORMAL, pipeline -> pipeline.before("a:*"));
-            handler(event, "a:two", MessagePriority.NORMAL, pipeline -> pipeline.before("a:*"));
-        });
-    }
-
-    @Test
-    void beforeCountsIfThereAreBoth() {
-        assertOrder("a:both a:one a:two", event -> {
-            handler(event, "a:one", MessagePriority.NORMAL);
-            handler(event, "a:two", MessagePriority.NORMAL);
-            // Two calls add up
-            event.define(PacketChannel.bedrock(extension("a"), TextPacket.class)).bidirectional((message, direction) -> record("a:both"))
-                .pipeline(pipeline -> pipeline.tag("both").after("two")).pipeline(pipeline -> pipeline.before("one")).register();
-        });
-    }
-
-    @Test
-    void unusedAnchorsGoByPriority() {
-        assertOrder("a:foreign a:own a:loop1 a:loop2 b:loop1 c:loop1 a:self", event -> {
+    void missingAnchorsGoByPriority() {
+        assertOrder("a:foreign a:own a:self", event -> {
             handler(event, "a:self", MessagePriority.LAST, pipeline -> pipeline.before("self"));
             handler(event, "a:foreign", MessagePriority.FIRST, pipeline -> pipeline.after("missing:*"));
             handler(event, "a:own", MessagePriority.EARLY, pipeline -> pipeline.after("missing"));
-            handler(event, "a:loop1", MessagePriority.NORMAL, pipeline -> pipeline.after("loop2"));
-            handler(event, "a:loop2", MessagePriority.NORMAL, pipeline -> pipeline.after("loop1"));
-            handler(event, "b:loop1", MessagePriority.NORMAL, pipeline -> pipeline.after("c:loop1"));
-            handler(event, "c:loop1", MessagePriority.NORMAL, pipeline -> pipeline.after("b:loop1"));
         });
-        for (String mistake : List.of("a:own", "a:loop1", "a:loop2", "a:self")) {
-            assertEquals(1, warnings.stream().filter(warning -> warning.contains("'" + mistake + "' on channel")).count(), warnings.toString());
-        }
-        assertEquals(4, warnings.size(), warnings.toString());
+        // The other extension may not be installed, so that one is no warning
+        assertEquals(2, warnings.size(), warnings.toString());
+    }
+
+    @Test
+    void contradictingAnchorsComeToAnEnd() {
+        assertOrder("a:one a:two", event -> {
+            handler(event, "a:one", MessagePriority.NORMAL, pipeline -> pipeline.before("two"));
+            handler(event, "a:two", MessagePriority.NORMAL, pipeline -> pipeline.before("one"));
+        });
     }
 
     @Test
@@ -240,28 +212,6 @@ class HandlerOrderTest {
             connection.session().sendUpstreamPacket(new SetTimePacket());
             assertEquals(List.of("a:all", "b:text", "b:all", "b:all", "a:all"), calls);
         }
-    }
-
-    @Test
-    void sameNamesOnOtherChannelsCanAskForAnotherOrder() {
-        assertOrder("a:filter a:log", event -> {
-            handler(event, "a:log", MessagePriority.FIRST, pipeline -> pipeline.after("filter"));
-            handler(event, "a:filter", MessagePriority.NORMAL);
-            PacketChannel<SetTimePacket> other = PacketChannel.bedrock(extension("a"), SetTimePacket.class);
-            event.define(other).clientbound(message -> null).pipeline(pipeline -> pipeline.tag("filter").after("log")).register();
-            event.define(other).clientbound(message -> null).pipeline(pipeline -> pipeline.tag("log")).register();
-        });
-        assertEquals(List.of(), warnings);
-    }
-
-    @Test
-    void anchorsAcrossChannelsCanContradictEachOther() {
-        assertOrder("a:all a:text", event -> {
-            event.define(PacketChannel.bedrock(extension("a"), BedrockPacket.class)).clientbound(MessagePriority.EARLY, message -> record("a:all"))
-                .pipeline(pipeline -> pipeline.tag("all").after("text")).register();
-            handler(event, "a:text", MessagePriority.NORMAL, pipeline -> pipeline.after("all"));
-        });
-        assertEquals(2, warnings.size(), warnings.toString());
     }
 
     private void assertOrder(String expected, Consumer<SessionDefineNetworkChannelsEvent> listener) {

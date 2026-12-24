@@ -42,9 +42,8 @@ import org.geysermc.geyser.network.channel.GeyserNetwork;
 import java.util.List;
 
 /**
- * Reads the packets of a Bedrock client. Those that {@link CodecProcessor} restricts are only read in full if an
- * extension wants them. Comes before the {@link BedrockPacketCodec}, which reads and writes every packet in full, and so
- * only has the packets to the client left to do.
+ * Decodes packets of the client with the codec from {@link CodecProcessor}, unless an extension handles them. The
+ * {@link BedrockPacketCodec} after it only encodes.
  */
 @RequiredArgsConstructor
 public final class ClientPacketDecoder extends MessageToMessageDecoder<ByteBuf> {
@@ -68,9 +67,7 @@ public final class ClientPacketDecoder extends MessageToMessageDecoder<ByteBuf> 
         out.add(wrapper);
     }
 
-    /**
-     * Extensions can keep a packet, but the buffer in this one would be released once Geyser has handled it.
-     */
+    // Extensions can keep the packet, but its buffer is released once Geyser has handled it
     private static void copyPayload(UnknownPacket packet) {
         ByteBuf payload = packet.getPayload();
         packet.setPayload(Unpooled.unreleasableBuffer(Unpooled.copiedBuffer(payload)));

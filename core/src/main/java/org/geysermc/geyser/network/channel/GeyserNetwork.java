@@ -65,17 +65,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Where all packets of a player pass the handlers of extensions, in both directions and on both sides of Geyser:
- * <pre>{@code
- *                 --- fromClient --->        ---- toServer ---->
- * Bedrock client                      Geyser                     Java server
- *                 <---- toClient ----        <--- fromServer ---
- * }</pre>
- * They get here from {@link GeyserBedrockPeer}, {@link GeyserSessionAdapter#packetReceived} and
- * {@link GeyserSession#sendDownstreamPacket}.
- * <p>
- * Packets that extensions send take the same ways, but skip the handlers up to the last one of the {@code sender}. That
- * is the ID of the extension, or null for packets that come from the client, the server or Geyser.
+ * Passes the packets and plugin messages of a session through the handlers of extensions. The {@code sender} is the id
+ * of the extension that sent a packet, or null if it came from the client, the server or Geyser.
  */
 public final class GeyserNetwork implements Network {
     private final GeyserSession session;
@@ -83,9 +74,6 @@ public final class GeyserNetwork implements Network {
     private final BedrockPacketFormat bedrockFormat;
     private final JavaPacketFormat javaFormat;
     private final ExtensionSender extensionSender = new ExtensionSender(this);
-    /**
-     * Never changes itself, but is replaced when an extension registers something.
-     */
     private volatile Registrations registrations = Registrations.EMPTY;
 
     public GeyserNetwork(GeyserSession session, GeyserBedrockPeer client) {
@@ -95,13 +83,6 @@ public final class GeyserNetwork implements Network {
         this.javaFormat = new JavaPacketFormat(session);
     }
 
-    // The ways of a packet
-
-    /**
-     * Handles a packet from the Bedrock client. To be called on the client's network thread.
-     *
-     * @param body the bytes of the packet, only needed until this returns
-     */
     public void fromClient(BedrockPacket packet, ByteBuf body) {
         fromClient(new PacketInTransit<>(bedrockFormat, packet, MessageDirection.SERVERBOUND, body), null);
     }
@@ -123,9 +104,6 @@ public final class GeyserNetwork implements Network {
         }
     }
 
-    /**
-     * Sends a packet to the Bedrock client with the next batch.
-     */
     public void toClient(BedrockPacket packet) {
         toClient(packet, null);
     }
@@ -137,9 +115,6 @@ public final class GeyserNetwork implements Network {
         }
     }
 
-    /**
-     * Sends packets to the Bedrock client in a batch of their own.
-     */
     public void toClientImmediately(BedrockPacket[] packets) {
         toClientImmediately(packets, null);
     }
@@ -152,9 +127,6 @@ public final class GeyserNetwork implements Network {
         client.writeImmediately(passed);
     }
 
-    /**
-     * Handles a packet from the Java server. To be called on the thread that MCProtocolLib handles it on.
-     */
     public void fromServer(GeyserSessionAdapter server, Packet packet) {
         fromServer(server, packet, null);
     }
@@ -169,7 +141,7 @@ public final class GeyserNetwork implements Network {
         try {
             fromServer(server, packet, sender);
         } catch (Throwable error) {
-            // For packets that really come from the server, MCProtocolLib does this
+            // MCProtocolLib only does this for packets that come from the server
             endConnection(session.getDownstream().getSession().getChannel(), error);
         }
     }
@@ -190,9 +162,6 @@ public final class GeyserNetwork implements Network {
         return new PluginMessageInTransit(channel, packet.getData(), MessageDirection.CLIENTBOUND);
     }
 
-    /**
-     * Sends a packet to the Java server, unless there is no connection that can take it.
-     */
     public void toServer(Packet packet) {
         toServer(packet, null);
     }
@@ -227,9 +196,6 @@ public final class GeyserNetwork implements Network {
             || packet instanceof ServerboundCustomQueryAnswerPacket || packet instanceof ServerboundCookieResponsePacket);
     }
 
-    /**
-     * Sends a plugin message to the Java server, unless there is no connection that can take it.
-     */
     void pluginMessageToServer(PluginChannel channel, byte[] data, String sender) {
         DownstreamSession server = session.getDownstream();
         if (!isConnected(server)) {
@@ -237,7 +203,7 @@ public final class GeyserNetwork implements Network {
             return;
         }
 
-        // On the same thread as packets, so they arrive in the order they were sent
+        // On the thread of packets, to keep the order
         runOn(server.getSession().getChannel().eventLoop(), () -> {
             Key key = MinecraftKey.identifierToKey(channel.identifier());
             ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(key, data);
@@ -250,16 +216,13 @@ public final class GeyserNetwork implements Network {
     }
 
     /**
-     * A plugin message passes handlers twice: the ones of its channel, and the ones of the packet it is in. If the sender
-     * has one among those that come second, it skips all that come first.
+     * Plugin messages pass the handlers of their channel and those of the packet around them. A sender with a handler
+     * among the second ones skips the first ones.
      */
     private boolean hasLaterHandler(@Nullable String sender, InTransit<?> second) {
         return second.handlers(registrations).stream().anyMatch(handler -> handler.owner().equals(sender));
     }
 
-    /**
-     * @return the packet or plugin message to go on with, or null if a handler stopped it
-     */
     private <C> @Nullable C passHandlers(InTransit<C> inTransit, @Nullable String sender) {
         if (registrations.isEmpty()) {
             return inTransit.content();
@@ -280,9 +243,6 @@ public final class GeyserNetwork implements Network {
         return session.isClosed() || !client.getChannel().isOpen();
     }
 
-    /**
-     * Kicks the player with this error, like for any other error on the network thread of the connection.
-     */
     private static void endConnection(Channel connection, Throwable error) {
         connection.pipeline().fireExceptionCaught(error);
     }
@@ -290,8 +250,6 @@ public final class GeyserNetwork implements Network {
     private GeyserLogger logger() {
         return session.getGeyser().getLogger();
     }
-
-    // Threads
 
     void runOnClientThread(Runnable task) {
         runOn(client.getChannel().eventLoop(), task);
@@ -309,22 +267,13 @@ public final class GeyserNetwork implements Network {
         }
     }
 
-    // Registration
-
-    /**
-     * Lets extensions register channels.
-     */
     public void defineChannels(SessionDefineNetworkChannelsEvent.State state) {
         session.getGeyser().eventBus().fire(new SessionDefineNetworkChannelsEventImpl(session, state));
         if (state == SessionDefineNetworkChannelsEvent.State.LOGGED_IN) {
-            // This was the last chance to register what an anchor points at
-            registrations.logUnusedAnchors(logger());
+            registrations.logMissingAnchors(logger());
         }
     }
 
-    /**
-     * Adds what the builder makes. Synchronised, as extensions can register on any thread.
-     */
     synchronized <M extends Message<? extends MessageBuffer>> ChannelRegistration<M> register(RegistrationBuilder<M> builder) {
         ChannelRegistration<M> registration = builder.build(registrations);
         registrations = registrations.with(registration);
@@ -335,9 +284,6 @@ public final class GeyserNetwork implements Network {
         return registrations;
     }
 
-    /**
-     * Tells the Java server on which channels extensions expect plugin messages, as plugins only send those.
-     */
     public void announcePluginChannels() {
         String identifiers = registeredChannels().stream()
             .filter(channel -> !channel.isPacket())
@@ -349,8 +295,8 @@ public final class GeyserNetwork implements Network {
     }
 
     /**
-     * Whether an extension handles exactly this kind of packet from the client, even if Geyser has no use for it.
-     * Extensions have no say before the client has logged in, as they could weaken the checks for unknown players.
+     * Whether an extension handles exactly this packet, even if Geyser would reject it. Not before the login, as unknown
+     * clients shouldn't get around that check.
      */
     public boolean isWantedFromClient(BedrockPacket packet) {
         boolean loggedIn = session.getUpstream().getSession().getPacketHandler() instanceof UpstreamPacketHandler;
@@ -358,8 +304,6 @@ public final class GeyserNetwork implements Network {
             .map(ChannelRegistration::channel)
             .anyMatch(channel -> channel instanceof GeyserRawPacketChannel || channel.messageType() == packet.getClass());
     }
-
-    // The API for extensions
 
     @Override
     public JavaState javaState() {

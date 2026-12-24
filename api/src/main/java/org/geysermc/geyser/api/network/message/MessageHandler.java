@@ -34,28 +34,14 @@ import java.util.Objects;
 /**
  * Represents a handler for processing messages.
  * <p>
- * Handlers are called on the thread Geyser processes the message on:
+ * Handlers run on the thread that handles the message, so they must not block:
  * <ul>
- *     <li>Clientbound Java packets and plugin messages: the session's own thread. A few
- *     packets, such as those of the login phase, keep-alive, disconnect and custom payload,
- *     are handled on the Java connection's network thread instead.</li>
- *     <li>Serverbound Java packets: the Java connection's network thread. Packets that
- *     MCProtocolLib sends on its own, such as those of the login phase, protocol state
- *     changes and keep-alive answers, don't pass handlers.</li>
- *     <li>Serverbound plugin messages: the Java connection's network thread as well.</li>
- *     <li>Serverbound Bedrock packets: the Bedrock connection's network thread.</li>
- *     <li>Clientbound Bedrock packets: the thread that sent the packet, which is usually
- *     the session's own thread, but may be any thread.</li>
+ *     <li>Clientbound Java packets and plugin messages: the session's own thread, or the Java
+ *     connection's network thread for a few packets, such as those of the login</li>
+ *     <li>Serverbound Java packets and plugin messages: the Java connection's network thread</li>
+ *     <li>Serverbound Bedrock packets: the Bedrock connection's network thread</li>
+ *     <li>Clientbound Bedrock packets: the thread that sends the packet, usually the session's own</li>
  * </ul>
- * Serverbound handlers on a plugin channel only see messages sent with
- * {@link org.geysermc.geyser.api.network.Network#send}. A custom payload packet that is sent
- * as a packet only passes the handlers of that packet.
- * <p>
- * Handlers are not called once the connection has closed.
- * <p>
- * Handlers must not block, as they hold up the connection they are called on.
- * Work that may take a while should be moved off the calling thread, and work that
- * touches state shared across threads must be synchronised or moved to one thread.
  *
  * @param <T> the type of message to handle
  * @since 2.13.0
@@ -90,17 +76,11 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     }
 
     /**
-     * Represents the state after handling a message: stop it, let it continue, or continue with another one.
-     * <p>
-     * A handler that throws is logged against its extension and treated as {@link #UNHANDLED}.
+     * Represents the state after handling a message. If a handler throws, that counts as {@link #UNHANDLED}.
      */
     final class State {
         /**
          * The message was handled and should not be processed further.
-         * <p>
-         * Do not cancel a Java packet that ends a protocol phase, such as login finished or
-         * finish configuration, unless you send it again soon: nothing more is read until the
-         * phase has changed.
          */
         public static final State HANDLED = new State("HANDLED", null);
         /**
@@ -108,11 +88,9 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
          */
         public static final State UNHANDLED = new State("UNHANDLED", null);
         /**
-         * Indicates that the message has been modified in place but should still be
-         * passed through to the next handler or processing step.
-         * <p>
-         * Not supported on raw packet channels, whose messages are decoded copies: return
-         * {@link #HANDLED} and send the changed message instead.
+         * Indicates that the message has been modified but should still be
+         * passed through to the next handler or processing step. Not supported on
+         * raw packet channels, where the message is a copy.
          */
         public static final State MODIFIED = new State("MODIFIED", null);
 
@@ -124,14 +102,12 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
             this.replacement = replacement;
         }
 
-        // Not public, as only packets can be replaced so far, see Message.PacketWrapped#replace
         static State replace(Message<?> message) {
             return new State("REPLACED", Objects.requireNonNull(message, "message"));
         }
 
         /**
-         * Gets the message to continue with, if this state replaces the original,
-         * see {@link Message.PacketWrapped#replace(Object)}.
+         * Gets the message to continue with, see {@link Message.PacketWrapped#replace(Object)}.
          *
          * @return the replacement, or null if there is none
          */

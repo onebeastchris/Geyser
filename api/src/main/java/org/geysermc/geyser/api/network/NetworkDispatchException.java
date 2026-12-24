@@ -31,9 +31,7 @@ import org.jetbrains.annotations.ApiStatus;
 import java.io.Serial;
 
 /**
- * Thrown by {@link Network#send} if a message can't be encoded, or can't be sent
- * as the packet of its channel. Failures of handlers and message factories are
- * only logged.
+ * Thrown by {@link Network#send} if a message can't be encoded or sent.
  * <p>
  * The original failure is the {@linkplain #getCause() cause}, if there is one.
  * Use {@link #source()} to identify which extension or plugin is at fault.

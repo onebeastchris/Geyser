@@ -272,13 +272,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final GeyserImpl geyser;
     private final UpstreamSession upstream;
     private DownstreamSession downstream;
-    /**
-     * Handles what the Java server sends. Null until connecting to one.
-     */
     private GeyserSessionAdapter downstreamAdapter;
-    /**
-     * Passes all packets of the upstream and downstream session through the handlers of extensions.
-     */
     @Accessors(fluent = true)
     private final GeyserNetwork network;
     /**
@@ -1216,7 +1210,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
         network.defineChannels(SessionDefineNetworkChannelsEvent.State.AUTHENTICATED);
         if (closed) {
-            return; // Extensions can disconnect the player in both events, or the player left in the meantime
+            return;
         }
 
         // Start ticking
@@ -1258,7 +1252,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // We'll handle this since we have the registry data on hand
         downstream.setFlag(MinecraftConstants.SEND_BLANK_KNOWN_PACKS_RESPONSE, false);
 
-        // Our adapter extends the default listener
+        // GeyserSessionAdapter extends the default listener
         protocol.setUseDefaultListeners(false);
         downstreamAdapter = new GeyserSessionAdapter(this, downstream);
         downstream.addListener(downstreamAdapter);
@@ -1481,7 +1475,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             this.waypointCache.tick();
 
             BedrockPacket[] immediatePackets = queuedImmediatelyPackets.toArray(new BedrockPacket[0]);
-            queuedImmediatelyPackets.clear(); // Before sending, as handlers of extensions can cause new ones
+            queuedImmediatelyPackets.clear(); // First, as handlers can queue new ones
             this.upstream.getSession().getPeer().sendPacketsImmediately(0, 0, immediatePackets);
 
             CooldownUtils.tickCooldown(this);

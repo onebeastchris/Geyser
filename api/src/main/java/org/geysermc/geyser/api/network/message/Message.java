@@ -61,7 +61,7 @@ public interface Message<T extends MessageBuffer> {
     }
 
     /**
-     * Represents a packet message that includes a packet ID.
+     * Represents the body of a packet, without its packet ID.
      */
     interface Packet extends PacketBase<MessageBuffer> {
 
@@ -113,12 +113,8 @@ public interface Message<T extends MessageBuffer> {
         P packet();
 
         /**
-         * Continues with the given packet instead of this one, for packets that can't be
-         * changed in place, such as Java packets. Later handlers, and Geyser, see the new
-         * packet once a handler returns this state:
-         * {@code return message.replace(message.packet().withText(text));}
-         * <p>
-         * Only supported on typed packet channels.
+         * Continues with the given packet instead of this one, for example as Java packets are
+         * immutable: {@code return message.replace(message.packet().withText(text));}
          *
          * @param packet the packet to continue with
          * @return the state to return from the handler

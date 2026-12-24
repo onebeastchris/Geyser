@@ -56,9 +56,6 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
     private final GeyserLogger logger = GeyserImpl.getInstance().getLogger();
 
-    /**
-     * Whether the message is for Geyser itself, and not for extensions.
-     */
     public static boolean isForGeyser(GeyserSession session, ClientboundCustomPayloadPacket packet) {
         return session.getGeyser().config().java().authType() == AuthType.FLOODGATE && CHANNELS.contains(packet.getChannel().asString());
     }

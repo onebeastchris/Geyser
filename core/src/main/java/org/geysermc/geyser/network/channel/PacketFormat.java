@@ -26,12 +26,9 @@
 package org.geysermc.geyser.network.channel;
 
 import org.geysermc.geyser.api.network.MessageDirection;
-import org.geysermc.geyser.api.network.NetworkDispatchException;
 
 /**
- * How the packets of one edition are identified, written to bytes and read from them.
- *
- * @param <P> the superclass of all packets of the edition
+ * Identifies, encodes and decodes the packets of one edition.
  */
 interface PacketFormat<P> {
 
@@ -39,20 +36,9 @@ interface PacketFormat<P> {
 
     PacketType typeOf(P packet, MessageDirection direction);
 
-    /**
-     * Writes the body of the packet, without its ID.
-     */
     byte[] encode(P packet);
 
-    /**
-     * Reads the body into a packet that the message factory of an extension made for it.
-     */
     void fill(P packet, byte[] body);
 
-    /**
-     * Reads a packet that an extension has sent as bytes.
-     *
-     * @throws NetworkDispatchException if there can't be such a packet
-     */
     P decode(GeyserRawPacketChannel channel, byte[] body, MessageDirection direction);
 }

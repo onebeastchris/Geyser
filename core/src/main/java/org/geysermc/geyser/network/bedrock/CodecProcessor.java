@@ -93,16 +93,12 @@ import org.geysermc.geyser.session.UpstreamSession;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
 /**
- * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields. The result is only used to read
- * packets from the client, see {@link ClientPacketDecoder}. Packets to the client are always written in full.
+ * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields. Only used to decode packets, see
+ * {@link ClientPacketDecoder}.
  */
 @SuppressWarnings("deprecation")
 public class CodecProcessor {
-    /**
-     * The processed codecs by the original ones, so that all sessions of a version share one.
-     */
     private static final Map<BedrockCodec, BedrockCodec> RESTRICTED_CODECS = new ConcurrentHashMap<>();
 
     /**
@@ -264,11 +260,8 @@ public class CodecProcessor {
         }
     }
 
-    /**
-     * Gets the processed version of the codec.
-     */
     static BedrockCodec restrictedCodec(BedrockCodec codec) {
-        // Used until the version of the client is known, and only has the few packets that are sent before
+        // Used until the client's version is known
         if (codec.getProtocolVersion() == BedrockCompat.CODEC.getProtocolVersion()) {
             return codec;
         }

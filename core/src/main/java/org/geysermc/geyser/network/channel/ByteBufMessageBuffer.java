@@ -30,9 +30,6 @@ import io.netty.buffer.ByteBufUtil;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 
-/**
- * A Netty buffer that is read and written with the given codec.
- */
 record ByteBufMessageBuffer(ByteBufCodec codec, ByteBuf buffer) implements MessageBuffer.Wrapped<ByteBuf> {
     @Override
     public <T> T read(DataType<T> type) {

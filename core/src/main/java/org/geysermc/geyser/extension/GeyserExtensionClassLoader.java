@@ -50,9 +50,6 @@ public class GeyserExtensionClassLoader extends URLClassLoader {
         this.description = description;
     }
 
-    /**
-     * Gets the ID of the extension whose classes this loads.
-     */
     public String extensionId() {
         return this.description.id();
     }

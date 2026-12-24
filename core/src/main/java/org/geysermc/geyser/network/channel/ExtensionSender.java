@@ -37,9 +37,6 @@ import org.geysermc.mcprotocollib.network.packet.Packet;
 
 import java.util.Arrays;
 
-/**
- * Sends packets and messages for extensions. Turns them into what {@link GeyserNetwork} takes, and picks the way there.
- */
 @RequiredArgsConstructor
 final class ExtensionSender {
     private final GeyserNetwork network;
@@ -77,6 +74,9 @@ final class ExtensionSender {
 
     private Object packetOf(Message<?> message, GeyserChannel channel, MessageDirection direction) {
         if (message instanceof Message.PacketWrapped<?, ?> wrapped) {
+            if (channel instanceof TypedPacketChannel && !channel.messageType().isInstance(wrapped.packet())) {
+                throw new IllegalArgumentException("Channel '" + channel.identifier() + "' isn't for a " + wrapped.packet().getClass().getSimpleName());
+            }
             return wrapped.packet();
         }
         if (!(channel instanceof GeyserRawPacketChannel rawChannel)) {

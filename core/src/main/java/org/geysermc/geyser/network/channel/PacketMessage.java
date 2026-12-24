@@ -30,9 +30,6 @@ import org.geysermc.geyser.api.network.message.MessageBuffer;
 
 import java.util.Objects;
 
-/**
- * A message that is a packet object of Cloudburst Protocol or MCProtocolLib.
- */
 public record PacketMessage<T extends MessageBuffer, P>(P packet) implements Message.PacketWrapped<T, P> {
     public PacketMessage {
         Objects.requireNonNull(packet, "packet");

@@ -44,19 +44,12 @@ import org.jetbrains.annotations.ApiStatus;
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
  * <p>
- * Geyser disconnects clients that send a Bedrock packet it has no use for, such
- * as {@code ScriptMessagePacket}, and does not read some others, such as
- * {@code EmoteListPacket}, so handlers get them empty. Once the player is logged
- * in, a serverbound or bidirectional handler on a channel for exactly that packet
- * class, or on a {@link RawPacketChannel} for its ID, makes Geyser accept the
- * packet and read it in full. A channel for a superclass, such as
- * {@code BedrockPacket}, does not, and packets that only servers send are always
- * rejected.
+ * Geyser rejects some packets from Bedrock clients that it has no use for, such as
+ * {@code ScriptMessagePacket}, and doesn't read others. A serverbound handler for exactly that
+ * packet class or ID makes Geyser accept them once the player is logged in.
  * <p>
- * Some platforms relocate libraries that packet classes use: Adventure on Spigot,
- * BungeeCord and ViaProxy, Fastutil on Spigot, Velocity and ViaProxy, and the Bedrock
- * packets themselves on Fabric. Methods with these types can't be called there. Use a
- * {@link RawPacketChannel} if your extension needs them and has to run on every platform.
+ * Fabric relocates the Bedrock packet classes, and other platforms relocate Adventure and
+ * Fastutil. Use a {@link RawPacketChannel} if your extension has to work on all of them.
  *
  * @param <P> the packet class this channel handles
  * @since 2.13.0

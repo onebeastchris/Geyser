@@ -40,12 +40,9 @@ import org.jetbrains.annotations.ApiStatus;
  * cannot infer the packet ID from the class itself, and it must be supplied
  * explicitly.
  * <p>
- * Messages hold the packet body without the packet ID, little-endian on Bedrock
- * channels and big-endian on Java channels. A custom codec only changes how
- * received messages are read. A Bedrock packet sent to the client that Geyser
- * cannot decode, such as one with a packet ID it doesn't know, is sent as written.
- * A serverbound Bedrock handler makes Geyser accept packets with this ID that it
- * otherwise rejects or doesn't read, see {@link PacketChannel}.
+ * Messages hold the packet body without the packet ID, little-endian for Bedrock
+ * and big-endian for Java. Bedrock packets that Geyser doesn't know can be sent to
+ * the client as well.
  *
  * @since 2.13.0
  */

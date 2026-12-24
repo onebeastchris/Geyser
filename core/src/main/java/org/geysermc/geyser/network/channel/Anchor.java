@@ -25,19 +25,7 @@
 
 package org.geysermc.geyser.network.channel;
 
-/**
- * The place of a registration relative to others, instead of by priority.
- *
- * @param before whether it comes before or after the others
- * @param namespace the extension the others belong to
- * @param tag the name of the other registration within the extension, or {@code *} for all of them
- */
 record Anchor(boolean before, String namespace, String tag) {
-
-    /**
-     * @param target the other registration, as given to {@code before} or {@code after}
-     * @param owner the extension a target without a namespace refers to
-     */
     static Anchor of(boolean before, String target, String owner) {
         int separator = target.indexOf(':');
         return separator == -1
@@ -47,10 +35,5 @@ record Anchor(boolean before, String namespace, String tag) {
 
     boolean matches(ChannelRegistration<?> registration) {
         return tag.equals("*") ? namespace.equals(registration.owner()) : registration.name().equals(namespace + ":" + tag);
-    }
-
-    @Override
-    public String toString() {
-        return (before ? "before " : "after ") + namespace + ":" + tag;
     }
 }

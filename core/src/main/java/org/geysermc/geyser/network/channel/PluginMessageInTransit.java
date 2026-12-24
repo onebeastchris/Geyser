@@ -30,9 +30,6 @@ import org.geysermc.geyser.api.network.message.Message;
 
 import java.util.List;
 
-/**
- * A plugin message passing the handlers of its channel.
- */
 final class PluginMessageInTransit extends InTransit<byte[]> {
     private final PluginChannel channel;
     private final byte[] data;

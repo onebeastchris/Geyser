@@ -37,18 +37,9 @@ import org.geysermc.geyser.api.network.message.MessageCodec;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-/**
- * Reads and writes Netty buffers in the byte order of either edition.
- */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ByteBufCodec implements MessageCodec<MessageBuffer.Wrapped<ByteBuf>> {
-    /**
-     * As used by Java Edition.
-     */
     public static final ByteBufCodec BIG_ENDIAN = new ByteBufCodec(false);
-    /**
-     * As used by Bedrock Edition.
-     */
     public static final ByteBufCodec LITTLE_ENDIAN = new ByteBufCodec(true);
 
     private final boolean littleEndian;
@@ -117,7 +108,6 @@ public final class ByteBufCodec implements MessageCodec<MessageBuffer.Wrapped<By
     public String readString(MessageBuffer.Wrapped<ByteBuf> buffer, int maxLength) {
         int bytes = readUnsignedVarInt(buffer);
         int bytesLeft = buffer.buffer().readableBytes();
-        // Negative if the length doesn't fit in an int
         if (bytes < 0 || bytes > bytesLeft) {
             throw new IllegalArgumentException("String of " + Integer.toUnsignedString(bytes) + " bytes exceeds the " + bytesLeft + " bytes left");
         }
@@ -218,9 +208,6 @@ public final class ByteBufCodec implements MessageCodec<MessageBuffer.Wrapped<By
         return new ByteBufMessageBuffer(this, Unpooled.buffer());
     }
 
-    /**
-     * Copies the data, so the buffer can be written to as well.
-     */
     @Override
     public MessageBuffer.Wrapped<ByteBuf> createBuffer(byte[] data) {
         return new ByteBufMessageBuffer(this, Unpooled.buffer(data.length).writeBytes(data));

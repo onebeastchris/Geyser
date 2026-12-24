@@ -31,7 +31,8 @@ import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.message.Message;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,22 +40,16 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * Everything that extensions have registered on a connection. Immutable, as packets pass the handlers while others
- * register.
+ * Everything extensions registered for a session. Immutable, as packets are handled while others register.
  */
 final class Registrations {
     static final Registrations EMPTY = new Registrations(List.of());
 
-    /**
-     * In the order they were registered.
-     */
     private final List<ChannelRegistration<?>> registrations;
-    /**
-     * Looking through all channels for every packet would make each packet slower with every channel.
-     */
     private final Map<PacketType, List<ChannelRegistration<?>>> handlersByPacket = new ConcurrentHashMap<>();
 
     private Registrations(List<ChannelRegistration<?>> registrations) {
@@ -73,34 +68,12 @@ final class Registrations {
         return registrations.stream().map(ChannelRegistration::channel).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    /**
-     * Gets what handles this type of packet, on all channels it matches, in the order it runs.
-     */
-    List<ChannelRegistration<?>> handlers(PacketType type) {
-        return handlersByPacket.computeIfAbsent(type, ignored -> on(channel -> channel.matches(type), type.direction()).handlers());
-    }
-
-    /**
-     * Gets what handles plugin messages on this channel, in the order it runs. Not remembered, as the server can send
-     * them on any number of channels.
-     */
-    List<ChannelRegistration<?>> handlers(PluginChannel channel, MessageDirection direction) {
-        return on(channel::equals, direction).handlers();
-    }
-
-    private HandlerOrder on(Predicate<GeyserChannel> channels, MessageDirection direction) {
-        return new HandlerOrder(registrations.stream().filter(registration -> channels.test(registration.channel())).toList(), direction);
-    }
-
     boolean hasName(GeyserChannel channel, String name) {
         return registrations.stream().anyMatch(registration -> registration.channel().equals(channel) && registration.name().equals(name));
     }
 
     /**
-     * Finds a registration that has the type of the message.
-     *
-     * @param channel the channel the message is sent on. A registration of that very object is preferred over one of an
-     *                equal channel, which another extension may have made
+     * Finds a registration for the type of the message, preferably the one made with this very channel object.
      */
     @Nullable ChannelRegistration<?> registrationFor(GeyserChannel channel, Message<?> message) {
         List<ChannelRegistration<?>> suitable = registrations.stream()
@@ -111,32 +84,61 @@ final class Registrations {
             .orElse(null);
     }
 
-    /**
-     * Logs which registrations have an anchor that doesn't lead anywhere. Not known before everything is registered.
-     */
-    void logUnusedAnchors(GeyserLogger logger) {
-        for (ChannelRegistration<?> registration : registrations) {
-            Anchor anchor = registration.anchor();
-            // Handlers on other channels can have the same names, and ask for another order there
-            if (anchor == null || isAnchored(registration, registration.channel()::equals) || isAnchored(registration, channel -> true)) {
-                continue;
-            }
+    List<ChannelRegistration<?>> handlers(PacketType type) {
+        return handlersByPacket.computeIfAbsent(type, ignored -> handlers(channel -> channel.matches(type), type.direction()));
+    }
 
-            String message = "Handler '" + registration.name() + "' on channel '" + registration.channel().identifier() + "' is placed by priority, "
-                + "as '" + anchor + "' matches no other handler or leads back to it";
-            // Another extension may not be installed, but one should know its own handlers
-            if (anchor.namespace().equals(registration.owner())) {
-                logger.warning(message);
-            } else {
-                logger.debug(message);
-            }
+    List<ChannelRegistration<?>> handlers(PluginChannel channel, MessageDirection direction) {
+        return handlers(channel::equals, direction); // Not cached, as the server can send on any number of channels
+    }
+
+    private List<ChannelRegistration<?>> handlers(Predicate<GeyserChannel> channels, MessageDirection direction) {
+        List<ChannelRegistration<?>> handlers = registrations.stream()
+            .filter(registration -> registration.handles(direction) && channels.test(registration.channel()))
+            .sorted(Comparator.comparingInt(registration -> -registration.priority(direction)))
+            .collect(Collectors.toCollection(ArrayList::new));
+
+        // A handler can be anchored to one that is moved later. The limit is for anchors that contradict each other
+        boolean moved = true;
+        for (int i = 0; i < handlers.size() && moved; i++) {
+            moved = moveAnchored(handlers);
+        }
+        return handlers;
+    }
+
+    private static boolean moveAnchored(List<ChannelRegistration<?>> handlers) {
+        List<ChannelRegistration<?>> previous = List.copyOf(handlers);
+        previous.stream().filter(handler -> handler.anchor() != null && handler.anchor().before()).forEach(handler -> move(handler, handlers));
+        // The other way around, so that handlers after the same one stay in order
+        previous.reversed().stream().filter(handler -> handler.anchor() != null && !handler.anchor().before()).forEach(handler -> move(handler, handlers));
+        return !previous.equals(handlers);
+    }
+
+    private static void move(ChannelRegistration<?> handler, List<ChannelRegistration<?>> handlers) {
+        boolean before = handler.anchor().before();
+        IntStream others = IntStream.range(0, handlers.size()).filter(i -> handlers.get(i) != handler && handler.anchor().matches(handlers.get(i)));
+        int from = handlers.indexOf(handler);
+        int to = (before ? others.min() : others.max()).orElse(from);
+        if (before ? from > to : from < to) {
+            handlers.remove(from);
+            handlers.add(to, handler);
         }
     }
 
-    /**
-     * Whether the anchor of this registration counts among the handlers on these channels.
-     */
-    private boolean isAnchored(ChannelRegistration<?> registration, Predicate<GeyserChannel> channels) {
-        return Arrays.stream(MessageDirection.values()).anyMatch(direction -> on(channels, direction).isAnchored(registration));
+    void logMissingAnchors(GeyserLogger logger) {
+        for (ChannelRegistration<?> registration : registrations) {
+            Anchor anchor = registration.anchor();
+            if (anchor == null || registrations.stream().anyMatch(other -> other != registration && anchor.matches(other))) {
+                continue;
+            }
+
+            String message = "Handler '" + registration.name() + "' on channel '" + registration.channel().identifier() + "' goes by priority, "
+                + "as there is no handler '" + anchor.namespace() + ":" + anchor.tag() + "'";
+            if (anchor.namespace().equals(registration.owner())) {
+                logger.warning(message);
+            } else {
+                logger.debug(message); // The other extension may not be installed
+            }
+        }
     }
 }

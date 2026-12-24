@@ -30,12 +30,7 @@ import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.ProtocolState;
 
 /**
- * Everything about a packet that decides which handlers it passes.
- *
- * @param direction where the packet goes
- * @param packetClass the class of the packet
- * @param state the protocol state the ID belongs to, or null for Bedrock packets
- * @param id the packet ID, or {@link #NO_ID} if the client's version or the protocol state doesn't have such a packet
+ * What decides which channels a packet matches.
  */
 record PacketType(MessageDirection direction, Class<?> packetClass, @Nullable ProtocolState state, int id) {
     static final int NO_ID = -1;

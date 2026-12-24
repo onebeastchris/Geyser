@@ -38,14 +38,8 @@ import org.geysermc.geyser.api.network.NetworkDispatchException;
 
 import java.util.Arrays;
 
-/**
- * Bedrock packets in the version of the client.
- */
 @RequiredArgsConstructor
 final class BedrockPacketFormat implements PacketFormat<BedrockPacket> {
-    /**
-     * Knows the version of the client, which changes during the login.
-     */
     private final BedrockPacketCodec codec;
 
     @Override
@@ -74,7 +68,7 @@ final class BedrockPacketFormat implements PacketFormat<BedrockPacket> {
     }
 
     @Override
-    @SuppressWarnings("unchecked") // The definition is the one for the class of the packet
+    @SuppressWarnings("unchecked")
     public void fill(BedrockPacket packet, byte[] body) {
         BedrockPacketDefinition<BedrockPacket> definition = (BedrockPacketDefinition<BedrockPacket>) codec.getCodec().getPacketDefinition(packet.getClass());
         if (definition == null) {
@@ -83,14 +77,11 @@ final class BedrockPacketFormat implements PacketFormat<BedrockPacket> {
         definition.getSerializer().deserialize(Unpooled.wrappedBuffer(body), codec.getHelper(), packet);
     }
 
-    /**
-     * Clientbound bytes that Geyser can't read are sent as they are, as the client may know more packets than Geyser.
-     */
     @Override
     public BedrockPacket decode(GeyserRawPacketChannel channel, byte[] body, MessageDirection direction) {
         try {
             BedrockPacket packet = decodeFully(channel.packetId(), body);
-            // Things Geyser doesn't know, such as a block or entity data, can get lost without an error
+            // What Geyser doesn't know, such as a block, is lost without an error. The client may know it
             if (direction == MessageDirection.CLIENTBOUND && !Arrays.equals(encode(packet), body)) {
                 throw new IllegalArgumentException("Geyser would send other bytes for " + packet.getClass().getSimpleName());
             }

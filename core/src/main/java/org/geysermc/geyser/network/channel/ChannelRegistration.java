@@ -37,24 +37,10 @@ import org.geysermc.geyser.api.network.message.MessagePriority;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * What an extension has registered on a channel under one name.
- *
- * @param name the full name, including the owner
- * @param owner the ID of the extension
- * @param channel the channel it is on
- * @param format how to read the messages. Not needed on typed packet channels, which give the packet itself
- * @param anchor where to place the handlers, or null to go by priority
- * @param handlers the handler for each direction. Both can have the same one, and there are none on a channel that is
- *                 only used to send
- */
 record ChannelRegistration<M extends Message<?>>(String name, String owner, GeyserChannel channel, @Nullable MessageFormat<?> format,
                                                  @Nullable Anchor anchor, Map<MessageDirection, Handler> handlers
 ) implements SessionDefineNetworkChannelsEvent.Registration<M> {
 
-    /**
-     * @param loggedFailures the kinds of failures that have been logged
-     */
     record Handler(MessageHandler<?> function, MessagePriority priority, Set<Class<?>> loggedFailures) {
     }
 
@@ -66,32 +52,18 @@ record ChannelRegistration<M extends Message<?>>(String name, String owner, Geys
         return handlers.get(direction).priority().value();
     }
 
-    boolean isAnchoredBefore(ChannelRegistration<?> other) {
-        return anchor != null && anchor.before() && anchor.matches(other);
-    }
-
-    boolean isAnchoredAfter(ChannelRegistration<?> other) {
-        return anchor != null && !anchor.before() && anchor.matches(other);
-    }
-
-    /**
-     * Whether the handlers get a message that is read from bytes, instead of the packet itself.
-     */
     boolean readsBytes() {
         return !(channel instanceof TypedPacketChannel);
     }
 
-    @SuppressWarnings("unchecked") // The builder only takes handlers for the messages its channel and factory give
+    @SuppressWarnings("unchecked")
     MessageHandler.@Nullable State handle(Message<?> message, MessageDirection direction) {
         return ((MessageHandler<Message<?>>) handlers.get(direction).function()).handle(message, direction);
     }
 
-    /**
-     * Logs that a handler failed. Only its first failure of a kind is an error, as a broken handler can fail on every
-     * packet.
-     */
     void logFailure(GeyserLogger logger, MessageDirection direction, Throwable failure) {
         String message = new NetworkDispatchException(owner, "Handler '" + name + "' failed on channel '" + channel.identifier() + "'", failure).getMessage();
+        // Broken handlers can fail on every packet, so only the first failure of a kind is an error
         if (handlers.get(direction).loggedFailures().add(failure.getClass())) {
             logger.error(message, failure);
         } else {

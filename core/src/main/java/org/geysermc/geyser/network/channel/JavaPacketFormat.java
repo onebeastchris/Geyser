@@ -40,9 +40,6 @@ import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 
-/**
- * Java packets, whose IDs depend on the protocol state of the connection.
- */
 @RequiredArgsConstructor
 final class JavaPacketFormat implements PacketFormat<Packet>, JavaState {
     private final GeyserSession session;
@@ -85,7 +82,7 @@ final class JavaPacketFormat implements PacketFormat<Packet>, JavaState {
             PacketRegistry registry = registry(state);
             return direction == MessageDirection.CLIENTBOUND ? registry.getClientboundId(packet) : registry.getServerboundId(packet);
         } catch (IllegalArgumentException e) {
-            return PacketType.NO_ID; // Sent by an extension in a state that doesn't have the packet
+            return PacketType.NO_ID; // Not a packet of this state
         }
     }
 
@@ -98,7 +95,7 @@ final class JavaPacketFormat implements PacketFormat<Packet>, JavaState {
 
     @Override
     public void fill(Packet packet, byte[] body) {
-        // Java packets can't change, so the message factory has already read it
+        // Java packets are immutable, so the factory has already read it
     }
 
     @Override

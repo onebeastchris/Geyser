@@ -32,10 +32,7 @@ import org.geysermc.geyser.api.network.message.Message;
 import java.util.List;
 
 /**
- * A packet or plugin message on its way through the handlers, and the messages they see of it. After a handler has
- * changed or replaced it, a new one goes on.
- *
- * @param <C> the type of the content, which is what Geyser itself handles
+ * A packet or plugin message on its way through the handlers. Changing or replacing it gives a new one.
  */
 abstract class InTransit<C> {
     private final MessageDirection direction;
@@ -51,16 +48,10 @@ abstract class InTransit<C> {
 
     abstract C content();
 
-    /**
-     * Gets what handles this, in the order it runs.
-     */
     abstract List<ChannelRegistration<?>> handlers(Registrations registrations);
 
     protected abstract byte[] encode();
 
-    /**
-     * Gets the content as bytes. Only encoded once a handler needs it.
-     */
     final byte[] bytes() {
         if (bytes == null) {
             bytes = encode();
@@ -68,20 +59,11 @@ abstract class InTransit<C> {
         return bytes;
     }
 
-    /**
-     * Gets what the handler sees of this. Each one gets its own message, so it can't change what others see by accident.
-     */
     Message<?> messageFor(ChannelRegistration<?> handler) {
         return handler.format().decode(bytes());
     }
 
-    /**
-     * Goes on after the handler has changed the message it got.
-     */
     abstract InTransit<C> modified(ChannelRegistration<?> handler, Message<?> message);
 
-    /**
-     * Goes on with what the handler gave instead.
-     */
     abstract InTransit<C> replaced(ChannelRegistration<?> handler, Message<?> replacement);
 }

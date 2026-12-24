@@ -34,6 +34,7 @@ import org.cloudburstmc.protocol.bedrock.packet.AddVolumeEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
 import org.cloudburstmc.protocol.bedrock.packet.LabTablePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ScriptMessagePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetTimePacket;
 import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
@@ -367,6 +368,7 @@ class SendingTest {
             Network network = connection.session().network();
             RawBody body = new RawBody(new byte[0]);
             assertThrows(IllegalArgumentException.class, () -> network.send(PacketChannel.bedrock(A, TextPacket.class), body, CLIENTBOUND));
+            assertThrows(IllegalArgumentException.class, () -> network.send(PacketChannel.bedrock(A, SetTimePacket.class), Message.Packet.of(TestMessages.text("hello")), CLIENTBOUND));
             assertThrows(IllegalArgumentException.class, () -> network.send(NetworkChannel.of(A, "chat", RawBody.class), body, SERVERBOUND));
             assertThrows(IllegalArgumentException.class, () -> network.sendPacket(A, "hello", CLIENTBOUND));
             assertThrows(IllegalArgumentException.class, () -> network.sendPacket(A, null, CLIENTBOUND));

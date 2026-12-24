@@ -54,8 +54,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * Listens to the Java connection. Extends the listener of MCProtocolLib, so that extensions can handle packets before it
- * acts on them.
+ * Extends MCProtocolLib's own listener, so that extensions get packets before it switches protocol states.
  */
 public class GeyserSessionAdapter extends ClientListener {
 
@@ -239,11 +238,8 @@ public class GeyserSessionAdapter extends ClientListener {
         this.session.network().fromServer(this, packet);
     }
 
-    /**
-     * Handles a packet that has passed the handlers of extensions.
-     */
     public void handle(Packet packet) {
-        // Switches the protocol state if needed, so that the packet is translated in the correct one
+        // First, so that packets are translated in the correct protocol state
         super.packetReceived(connection, packet);
         Registries.JAVA_PACKET_TRANSLATORS.translate(packet.getClass(), packet, session, true);
     }

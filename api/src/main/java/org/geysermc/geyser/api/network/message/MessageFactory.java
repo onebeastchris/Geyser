@@ -36,8 +36,7 @@ import org.jetbrains.annotations.ApiStatus;
  */
 @FunctionalInterface
 @ApiStatus.Experimental
-// M is bounded by define(...) instead: a bound here stops javac from inferring
-// define(channel, codec, MyMessage::new) when MyMessage has more than one constructor
+// With a bound on M, javac can't infer define(channel, codec, MyMessage::new) if MyMessage has several constructors
 public interface MessageFactory<T extends MessageBuffer, M> {
 
     /**

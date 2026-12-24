@@ -32,9 +32,6 @@ import org.geysermc.geyser.api.network.message.MessageFactory;
 
 import java.util.Objects;
 
-/**
- * How the messages of a registration are read from bytes and written to them.
- */
 public record MessageFormat<T extends MessageBuffer>(MessageCodec<T> codec, MessageFactory<T, ? extends Message<T>> factory) {
 
     Message<T> decode(byte[] data) {
@@ -45,7 +42,7 @@ public record MessageFormat<T extends MessageBuffer>(MessageCodec<T> codec, Mess
         return encode(codec, message);
     }
 
-    @SuppressWarnings("unchecked") // The channel an extension sends a message on says which buffer the message takes
+    @SuppressWarnings("unchecked")
     static <T extends MessageBuffer> byte[] encode(MessageCodec<T> codec, Message<?> message) {
         T buffer = codec.createBuffer();
         ((Message<T>) message).encode(buffer);

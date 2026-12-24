@@ -38,18 +38,12 @@ import org.geysermc.geyser.impl.IdentifierImpl;
 
 import java.util.Locale;
 
-/**
- * A channel for the bytes of packets with an ID.
- */
 @Getter
 @Accessors(fluent = true)
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @RequiredArgsConstructor
 public final class GeyserRawPacketChannel implements RawPacketChannel, GeyserChannel {
     private final String extensionId;
-    /**
-     * The protocol state the ID belongs to, or null for Bedrock, where IDs are always the same.
-     */
     @EqualsAndHashCode.Include
     private final @Nullable ProtocolState state;
     @EqualsAndHashCode.Include

@@ -41,27 +41,18 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-/**
- * Collects what an extension registers on a channel, and adds it to the network once it is complete.
- */
 public final class RegistrationBuilder<M extends Message<? extends MessageBuffer>> implements Builder.Initial<M>, Builder.Pipeline {
     private final GeyserNetwork network;
     private final GeyserChannel channel;
     private final @Nullable MessageFormat<?> format;
 
     private final Map<MessageDirection, ChannelRegistration.Handler> handlers = new EnumMap<>(MessageDirection.class);
-    /**
-     * The class of the first handler, as the extension gave it.
-     */
     private @Nullable Class<?> handlerClass;
     private @Nullable String tag;
     private @Nullable String before;
     private @Nullable String after;
     private @Nullable ChannelRegistration<M> registration;
 
-    /**
-     * @param format how to read messages from bytes. Not needed on typed packet channels, which give the packet itself
-     */
     public RegistrationBuilder(GeyserNetwork network, GeyserChannel channel, @Nullable MessageFormat<?> format) {
         this.network = network;
         this.channel = channel;
@@ -160,11 +151,8 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
         return new ChannelRegistration<>(name(others), owner(), channel, format, anchor(), Map.copyOf(handlers));
     }
 
-    /**
-     * The ID of the extension that registers this. Any extension can use the channel of a plugin, so there only the code
-     * it gave tells which one it is.
-     */
     private String owner() {
+        // Any extension can use a plugin's channel, so there it's the one whose code this is
         if (channel.isPacket()) {
             return channel.extensionId();
         }
@@ -190,7 +178,7 @@ public final class RegistrationBuilder<M extends Message<? extends MessageBuffer
     }
 
     private String baseName() {
-        // Anonymous classes have no name, and Java generates one with a $ for lambdas and proxies
+        // Not for lambdas and anonymous classes
         boolean hasName = handlerClass != null && !handlerClass.getSimpleName().isEmpty() && !handlerClass.getSimpleName().contains("$");
         return (hasName ? handlerClass : channel.messageType()).getSimpleName();
     }

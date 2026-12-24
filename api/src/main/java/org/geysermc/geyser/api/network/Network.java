@@ -57,19 +57,12 @@ public interface Network {
     Set<NetworkChannel> registeredChannels();
 
     /**
-     * Sends a message to this connection on the specified channel. Plugin messages can only
-     * be sent serverbound, and only on a channel that is registered with their type.
+     * Sends a message to this connection on the specified channel, from any thread. Plugin
+     * messages can only be sent serverbound, on a channel registered with their type.
      * <p>
-     * Packets sent this way pass through the handlers registered for them, like Netty's
-     * {@code ctx.write}: only handlers placed after the last handler of the extension that
-     * owns {@code channel} run. So an extension can cancel a packet and send it again later,
-     * or send a packet from its own handler, without its handlers seeing it twice. Handlers of
-     * other extensions placed between two handlers of the sender are skipped as well.
-     * <p>
-     * Can be called from any thread. Messages are moved to the thread their handlers run on
-     * (see {@link org.geysermc.geyser.api.network.message.MessageHandler}), so they may be
-     * processed after this method returns. If it is called on that thread, they are processed
-     * before it returns.
+     * The message then passes the handlers that come after the last one of the sending
+     * extension. So an extension doesn't see its own messages, and can cancel a packet and
+     * send it again later.
      *
      * @param channel the channel to send the message on
      * @param message the message to send
@@ -81,11 +74,9 @@ public interface Network {
     <T extends MessageBuffer> void send(NetworkChannel channel, Message<T> message, MessageDirection direction, MessageFlag... flags);
 
     /**
-     * Sends a packet to this connection. Like {@link #send}, only handlers placed after
-     * the last handler of {@code sender} run.
+     * Sends a packet to this connection, like {@link #send}. No channel is needed.
      * <p>
-     * Packets that hold a buffer are released once they are sent, so call {@code retain()} on
-     * them before keeping one or sending it more than once.
+     * Packets with a buffer are released once sent, so {@code retain()} them to send them again.
      *
      * @param sender the extension sending the packet
      * @param packet a Bedrock packet (Cloudburst Protocol) or a Java packet (MCProtocolLib)
