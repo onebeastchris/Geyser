@@ -29,6 +29,7 @@ import io.netty.channel.EventLoop;
 import org.cloudburstmc.protocol.bedrock.packet.ServerboundDiagnosticsPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.erosion.ErosionCancellationException;
+import org.geysermc.geyser.network.channel.HandlerRun;
 import org.geysermc.geyser.registry.loader.RegistryLoaders;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -148,7 +149,7 @@ public class PacketTranslatorRegistry<T> extends AbstractMappedRegistry<Class<? 
             if (canRunImmediately || !translator.shouldExecuteInEventLoop() || eventLoop.inEventLoop()) {
                 translate0(session, translator, packet);
             } else {
-                eventLoop.execute(() -> translate0(session, translator, packet));
+                eventLoop.execute(HandlerRun.withinCurrentCall(() -> translate0(session, translator, packet)));
             }
             return true;
         } else {

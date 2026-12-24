@@ -43,24 +43,31 @@ import org.geysermc.mcprotocollib.network.event.session.ConnectedEvent;
 import org.geysermc.mcprotocollib.network.event.session.DisconnectedEvent;
 import org.geysermc.mcprotocollib.network.event.session.PacketErrorEvent;
 import org.geysermc.mcprotocollib.network.event.session.PacketSendingEvent;
-import org.geysermc.mcprotocollib.network.event.session.SessionAdapter;
 import org.geysermc.mcprotocollib.network.packet.Packet;
+import org.geysermc.mcprotocollib.protocol.ClientListener;
 import org.geysermc.mcprotocollib.protocol.data.UnexpectedEncryptionException;
+import org.geysermc.mcprotocollib.protocol.data.handshake.HandshakeIntent;
 import org.geysermc.mcprotocollib.protocol.packet.handshake.serverbound.ClientIntentionPacket;
 
 import java.net.ConnectException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-public class GeyserSessionAdapter extends SessionAdapter {
+/**
+ * Extends MCProtocolLib's own listener, so that extensions get packets before it switches protocol states.
+ */
+public class GeyserSessionAdapter extends ClientListener {
 
     private final GeyserImpl geyser;
     private final GeyserSession session;
+    private final Session connection;
     private final boolean floodgate;
     private final String locale;
 
-    public GeyserSessionAdapter(GeyserSession session) {
+    public GeyserSessionAdapter(GeyserSession session, Session connection) {
+        super(HandshakeIntent.LOGIN, Boolean.getBoolean("Geyser.ValidateDecompression"));
         this.session = session;
+        this.connection = connection;
         this.floodgate = session.remoteServer().authType() == AuthType.FLOODGATE;
         this.geyser = GeyserImpl.getInstance();
         this.locale = session.locale();
@@ -124,6 +131,8 @@ public class GeyserSessionAdapter extends SessionAdapter {
 
     @Override
     public void connected(ConnectedEvent event) {
+        super.connected(event);
+
         session.loggingIn = false;
         session.loggedIn = true;
 
@@ -226,7 +235,13 @@ public class GeyserSessionAdapter extends SessionAdapter {
 
     @Override
     public void packetReceived(Session session, Packet packet) {
-        Registries.JAVA_PACKET_TRANSLATORS.translate(packet.getClass(), packet, this.session, true);
+        this.session.network().fromServer(this, packet);
+    }
+
+    public void handle(Packet packet) {
+        // First, so that packets are translated in the correct protocol state
+        super.packetReceived(connection, packet);
+        Registries.JAVA_PACKET_TRANSLATORS.translate(packet.getClass(), packet, session, true);
     }
 
     @Override

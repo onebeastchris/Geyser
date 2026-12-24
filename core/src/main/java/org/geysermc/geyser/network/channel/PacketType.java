@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,37 +23,19 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.NetworkChannel;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.network.MessageDirection;
+import org.geysermc.geyser.api.network.ProtocolState;
 
-public abstract class BaseNetworkChannel implements NetworkChannel {
-    private final Class<?> messageType;
+/**
+ * What decides which channels a packet matches.
+ */
+record PacketType(MessageDirection direction, Class<?> packetClass, @Nullable ProtocolState state, int id) {
+    static final int NO_ID = -1;
 
-    public BaseNetworkChannel(Class<?> messageType) {
-        this.messageType = messageType;
-    }
-
-    /**
-     * Gets the type of message this channel handles.
-     *
-     * @return the message type
-     */
-    @NonNull
-    public Class<?> messageType() {
-        return messageType;
-    }
-
-    // Plugin channels share one pipeline per identifier, whichever extension or message type defined them
-    @Override
-    public boolean equals(Object o) {
-        return o instanceof BaseNetworkChannel that && !this.isPacket() && !that.isPacket()
-                && this.identifier().toString().equals(that.identifier().toString());
-    }
-
-    @Override
-    public int hashCode() {
-        return this.identifier().toString().hashCode();
+    boolean isJava() {
+        return state != null;
     }
 }

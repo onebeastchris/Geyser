@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,26 +23,34 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
+import lombok.AccessLevel;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.Accessors;
+import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.PacketChannel;
 import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.impl.IdentifierImpl;
 
-import java.util.Objects;
+import java.util.Locale;
 
-public class PacketChannelImpl extends ExternalNetworkChannel implements PacketChannel {
+@Getter
+@Accessors(fluent = true)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@RequiredArgsConstructor
+public final class TypedPacketChannel<P> implements PacketChannel<P>, GeyserChannel {
+    private final String extensionId;
+    @Getter(AccessLevel.NONE)
+    @EqualsAndHashCode.Include
     private final boolean java;
+    @EqualsAndHashCode.Include
+    private final Class<P> messageType;
 
-    public PacketChannelImpl(@NonNull Identifier identifier, boolean java, @NonNull Class<?> packetType) {
-        super(identifier, packetType);
-
-        this.java = java;
-    }
-
-    @Override
-    public boolean isJava() {
-        return this.java;
+    public TypedPacketChannel(Extension extension, String edition, Class<P> packetClass) {
+        this(extension.description().id(), edition.equals("java"), packetClass);
     }
 
     @Override
@@ -50,15 +58,23 @@ public class PacketChannelImpl extends ExternalNetworkChannel implements PacketC
         return true;
     }
 
-    // Typed packet channels share one pipeline per edition and packet class, whichever extension defined them
     @Override
-    public boolean equals(Object o) {
-        return o != null && o.getClass() == this.getClass() && this.java == ((PacketChannelImpl) o).java
-                && this.messageType() == ((PacketChannelImpl) o).messageType();
+    public boolean isJava() {
+        return java;
     }
 
     @Override
-    public int hashCode() {
-        return Objects.hash(this.java, this.messageType());
+    public boolean matches(PacketType type) {
+        return java == type.isJava() && messageType.isAssignableFrom(type.packetClass());
+    }
+
+    @Override
+    public Identifier identifier() {
+        return IdentifierImpl.of(extensionId, (java ? "java/" : "bedrock/") + messageType.getSimpleName().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
+    public String toString() {
+        return identifier().toString();
     }
 }

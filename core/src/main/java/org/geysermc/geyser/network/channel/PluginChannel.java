@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,51 +23,43 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.experimental.Accessors;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.impl.IdentifierImpl;
 
+@Getter
+@Accessors(fluent = true)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+public final class PluginChannel implements GeyserChannel {
+    private final @Nullable String extensionId;
+    @EqualsAndHashCode.Include
+    private final Identifier identifier;
+    private final Class<?> messageType;
 
-/**
- * Represents a network channel associated with an extension.
- */
-public class ExtensionNetworkChannel extends BaseNetworkChannel {
-    private final Extension extension;
-    private final String channel;
-
-    public ExtensionNetworkChannel(@NonNull Extension extension, @NonNull String channel, @NonNull Class<?> messageType) {
-        super(messageType);
-
-        this.extension = extension;
-        this.channel = channel;
+    public PluginChannel(Identifier identifier, Class<?> messageType) {
+        this(null, identifier, messageType);
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @NonNull
-    public Identifier identifier() {
-        return Identifier.of(this.extension.description().id(), this.channel);
+    public PluginChannel(Extension extension, String channel, Class<?> messageType) {
+        this(extension.description().id(), IdentifierImpl.of(extension.description().id(), channel), messageType);
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public boolean isPacket() {
         return false;
     }
 
-
     @Override
     public String toString() {
-        return "ExtensionNetworkChannel{" +
-                "extension=" + this.extension.description().id() +
-                ", channel='" + this.channel + '\'' +
-                ", messageType=" + this.messageType() +
-                '}';
+        return identifier.toString();
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,41 +23,20 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network.message;
+package org.geysermc.geyser.network.channel;
 
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.message.DataType;
+import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
-import org.geysermc.geyser.api.network.message.MessageCodec;
 
-public record ByteBufMessageBuffer(MessageCodec<ByteBufMessageBuffer> codec, ByteBuf buffer) implements MessageBuffer.Wrapped<ByteBuf> {
+import java.util.Objects;
 
-    public ByteBufMessageBuffer(MessageCodec<ByteBufMessageBuffer> codec) {
-        this(codec, Unpooled.buffer());
+public record PacketMessage<T extends MessageBuffer, P>(P packet) implements Message.PacketWrapped<T, P> {
+    public PacketMessage {
+        Objects.requireNonNull(packet, "packet");
     }
 
     @Override
-    public <T> @NonNull T read(@NonNull DataType<T> type) {
-        return type.read(this.codec, this);
-    }
-
-    @Override
-    public <T> void write(@NonNull DataType<T> type, @NonNull T value) {
-        type.write(this.codec, this, value);
-    }
-
-    @Override
-    public byte @NonNull [] serialize() {
-        byte[] bytes = new byte[this.buffer.readableBytes()];
-        this.buffer.readBytes(bytes);
-        this.buffer.clear(); // Clear the buffer after serialization
-        return bytes;
-    }
-
-    @Override
-    public int length() {
-        return this.buffer.readableBytes();
+    public void encode(T buffer) {
+        throw new UnsupportedOperationException("Geyser sends the packet itself, as its bytes depend on the version of the client");
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -48,19 +48,25 @@ import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 @Translator(packet = ClientboundCustomPayloadPacket.class)
 public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCustomPayloadPacket> {
+    private static final Set<String> CHANNELS = Set.of(Constants.PLUGIN_MESSAGE, PluginMessageChannels.FORM, PluginMessageChannels.TRANSFER, PluginMessageChannels.PACKET);
+
     private final GeyserLogger logger = GeyserImpl.getInstance().getLogger();
+
+    public static boolean isForGeyser(GeyserSession session, ClientboundCustomPayloadPacket packet) {
+        return session.getGeyser().config().java().authType() == AuthType.FLOODGATE && CHANNELS.contains(packet.getChannel().asString());
+    }
 
     @Override
     public void translate(GeyserSession session, ClientboundCustomPayloadPacket packet) {
-        String channel = packet.getChannel().asString();
-
-        if (session.getGeyser().config().java().authType() != AuthType.FLOODGATE) {
-            this.handleNetworkChannels(session, packet, channel);
+        if (!isForGeyser(session, packet)) {
             return;
         }
+
+        String channel = packet.getChannel().asString();
 
         if (channel.equals(Constants.PLUGIN_MESSAGE)) {
             ByteBuf buf = Unpooled.wrappedBuffer(packet.getData());
@@ -147,11 +153,6 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
                 session.sendUpstreamPacket(toSend);
             });
-            default -> this.handleNetworkChannels(session, packet, channel);
         }
-    }
-
-    private void handleNetworkChannels(GeyserSession session, ClientboundCustomPayloadPacket packet, String channel) {
-        session.getNetwork().handleCustomPayload(channel, packet.getData());
     }
 }

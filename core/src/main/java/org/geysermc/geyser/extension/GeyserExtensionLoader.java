@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -415,7 +415,12 @@ public class GeyserExtensionLoader extends ExtensionLoader {
     @NonNull
     @Override
     protected ExtensionDescription description(@NonNull Extension extension) {
-        return this.extensionContainers.get(extension).description();
+        GeyserExtensionContainer container = this.extensionContainers.get(extension);
+        if (container == null) {
+            // Still being constructed, e.g. a field creates a network channel
+            return ((GeyserExtensionClassLoader) extension.getClass().getClassLoader()).description();
+        }
+        return container.description();
     }
 
     @NonNull

@@ -26,13 +26,26 @@
 package org.geysermc.geyser.network.bedrock;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import lombok.Getter;
+import lombok.Setter;
+import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
 import org.cloudburstmc.protocol.bedrock.BedrockSessionFactory;
+import org.cloudburstmc.protocol.bedrock.netty.BedrockPacketWrapper;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.network.channel.GeyserNetwork;
 
 import java.net.SocketAddress;
 
 public class GeyserBedrockPeer extends BedrockPeer {
+    private static final int CLIENT_ID = 0; // Geyser doesn't support split screen
+
     private SocketAddress proxiedAddress;
+    @Getter
+    @Setter
+    private @Nullable GeyserNetwork network;
 
     public GeyserBedrockPeer(Channel channel, BedrockSessionFactory sessionFactory) {
         super(channel, sessionFactory);
@@ -45,5 +58,62 @@ public class GeyserBedrockPeer extends BedrockPeer {
 
     public void setProxiedAddress(SocketAddress proxiedAddress) {
         this.proxiedAddress = proxiedAddress;
+    }
+
+    @Override
+    public void channelActive(ChannelHandlerContext ctx) throws Exception {
+        super.channelActive(ctx); // Creates the session
+        if (network != null) {
+            network.defineChannels(SessionDefineNetworkChannelsEvent.State.CREATED);
+        }
+    }
+
+    @Override
+    protected void onBedrockPacket(BedrockPacketWrapper wrapper) {
+        if (network != null && wrapper.getTargetSubClientId() == CLIENT_ID) {
+            network.fromClient(wrapper.getPacket(), wrapper.getPacketBuffer());
+        }
+    }
+
+    public void handle(BedrockPacket packet) {
+        if (isConnected()) {
+            // Not released, as that would also release the packet
+            super.onBedrockPacket(BedrockPacketWrapper.create(0, CLIENT_ID, CLIENT_ID, packet, null));
+        }
+    }
+
+    @Override
+    public void sendPacket(int senderClientId, int targetClientId, BedrockPacket packet) {
+        if (network == null) {
+            write(packet);
+        } else {
+            network.toClient(packet);
+        }
+    }
+
+    @Override
+    public void sendPacketImmediately(int senderClientId, int targetClientId, BedrockPacket packet) {
+        sendPacketsImmediately(senderClientId, targetClientId, packet);
+    }
+
+    @Override
+    public void sendPacketsImmediately(int senderClientId, int targetClientId, BedrockPacket... packets) {
+        if (network == null) {
+            writeImmediately(packets);
+        } else {
+            network.toClientImmediately(packets);
+        }
+    }
+
+    public void write(BedrockPacket packet) {
+        super.sendPacket(CLIENT_ID, CLIENT_ID, packet);
+    }
+
+    public void writeImmediately(BedrockPacket... packets) {
+        if (packets.length == 1) {
+            super.sendPacketImmediately(CLIENT_ID, CLIENT_ID, packets[0]);
+        } else {
+            super.sendPacketsImmediately(CLIENT_ID, CLIENT_ID, packets);
+        }
     }
 }

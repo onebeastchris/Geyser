@@ -29,6 +29,7 @@ import io.netty.buffer.ByteBuf;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketSerializer;
+import org.cloudburstmc.protocol.bedrock.codec.compat.BedrockCompat;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.BossEventSerializer_v1001;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.InventoryContentSerializer_v1001;
 import org.cloudburstmc.protocol.bedrock.codec.v1001.serializer.MobArmorEquipmentSerializer_v1001;
@@ -90,12 +91,16 @@ import org.cloudburstmc.protocol.common.util.VarInts;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.session.UpstreamSession;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 /**
- * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields.
+ * Processes the Bedrock codec to remove or modify unused or unsafe packets and fields. Only used to decode packets, see
+ * {@link ClientPacketDecoder}.
  */
 @SuppressWarnings("deprecation")
 public class CodecProcessor {
-    
+    private static final Map<BedrockCodec, BedrockCodec> RESTRICTED_CODECS = new ConcurrentHashMap<>();
+
     /**
      * Generic serializer that throws an exception when trying to serialize or deserialize a packet, leading to client disconnection.
      */
@@ -251,12 +256,20 @@ public class CodecProcessor {
     public static void updateCodec(UpstreamSession upstreamSession, String version) {
         // Support all older 1.26.4x builds
         switch (version) {
-            case "1.26.40", "1.26.41", "1.26.42", "1.26.43" -> upstreamSession.getSession().setCodec(processCodec(Bedrock_v2168.CODEC));
+            case "1.26.40", "1.26.41", "1.26.42", "1.26.43" -> upstreamSession.getSession().setCodec(Bedrock_v2168.CODEC);
         }
     }
 
+    static BedrockCodec restrictedCodec(BedrockCodec codec) {
+        // Used until the client's version is known
+        if (codec.getProtocolVersion() == BedrockCompat.CODEC.getProtocolVersion()) {
+            return codec;
+        }
+        return RESTRICTED_CODECS.computeIfAbsent(codec, CodecProcessor::processCodec);
+    }
+
     @SuppressWarnings("unchecked")
-    static BedrockCodec processCodec(BedrockCodec codec) {
+    private static BedrockCodec processCodec(BedrockCodec codec) {
         BedrockCodec.Builder codecBuilder = codec.toBuilder()
             // Illegal unused serverbound EDU packets
             .updateSerializer(PhotoTransferPacket.class, ILLEGAL_SERIALIZER)

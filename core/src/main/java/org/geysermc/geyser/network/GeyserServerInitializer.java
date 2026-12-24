@@ -32,9 +32,10 @@ import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.protocol.bedrock.BedrockPeer;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
+import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec;
 import org.cloudburstmc.protocol.bedrock.netty.initializer.BedrockServerInitializer;
 import org.geysermc.geyser.GeyserImpl;
-import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
+import org.geysermc.geyser.network.bedrock.ClientPacketDecoder;
 import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
 import org.geysermc.geyser.network.bedrock.InvalidPacketHandler;
 import org.geysermc.geyser.network.bedrock.LoginPacketHandler;
@@ -61,14 +62,14 @@ public abstract class GeyserServerInitializer extends BedrockServerInitializer {
             bedrockServerSession.setLogging(this.geyser.config().debugMode());
             GeyserSession session = new GeyserSession(this.geyser, bedrockServerSession, this.eventLoopGroup.next());
 
+            ((GeyserBedrockPeer) bedrockServerSession.getPeer()).setNetwork(session.network());
+
             if (!bedrockServerSession.isSubClient()) {
                 InvalidPacketHandler handler = bedrockServerSession.getPeer().getChannel().pipeline().get(InvalidPacketHandler.class);
                 if (handler != null) {
                     handler.setSession(session);
                 }
             }
-
-            session.getNetwork().defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.CREATED);
 
             bedrockServerSession.setPacketHandler(new LoginPacketHandler(this.geyser, session));
         } catch (Throwable e) {
@@ -84,6 +85,10 @@ public abstract class GeyserServerInitializer extends BedrockServerInitializer {
         // to the packet handler also get here if no other handler exists
         // FIXME not ideal for e.g. UpstreamPacketHandler having a couple of its own packet handlers
         channel.pipeline().addAfter(BedrockPeer.NAME, InvalidPacketHandler.NAME, new InvalidPacketHandler());
+
+        BedrockPacketCodec packetCodec = channel.pipeline().get(BedrockPacketCodec.class);
+        GeyserBedrockPeer peer = channel.pipeline().get(GeyserBedrockPeer.class);
+        channel.pipeline().addBefore(BedrockPacketCodec.NAME, ClientPacketDecoder.NAME, new ClientPacketDecoder(packetCodec, peer));
     }
 
     @Override

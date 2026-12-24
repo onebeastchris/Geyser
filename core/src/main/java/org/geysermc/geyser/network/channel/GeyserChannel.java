@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,16 +23,25 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network.message;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.network.message.Message;
-import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.checkerframework.checker.nullness.qual.Nullable;
+import org.geysermc.geyser.api.network.NetworkChannel;
 
-public record JavaPacketMessage<T extends MinecraftPacket>(T packet) implements Message.PacketWrapped<ByteBufMessageBuffer, T> {
+/**
+ * Channels are equal if they are for the same messages, even if different extensions created them.
+ */
+public sealed interface GeyserChannel extends NetworkChannel permits PluginChannel, TypedPacketChannel, GeyserRawPacketChannel {
 
-    @Override
-    public void encode(@NonNull ByteBufMessageBuffer buffer) {
-        throw new UnsupportedOperationException("JavaPacketMessage does not support encoding directly to a MessageBuffer.");
+    @Nullable String extensionId();
+
+    Class<?> messageType();
+
+    default boolean matches(PacketType type) {
+        return false;
+    }
+
+    default ByteBufCodec defaultCodec() {
+        return ByteBufCodec.BIG_ENDIAN;
     }
 }

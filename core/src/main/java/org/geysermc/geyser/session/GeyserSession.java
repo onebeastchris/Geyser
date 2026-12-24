@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,8 +26,6 @@
 package org.geysermc.geyser.session;
 
 import com.google.gson.JsonObject;
-import io.netty.channel.Channel;
-import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.EventLoop;
 import it.unimi.dsi.fastutil.Pair;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -125,8 +123,6 @@ import org.geysermc.geyser.api.entity.type.player.GeyserPlayerEntity;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionDisconnectEvent;
 import org.geysermc.geyser.api.event.bedrock.SessionLoginEvent;
-import org.geysermc.geyser.api.network.MessageDirection;
-import org.geysermc.geyser.api.network.Network;
 import org.geysermc.geyser.api.network.RemoteServer;
 import org.geysermc.geyser.api.skin.SkinData;
 import org.geysermc.geyser.api.util.PlatformType;
@@ -168,7 +164,9 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.JavaDimension;
 import org.geysermc.geyser.level.gamerule.GameRuleHandler;
 import org.geysermc.geyser.level.physics.CollisionManager;
-import org.geysermc.geyser.network.GeyserNetwork;
+import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
+import org.geysermc.geyser.network.channel.GeyserNetwork;
+import org.geysermc.geyser.network.channel.HandlerRun;
 import org.geysermc.geyser.network.java.LocalSession;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
@@ -215,12 +213,11 @@ import org.geysermc.geyser.util.LoginEncryptionUtils;
 import org.geysermc.geyser.util.MathUtils;
 import org.geysermc.mcprotocollib.auth.GameProfile;
 import org.geysermc.mcprotocollib.network.BuiltinFlags;
+import org.geysermc.mcprotocollib.network.ClientSession;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
-import org.geysermc.mcprotocollib.protocol.ClientListener;
 import org.geysermc.mcprotocollib.protocol.MinecraftConstants;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
-import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
 import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 import org.geysermc.mcprotocollib.protocol.data.game.ServerLink;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
@@ -235,17 +232,14 @@ import org.geysermc.mcprotocollib.protocol.data.game.setting.ParticleStatus;
 import org.geysermc.mcprotocollib.protocol.data.game.setting.SkinPart;
 import org.geysermc.mcprotocollib.protocol.data.game.statistic.CustomStatistic;
 import org.geysermc.mcprotocollib.protocol.data.game.statistic.Statistic;
-import org.geysermc.mcprotocollib.protocol.data.handshake.HandshakeIntent;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundClientInformationPacket;
 import org.geysermc.mcprotocollib.protocol.packet.configuration.serverbound.ServerboundAcceptCodeOfConductPacket;
-import org.geysermc.mcprotocollib.protocol.packet.cookie.serverbound.ServerboundCookieResponsePacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatCommandSignedPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundChatPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerAbilitiesPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundPlayerActionPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundSetCarriedItemPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.player.ServerboundUseItemPacket;
-import org.geysermc.mcprotocollib.protocol.packet.login.serverbound.ServerboundCustomQueryAnswerPacket;
 
 import java.net.InetSocketAddress;
 import java.time.Instant;
@@ -279,6 +273,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final GeyserImpl geyser;
     private final UpstreamSession upstream;
     private DownstreamSession downstream;
+    private GeyserSessionAdapter downstreamAdapter;
+    @Accessors(fluent = true)
+    private final GeyserNetwork network;
     /**
      * The loop where all packets and ticking is processed to prevent concurrency issues.
      * If this is manually called, ensure that any exceptions are properly handled.
@@ -881,11 +878,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
 
     private boolean pendingSpectator = false;
 
-    private final GeyserNetwork network;
-
     public GeyserSession(GeyserImpl geyser, BedrockServerSession bedrockServerSession, EventLoop tickEventLoop) {
         this.geyser = geyser;
-        this.upstream = new UpstreamSession(this, bedrockServerSession);
+        this.upstream = new UpstreamSession(bedrockServerSession);
+        this.network = new GeyserNetwork(this, (GeyserBedrockPeer) bedrockServerSession.getPeer());
         this.tickEventLoop = tickEventLoop;
 
         this.erosionHandler = new GeyserboundHandshakePacketHandler(this);
@@ -926,7 +922,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.loggedIn = false;
 
         this.remoteServer = geyser.defaultRemoteServer();
-        this.network = new GeyserNetwork(this);
     }
 
     /**
@@ -1209,55 +1204,31 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             return;
         }
 
-        this.network.defineNetworkChannels(SessionDefineNetworkChannelsEvent.State.AUTHENTICATED);
-
         this.cookies = loginEvent.cookies();
         // Don't allow changing the remote server when it's not up to us
         // Just imagine the chaos of using an integrated world manager for an external server :)
         this.remoteServer = this.geyser.platformType() == PlatformType.STANDALONE ? loginEvent.remoteServer() : remoteServer;
 
+        network.defineChannels(SessionDefineNetworkChannelsEvent.State.AUTHENTICATED);
+        if (closed) {
+            return;
+        }
+
         // Start ticking
         tickThread = tickEventLoop.scheduleAtFixedRate(this::tick, nanosecondsPerTick, nanosecondsPerTick, TimeUnit.NANOSECONDS);
 
-        ClientNetworkSession downstream;
+        ClientSession downstream;
         if (geyser.getBootstrap().getSocketAddress() != null) {
             // We're going to connect through the JVM and not through TCP
-            downstream = new LocalSession(
-                    geyser.getBootstrap().getSocketAddress(),
-                    upstream.getAddress().getAddress().getHostAddress(),
-                    this.protocol, this.tickEventLoop
-            ) {
-
-                @Override
-                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
-                        return;
-                    }
-
-                    super.channelRead0(ctx, packet);
-                }
-            };
+            downstream = new LocalSession(geyser.getBootstrap().getSocketAddress(),
+                upstream.getAddress().getAddress().getHostAddress(),
+                this.protocol, this.tickEventLoop);
             downstream.setFlag(MinecraftConstants.CLIENT_HOST, this.remoteServer.address());
             downstream.setFlag(MinecraftConstants.CLIENT_PORT, this.remoteServer.port());
-            this.downstream = new DownstreamSession(this, downstream);
+            this.downstream = new DownstreamSession(downstream);
         } else {
-            downstream = new ClientNetworkSession(
-                    new InetSocketAddress(this.remoteServer.address(), this.remoteServer.port()),
-                    this.protocol, tickEventLoop,
-                    null, null
-            ) {
-
-                @Override
-                protected void channelRead0(ChannelHandlerContext ctx, Packet packet) {
-                    if (!network.handleJavaPacket((MinecraftPacket) packet, MessageDirection.CLIENTBOUND)) {
-                        return;
-                    }
-
-                    super.channelRead0(ctx, packet);
-                }
-            };
-
-            this.downstream = new DownstreamSession(this, downstream);
+            downstream = new ClientNetworkSession(new InetSocketAddress(this.remoteServer.address(), this.remoteServer.port()), this.protocol, tickEventLoop, null, null);
+            this.downstream = new DownstreamSession(downstream);
 
             boolean resolveSrv = false;
             try {
@@ -1282,13 +1253,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         // We'll handle this since we have the registry data on hand
         downstream.setFlag(MinecraftConstants.SEND_BLANK_KNOWN_PACKS_RESPONSE, false);
 
-        // We manually add the default listener to ensure the order of listeners.
+        // GeyserSessionAdapter extends the default listener
         protocol.setUseDefaultListeners(false);
-
-        // MCPL listener comes first to handle protocol state switching before Geyser translates packets
-        downstream.addListener(new ClientListener(HandshakeIntent.LOGIN, Boolean.getBoolean("Geyser.ValidateDecompression")));
-        // Geyser adapter second to ensure translating packets in the correct states
-        downstream.addListener(new GeyserSessionAdapter(this));
+        downstreamAdapter = new GeyserSessionAdapter(this, downstream);
+        downstream.addListener(downstreamAdapter);
 
         downstream.setFlag(BuiltinFlags.CLIENT_TRANSFERRING, loginEvent.transferring());
         downstream.connect(false);
@@ -1369,7 +1337,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * Executes a task and prints a stack trace if an error occurs.
      */
     public void executeInEventLoop(Runnable runnable) {
-        tickEventLoop.execute(() -> executeRunnable(runnable));
+        tickEventLoop.execute(HandlerRun.withinCurrentCall(() -> executeRunnable(runnable)));
     }
 
     /**
@@ -1507,8 +1475,9 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             this.dialogManager.tick();
             this.waypointCache.tick();
 
-            this.upstream.getSession().getPeer().sendPacketsImmediately(0, 0, queuedImmediatelyPackets.toArray(new BedrockPacket[0]));
-            queuedImmediatelyPackets.clear();
+            BedrockPacket[] immediatePackets = queuedImmediatelyPackets.toArray(new BedrockPacket[0]);
+            queuedImmediatelyPackets.clear(); // First, as handlers can queue new ones
+            this.upstream.getSession().getPeer().sendPacketsImmediately(0, 0, immediatePackets);
 
             CooldownUtils.tickCooldown(this);
         } catch (Throwable throwable) {
@@ -2288,34 +2257,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
      * @param packet the java edition packet from MCProtocolLib
      */
     public void sendDownstreamPacket(Packet packet) {
-        if (!closed && this.downstream != null) {
-            Channel channel = this.downstream.getSession().getChannel();
-            if (channel == null) {
-                // Channel is only null before the connection has initialized
-                geyser.getLogger().warning("Tried to send a packet to the Java server too early!");
-                if (geyser.config().debugMode()) {
-                    Thread.dumpStack();
-                }
-                return;
-            }
-
-            EventLoop eventLoop = channel.eventLoop();
-            if (eventLoop.inEventLoop()) {
-                sendDownstreamPacket0(packet);
-            } else {
-                eventLoop.execute(() -> sendDownstreamPacket0(packet));
-            }
-        }
-    }
-
-    private void sendDownstreamPacket0(Packet packet) {
-        ProtocolState state = protocol.getOutboundState();
-        if (state == ProtocolState.GAME || state == ProtocolState.CONFIGURATION || packet.getClass() == ServerboundCustomQueryAnswerPacket.class
-            || packet.getClass() == ServerboundCookieResponsePacket.class) {
-            downstream.sendPacket(packet);
-        } else {
-            geyser.getLogger().debug("Tried to send downstream packet " + packet.getClass().getSimpleName() + " before connected to the server");
-        }
+        network.toServer(packet);
     }
 
     /**
@@ -2796,12 +2738,6 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Override
     public boolean hasFormOpen() {
         return formCache.hasFormOpen();
-    }
-
-    @Override
-    @NonNull
-    public Network network() {
-        return this.network;
     }
 
     @Override

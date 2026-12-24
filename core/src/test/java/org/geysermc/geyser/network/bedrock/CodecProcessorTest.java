@@ -46,7 +46,7 @@ public class CodecProcessorTest {
     @Test
     @SuppressWarnings("unchecked")
     public void testCodecs() throws Exception {
-        List<BedrockCodec> processedCodecs = GameProtocol.SUPPORTED_BEDROCK_CODECS;
+        List<BedrockCodec> processedCodecs = GameProtocol.SUPPORTED_BEDROCK_CODECS.stream().map(CodecProcessor::restrictedCodec).toList();
 
         Assertions.assertFalse(processedCodecs.isEmpty(), "No Bedrock codecs found in GameProtocol!");
 

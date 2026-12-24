@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,49 +23,29 @@
  * @link https://github.com/GeyserMC/Geyser
  */
 
-package org.geysermc.geyser.network;
+package org.geysermc.geyser.network.channel;
 
-import org.checkerframework.checker.nullness.qual.NonNull;
-import org.geysermc.geyser.api.util.Identifier;
+import org.geysermc.geyser.api.network.message.Message;
+import org.geysermc.geyser.api.network.message.MessageBuffer;
+import org.geysermc.geyser.api.network.message.MessageCodec;
+import org.geysermc.geyser.api.network.message.MessageFactory;
 
+import java.util.Objects;
 
-/**
- * Represents a network channel not associated with any specific extension.
- * <p>
- * This can be used for external communication channels, like mods or plugins.
- */
-public class ExternalNetworkChannel extends BaseNetworkChannel {
-    private final Identifier identifier;
+public record MessageFormat<T extends MessageBuffer>(MessageCodec<T> codec, MessageFactory<T, ? extends Message<T>> factory) {
 
-    public ExternalNetworkChannel(@NonNull Identifier identifier, @NonNull Class<?> messageType) {
-        super(messageType);
-
-        this.identifier = identifier;
+    Message<T> decode(byte[] data) {
+        return Objects.requireNonNull(factory.create(codec.createBuffer(data)), "The message factory returned null");
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    @NonNull
-    public Identifier identifier() {
-        return this.identifier;
+    byte[] encode(Message<?> message) {
+        return encode(codec, message);
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public boolean isPacket() {
-        return false;
-    }
-
-
-    @Override
-    public String toString() {
-        return "ExternalNetworkChannel{" +
-                "identifier='" + this.identifier + '\'' +
-                ", messageType=" + this.messageType() +
-                '}';
+    @SuppressWarnings("unchecked")
+    static <T extends MessageBuffer> byte[] encode(MessageCodec<T> codec, Message<?> message) {
+        T buffer = codec.createBuffer();
+        ((Message<T>) message).encode(buffer);
+        return buffer.serialize();
     }
 }
