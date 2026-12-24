@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -57,22 +57,12 @@ public interface Network {
     Set<NetworkChannel> registeredChannels();
 
     /**
-     * Sends a message to this connection on the specified channel, from any thread. Plugin
-     * messages can only be sent serverbound, on a channel registered with their type.
-     * <p>
-     * The message then passes the handlers that come after the last one of the sending
-     * extension. So an extension doesn't see its own messages, and can cancel a packet and
-     * send it again later.
-     * <p>
-     * While a handler runs, it isn't called for further packets of the same type that it
-     * causes, so extensions that react to each other can't end up in a loop.
+     * Sends a message to this connection on the specified channel.
      *
      * @param channel the channel to send the message on
      * @param message the message to send
      * @param direction the direction of the message (clientbound or serverbound)
      * @param flags the message flags to use when sending the message
-     * @throws IllegalArgumentException if the channel can't take this message or direction
-     * @throws NetworkDispatchException if the message can't be encoded, or not be read as a packet
      */
     <T extends MessageBuffer> void send(NetworkChannel channel, Message<T> message, MessageDirection direction, MessageFlag... flags);
 
@@ -86,7 +76,6 @@ public interface Network {
      * @param direction the direction of the packet (clientbound or serverbound)
      * @param flags the message flags to use when sending the packet
      * @throws IllegalArgumentException if the packet is neither a Bedrock nor a Java packet
-     * @throws NetworkDispatchException if the version of the client doesn't have this Bedrock packet
      */
     void sendPacket(Extension sender, Object packet, MessageDirection direction, MessageFlag... flags);
 }

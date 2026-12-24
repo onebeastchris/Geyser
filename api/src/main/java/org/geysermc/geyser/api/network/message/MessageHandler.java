@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -36,13 +36,11 @@ import java.util.Objects;
  * <p>
  * Handlers are called on whichever thread the message passes through:
  * <ul>
- *     <li>Packets from the Bedrock client: the network thread of that connection.</li>
- *     <li>Packets to the Bedrock client: the thread that sent the packet, which may
- *     be any thread.</li>
- *     <li>Packets and plugin messages from the Java server: the session's own thread,
- *     or the network thread of that connection for a few packets, such as those of the
- *     login.</li>
- *     <li>Packets to the Java server: the network thread of that connection.</li>
+ *     <li>Packets received from the Bedrock client: that connection's network thread.</li>
+ *     <li>Packets and plugin messages received from the Java server: the session's own
+ *     thread, except for a few packets, such as those of the login.</li>
+ *     <li>Packets being sent (clientbound Bedrock, serverbound Java): the thread
+ *     that sent the packet, which may be any thread.</li>
  * </ul>
  * Handlers must not block, as they hold up the connection they are called on.
  * Work that touches session state, or that may take a while, should be moved
@@ -81,7 +79,7 @@ public interface MessageHandler<T extends Message<? extends MessageBuffer>> {
     }
 
     /**
-     * Represents the state after handling a message. A handler that throws is skipped.
+     * Represents the state after handling a message.
      */
     final class State {
         /**

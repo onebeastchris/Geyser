@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -43,13 +43,6 @@ import org.jetbrains.annotations.ApiStatus;
  * on raw buffers via {@link Message.Packet}
  * implementations, use {@link RawPacketChannel} instead, which requires the
  * packet ID to be explicitly set.
- * <p>
- * Geyser rejects some packets from Bedrock clients that it has no use for, such as
- * {@code ScriptMessagePacket}, and doesn't read others. A serverbound handler for exactly that
- * packet class or ID makes Geyser accept them once the player is logged in.
- * <p>
- * Fabric relocates the Bedrock packet classes, and other platforms relocate Adventure and
- * Fastutil. Use a {@link RawPacketChannel} if your extension has to work on all of them.
  *
  * @param <P> the packet class this channel handles
  * @since 2.13.0

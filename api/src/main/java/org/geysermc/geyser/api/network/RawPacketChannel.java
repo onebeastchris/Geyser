@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -33,16 +33,12 @@ import org.jetbrains.annotations.ApiStatus;
 
 /**
  * A packet channel that operates on raw packet buffers rather than
- * a strongly typed packet class, unlike {@link PacketChannel}.
+ * a strongly typed packet class.
  * <p>
  * Use this when the message type does not correspond to an existing packet
  * implementation (i.e., a custom {@link Message.Packet}), in which case Geyser
  * cannot infer the packet ID from the class itself, and it must be supplied
  * explicitly.
- * <p>
- * Messages hold the packet body without the packet ID, little-endian for Bedrock
- * and big-endian for Java. If a handler returns {@code MODIFIED}, the message is encoded
- * again. Bedrock packets that Geyser doesn't know can be sent and received as well.
  *
  * @since 2.13.0
  */
