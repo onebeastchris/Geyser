@@ -199,7 +199,7 @@ public class BlockInventoryHolder extends InventoryHolder {
     }
 
     @Override
-    public void closeInventory(GeyserSession session, Container container, ContainerType type) {
+    public void closeInventory(GeyserSession session, Container container) {
         if (container.isDisplayed() && !(container instanceof LecternContainer)) {
             if (session.isClosingInventory()) {
                 session.getPlayerInventory().closeScreen(session);

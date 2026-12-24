@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.translator.inventory;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
@@ -104,11 +103,6 @@ public class BrewingInventoryTranslator extends AbstractBlockInventoryTranslator
             case 4 -> new BedrockContainerSlot(ContainerSlotType.BREWING_FUEL, 4);
             default -> super.javaSlotToBedrockContainer(slot, container);
         };
-    }
-
-    @Override
-    public @Nullable ContainerType closeContainerType(BrewingContainer container) {
-        return ContainerType.BREWING_STAND;
     }
 
     @Override

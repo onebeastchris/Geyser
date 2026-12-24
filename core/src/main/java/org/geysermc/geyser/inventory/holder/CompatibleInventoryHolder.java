@@ -26,7 +26,6 @@
 
 package org.geysermc.geyser.inventory.holder;
 
-import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.geysermc.geyser.inventory.Container;
 import org.geysermc.geyser.session.GeyserSession;
 
@@ -75,11 +74,11 @@ public class CompatibleInventoryHolder extends InventoryHolder {
     }
 
     @Override
-    public void closeInventory(GeyserSession session, Container container, ContainerType containerType) {
+    public void closeInventory(GeyserSession session, Container container) {
         if (usesVirtualContainer(session, container)) {
-            virtualHolder.closeInventory(session, container, containerType);
+            virtualHolder.closeInventory(session, container);
         } else {
-            blockHolder.closeInventory(session, container, containerType);
+            blockHolder.closeInventory(session, container);
         }
     }
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,7 +26,6 @@
 package org.geysermc.geyser.translator.inventory;
 
 import org.checkerframework.checker.nullness.qual.NonNull;
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.geysermc.geyser.inventory.Container;
 import org.geysermc.geyser.inventory.Inventory;
@@ -105,7 +104,7 @@ public abstract class AbstractBlockInventoryTranslator<Type extends Container> e
 
     @Override
     public void closeInventory(GeyserSession session, Type container, boolean force) {
-        holder.closeInventory(session, container, closeContainerType(container));
+        holder.closeInventory(session, container);
     }
 
     @Override
@@ -123,5 +122,4 @@ public abstract class AbstractBlockInventoryTranslator<Type extends Container> e
     But only for some blocks! And some blocks only respond to specific container types (dispensers/droppers now require the specific type...)
     When this returns null, we just... break the block, and replace it. Primitive. But if that works... fine.
      */
-    public abstract @Nullable ContainerType closeContainerType(Type container);
 }

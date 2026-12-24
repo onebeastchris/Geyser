@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.inventory.holder;
 
-import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.geysermc.geyser.inventory.Container;
 import org.geysermc.geyser.session.GeyserSession;
 
@@ -33,5 +32,5 @@ public abstract class InventoryHolder {
     public abstract boolean canReuseContainer(GeyserSession session, Container container, Container oldInventory);
     public abstract boolean prepareInventory(GeyserSession session, Container container);
     public abstract void openInventory(GeyserSession session, Container container);
-    public abstract void closeInventory(GeyserSession session, Container container, ContainerType containerType);
+    public abstract void closeInventory(GeyserSession session, Container container);
 }

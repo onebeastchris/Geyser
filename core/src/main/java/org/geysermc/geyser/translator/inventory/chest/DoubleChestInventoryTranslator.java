@@ -187,7 +187,7 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
     @Override
     public void closeInventory(GeyserSession session, Container container, boolean force) {
         if (CompatibleInventoryHolder.usesVirtualContainer(session, container)) {
-            virtualHolder.closeInventory(session, container, ContainerType.VIRTUAL_CONTAINER);
+            virtualHolder.closeInventory(session, container);
             return;
         }
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,7 +25,6 @@
 
 package org.geysermc.geyser.translator.inventory;
 
-import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
@@ -172,10 +171,5 @@ public class LoomInventoryTranslator extends AbstractBlockInventoryTranslator<Co
             return SlotType.OUTPUT;
         }
         return super.getSlotType(javaSlot);
-    }
-
-    @Override
-    public @Nullable ContainerType closeContainerType(Container container) {
-        return null;
     }
 }

@@ -81,7 +81,7 @@ public class VirtualInventoryHolder extends InventoryHolder {
     }
 
     @Override
-    public void closeInventory(GeyserSession session, Container container, ContainerType containerType) {
+    public void closeInventory(GeyserSession session, Container container) {
         long sessionId = container.getVirtualContainerSessionId();
         // Only ask once, and only while the client still holds this session; it answers with a close of its own
         if (sessionId == 0 || sessionId != session.getOpenVirtualContainerSessionId() || !container.isDisplayed()) {
