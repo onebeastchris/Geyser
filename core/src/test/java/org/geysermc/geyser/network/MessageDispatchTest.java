@@ -86,7 +86,7 @@ public class MessageDispatchTest {
 
             byte[] payload = encodePayload("test-xuid");
 
-            network.handleCustomPayload("geyser_test:xuid", payload);
+            network.handleCustomPayload("geyser_test:xuid", payload, null);
 
             assertEquals(1, decodeCount.get(), "Payload should be decoded exactly once per message type, not once per definition");
             assertEquals(1, handlerOneCount.get(), "Handler one should be invoked exactly once per incoming payload");
@@ -125,7 +125,7 @@ public class MessageDispatchTest {
             byte[] payload = encoded.serialize();
 
             // The second handler asserts it sees the first handler's change
-            network.handleCustomPayload("geyser_test:mutable_xuid", payload);
+            network.handleCustomPayload("geyser_test:mutable_xuid", payload, null);
         });
     }
 

@@ -63,8 +63,10 @@ import org.geysermc.geyser.network.message.ByteBufMessageBuffer;
 import org.geysermc.geyser.network.message.JavaPacketMessage;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.translator.protocol.java.JavaCustomPayloadTranslator;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.VisibleForTesting;
@@ -87,6 +89,9 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class GeyserNetwork implements Network {
+    // Handlers aren't called again for what they cause while they run, or two extensions could answer each other forever
+    private static final ThreadLocal<Call> CURRENT_CALL = new ThreadLocal<>();
+
     private final GeyserSession session;
     private final GeyserJavaState javaState;
 
@@ -245,6 +250,10 @@ public class GeyserNetwork implements Network {
 
     @Override
     public <T extends MessageBuffer> void send(@NonNull NetworkChannel channel, @NonNull Message<T> message, @NonNull MessageDirection direction, @NonNull MessageFlag... flags) {
+        if (channel instanceof PacketChannelImpl packetChannel && !packetChannel.isJava() && this.session.getUpstream().isClosed()) {
+            return; // The player has left
+        }
+
         Set<MessageFlag> flagSet = flags.length == 0 ? Set.of() : new HashSet<>(Arrays.asList(flags));
         if (channel.isPacket() && message instanceof Message.PacketBase<T> packetBase) {
             if (packetBase instanceof BedrockPacketMessage<?> packetMessage) {
@@ -292,7 +301,7 @@ public class GeyserNetwork implements Network {
         byte[] data = buffer.serialize();
 
         ServerboundCustomPayloadPacket packet = new ServerboundCustomPayloadPacket(channelKey, data);
-        this.session.sendDownstreamPacket(packet, definition.source());
+        this.session.sendDownstreamPacket(packet, sourceOf(message, channel));
     }
 
     @Override
@@ -316,7 +325,7 @@ public class GeyserNetwork implements Network {
             if (eventLoop.inEventLoop()) {
                 task.run();
             } else {
-                eventLoop.execute(task);
+                eventLoop.execute(withinCurrentCall(task));
             }
             return;
         }
@@ -342,12 +351,16 @@ public class GeyserNetwork implements Network {
             return;
         }
 
-        this.session.ensureInEventLoop(() -> {
-            MinecraftPacket handled = this.handleJavaPacket(packet, direction, sender);
-            if (handled != null) {
+        this.session.ensureInEventLoop(withinCurrentCall(() -> {
+            // Handlers on plugin channels come after those for the packet, so a sender that has one skips all of the latter
+            boolean skip = packet instanceof ClientboundCustomPayloadPacket message && this.handlesPluginMessages(sender, message.getChannel().asString());
+            MinecraftPacket handled = skip ? packet : this.handleJavaPacket(packet, direction, sender);
+            if (handled instanceof ClientboundCustomPayloadPacket message && !JavaCustomPayloadTranslator.isForGeyser(this.session, message)) {
+                this.handleCustomPayload(message.getChannel().asString(), message.getData(), sender);
+            } else if (handled != null) {
                 Registries.JAVA_PACKET_TRANSLATORS.translate(handled.getClass(), handled, this.session, true);
             }
-        });
+        }));
     }
 
     /**
@@ -367,18 +380,12 @@ public class GeyserNetwork implements Network {
     }
 
     private @Nullable Object handlePacket(@NonNull Object packet, @NonNull MessageDirection direction, @Nullable String sender) {
-        if (this.packetChannels.isEmpty() || this.session.isClosed()) {
+        if (this.packetChannels.isEmpty() || this.session.isClosed() || packet instanceof BedrockPacket && this.session.getUpstream().isClosed()) {
             return packet; // Avoid processing anything if we have nothing to handle
         }
 
         List<MessageDefinition<?, ?>> handlers = this.handlers(packet, direction);
-        int next = 0;
-        for (int i = 0; sender != null && i < handlers.size(); i++) {
-            if (handlers.get(i).channel().identifier().namespace().equals(sender)) {
-                next = i + 1;
-            }
-        }
-
+        int next = indexAfter(sender, handlers);
         while (next < handlers.size()) {
             MessageDefinition<?, ?> definition = handlers.get(next++);
             try {
@@ -387,7 +394,7 @@ public class GeyserNetwork implements Network {
                     continue;
                 }
 
-                MessageHandler.State state = this.handle(definition, message, direction);
+                MessageHandler.State state = this.handle(definition, message, direction, typeOf(packet));
                 if (state == MessageHandler.State.HANDLED) {
                     return null;
                 }
@@ -396,7 +403,8 @@ public class GeyserNetwork implements Network {
                 if (!typeOf(result).equals(typeOf(packet))) {
                     // Go on with the handlers for the new packet that haven't seen the old one
                     List<MessageDefinition<?, ?>> passed = handlers.subList(0, next);
-                    handlers = Stream.concat(passed.stream(), this.handlers(result, direction).stream().filter(other -> !passed.contains(other))).toList();
+                    handlers = Stream.concat(passed.stream(), this.handlers(result, direction).stream()
+                            .filter(other -> !passed.contains(other) && !other.extension().equals(sender))).toList();
                 }
                 packet = result;
             } catch (Exception e) {
@@ -405,6 +413,15 @@ public class GeyserNetwork implements Network {
         }
 
         return packet;
+    }
+
+    // Senders don't see their own packets, so everything up to their last handler is skipped
+    private static int indexAfter(@Nullable String sender, @NonNull List<MessageDefinition<?, ?>> handlers) {
+        int index = sender == null ? 0 : handlers.size();
+        while (index > 0 && !sender.equals(handlers.get(index - 1).extension())) {
+            index--;
+        }
+        return index;
     }
 
     private List<MessageDefinition<?, ?>> handlers(@NonNull Object packet, @NonNull MessageDirection direction) {
@@ -519,14 +536,20 @@ public class GeyserNetwork implements Network {
         }
     }
 
-    public void handleCustomPayload(@NonNull String identifier, byte @NonNull [] data) {
+    private boolean handlesPluginMessages(@NonNull String extension, @NonNull String identifier) {
+        return this.definitions.values().stream().flatMap(List::stream).anyMatch(definition -> !definition.channel().isPacket()
+                && definition.channel().identifier().toString().equals(identifier)
+                && definition.handles(MessageDirection.CLIENTBOUND) && extension.equals(definition.extension()));
+    }
+
+    public void handleCustomPayload(@NonNull String identifier, byte @NonNull [] data, @Nullable String sender) {
         if (this.session.isClosed()) {
             return;
         }
 
         for (NetworkChannel channel : this.definitions.keySet()) {
             if (!channel.isPacket() && channel.identifier().toString().equals(identifier)) {
-                this.dispatch(channel, MessageDirection.CLIENTBOUND, def -> this.decode(def, data, MessageDirection.CLIENTBOUND));
+                this.dispatch(channel, MessageDirection.CLIENTBOUND, sender, def -> this.decode(def, data, MessageDirection.CLIENTBOUND));
                 return;
             }
         }
@@ -537,20 +560,22 @@ public class GeyserNetwork implements Network {
     @VisibleForTesting
     <T extends MessageBuffer> boolean handleMessages(@NonNull NetworkChannel channel, @NonNull List<Message<T>> messages, @NonNull MessageDirection direction) {
         for (Message<T> message : messages) {
-            if (!this.dispatch(channel, direction, def -> message)) {
+            if (!this.dispatch(channel, direction, null, def -> message)) {
                 return false;
             }
         }
         return true;
     }
 
-    private boolean dispatch(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, @NonNull Function<MessageDefinition<?, ?>, Message<?>> decoder) {
+    private boolean dispatch(@NonNull NetworkChannel channel, @NonNull MessageDirection direction, @Nullable String sender,
+                             @NonNull Function<MessageDefinition<?, ?>, Message<?>> decoder) {
         // Each message type is decoded once and shared, so handlers of one type see each other's changes
         Map<Class<?>, Message<?>> decoded = new HashMap<>();
-        for (MessageDefinition<?, ?> def : this.ordered(new PipelineKey(channel, null, direction), () -> Stream.of(channel))) {
+        List<MessageDefinition<?, ?>> handlers = this.ordered(new PipelineKey(channel, null, direction), () -> Stream.of(channel));
+        for (MessageDefinition<?, ?> def : handlers.subList(indexAfter(sender, handlers), handlers.size())) {
             try {
                 Message<?> message = decoded.computeIfAbsent(def.messageType(), type -> decoder.apply(def));
-                if (message != null && this.handle(def, message, direction) == MessageHandler.State.HANDLED) {
+                if (message != null && this.handle(def, message, direction, channel) == MessageHandler.State.HANDLED) {
                     return false;
                 }
             } catch (NetworkApiException e) {
@@ -562,10 +587,18 @@ public class GeyserNetwork implements Network {
     }
 
     @SuppressWarnings("unchecked")
-    private MessageHandler.State handle(@NonNull MessageDefinition<?, ?> def, @NonNull Message<?> decodedMessage, @NonNull MessageDirection direction) {
+    private MessageHandler.State handle(@NonNull MessageDefinition<?, ?> def, @NonNull Message<?> decodedMessage, @NonNull MessageDirection direction, @NonNull Object type) {
+        Call outer = CURRENT_CALL.get();
+        for (Call call = outer; call != null; call = call.outer()) {
+            if (call.handler() == def && call.direction() == direction && call.type().equals(type)) {
+                return MessageHandler.State.UNHANDLED;
+            }
+        }
+
         MessageDefinition<MessageBuffer, Message<MessageBuffer>> definition = (MessageDefinition<MessageBuffer, Message<MessageBuffer>>) def;
         Message<MessageBuffer> message = (Message<MessageBuffer>) decodedMessage;
 
+        CURRENT_CALL.set(new Call(def, direction, type, outer));
         try {
             if (definition.handler() != null) {
                 return definition.handler().handle(message, direction);
@@ -583,7 +616,28 @@ public class GeyserNetwork implements Network {
                             + direction.name().toLowerCase(Locale.ROOT) + " "
                             + message.getClass().getName() + ". This is a bug in the handler.",
                     t);
+        } finally {
+            CURRENT_CALL.set(outer);
         }
+    }
+
+    /**
+     * Has to wrap whatever sends a packet on another thread, so that it still counts as sent by the current handler.
+     */
+    public static Runnable withinCurrentCall(@NonNull Runnable task) {
+        Call call = CURRENT_CALL.get();
+        if (call == null) {
+            return task;
+        }
+        return () -> {
+            Call outer = CURRENT_CALL.get();
+            CURRENT_CALL.set(call);
+            try {
+                task.run();
+            } finally {
+                CURRENT_CALL.set(outer);
+            }
+        };
     }
 
     @SuppressWarnings("unchecked")
@@ -684,40 +738,25 @@ public class GeyserNetwork implements Network {
     }
 
     private static int anchorIndex(MessageDefinition<?, ?> definition, List<MessageDefinition<?, ?>> ordered, List<MessageDefinition<?, ?>> pending) {
-        String anchor = definition.anchor();
-        boolean before = definition.beforeTag() != null;
-
-        if (anchor.endsWith(":*")) {
-            String source = anchor.substring(0, anchor.length() - 2);
-            // Wait until all of that extension's handlers are placed, so "after x:*" really is after all of them
-            for (MessageDefinition<?, ?> other : pending) {
-                if (other != definition && other.name().startsWith(source + ":")) {
-                    return -1;
-                }
-            }
-
-            int first = -1;
-            int last = -1;
-            for (int i = 0; i < ordered.size(); i++) {
-                if (ordered.get(i).name().startsWith(source + ":")) {
-                    if (first == -1) {
-                        first = i;
-                    }
-                    last = i;
-                }
-            }
-            if (first == -1) {
-                return -1;
-            }
-            return before ? first : last + 1;
+        // Wait until all of them are placed, as "x:*" and a tag used on several channels stand for more than one handler
+        if (pending.stream().anyMatch(definition::isAnchoredTo)) {
+            return -1;
         }
 
+        int first = -1;
+        int last = -1;
         for (int i = 0; i < ordered.size(); i++) {
-            if (anchor.equals(ordered.get(i).name())) {
-                return before ? i : i + 1;
+            if (definition.isAnchoredTo(ordered.get(i))) {
+                if (first == -1) {
+                    first = i;
+                }
+                last = i;
             }
         }
-        return -1;
+        if (first == -1) {
+            return -1;
+        }
+        return definition.beforeTag() != null ? first : last + 1;
     }
 
     @SuppressWarnings("unchecked")
@@ -781,6 +820,13 @@ public class GeyserNetwork implements Network {
     }
 
     /**
+     * @param type the type of the packet, or the channel of the plugin message
+     * @param outer the call that led to this one
+     */
+    private record Call(MessageDefinition<?, ?> handler, MessageDirection direction, Object type, @Nullable Call outer) {
+    }
+
+    /**
      * @param target the class of the packet, or the channel of the plugin message
      */
     private record PipelineKey(Object target, @Nullable ProtocolState state, MessageDirection direction) {
@@ -818,6 +864,11 @@ public class GeyserNetwork implements Network {
 
         public boolean handles(@NonNull MessageDirection direction) {
             return this.handler != null || (direction == MessageDirection.CLIENTBOUND ? this.clientboundHandler != null : this.serverboundHandler != null);
+        }
+
+        // Any extension can use a plugin's channel, so there it's the one whose code this is
+        @Nullable String extension() {
+            return this.channel.isPacket() ? this.channel.identifier().namespace() : this.source;
         }
 
         public @Nullable String anchor() {

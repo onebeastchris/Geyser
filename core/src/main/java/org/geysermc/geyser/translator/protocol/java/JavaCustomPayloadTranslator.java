@@ -48,17 +48,24 @@ import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.Clientbound
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 @Translator(packet = ClientboundCustomPayloadPacket.class)
 public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCustomPayloadPacket> {
+    private static final Set<String> CHANNELS = Set.of(Constants.PLUGIN_MESSAGE, PluginMessageChannels.FORM, PluginMessageChannels.TRANSFER, PluginMessageChannels.PACKET);
+
     private final GeyserLogger logger = GeyserImpl.getInstance().getLogger();
+
+    public static boolean isForGeyser(GeyserSession session, ClientboundCustomPayloadPacket packet) {
+        return session.getGeyser().config().java().authType() == AuthType.FLOODGATE && CHANNELS.contains(packet.getChannel().asString());
+    }
 
     @Override
     public void translate(GeyserSession session, ClientboundCustomPayloadPacket packet) {
         String channel = packet.getChannel().asString();
 
-        if (session.getGeyser().config().java().authType() != AuthType.FLOODGATE) {
-            this.handleNetworkChannels(session, packet, channel);
+        if (!isForGeyser(session, packet)) {
+            session.ensureInEventLoop(() -> session.getNetwork().handleCustomPayload(channel, packet.getData(), null));
             return;
         }
 
@@ -147,11 +154,6 @@ public class JavaCustomPayloadTranslator extends PacketTranslator<ClientboundCus
 
                 session.sendUpstreamPacket(toSend);
             });
-            default -> this.handleNetworkChannels(session, packet, channel);
         }
-    }
-
-    private void handleNetworkChannels(GeyserSession session, ClientboundCustomPayloadPacket packet, String channel) {
-        session.ensureInEventLoop(() -> session.getNetwork().handleCustomPayload(channel, packet.getData()));
     }
 }

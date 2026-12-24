@@ -53,7 +53,7 @@ public class PacketInterceptionTest {
     @Test
     void bedrockPacketInvokesEachMatchingChannelOnce() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            GeyserNetwork network = new GeyserNetwork(Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS));
 
             AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.UNHANDLED);
             AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
@@ -69,7 +69,7 @@ public class PacketInterceptionTest {
     @Test
     void handledBedrockPacketIsNotForwarded() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            GeyserNetwork network = new GeyserNetwork(Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS));
 
             AtomicInteger first = register(network, bedrockChannel("first"), MessageHandler.State.HANDLED);
             AtomicInteger second = register(network, bedrockChannel("second"), MessageHandler.State.UNHANDLED);
@@ -112,7 +112,7 @@ public class PacketInterceptionTest {
     @Test
     void extensionsShareOnePipelineAndAnchorAcrossIt() {
         mockContext(context -> {
-            GeyserNetwork network = new GeyserNetwork(context.mock(GeyserSession.class));
+            GeyserNetwork network = new GeyserNetwork(Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS));
             List<String> order = new ArrayList<>();
 
             // y registers first, anchored after x's handler, which isn't registered yet

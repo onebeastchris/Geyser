@@ -41,6 +41,7 @@ import org.cloudburstmc.protocol.bedrock.packet.TextPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UnknownPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent.Builder;
+import org.geysermc.geyser.api.network.NetworkChannel;
 import org.geysermc.geyser.api.network.NetworkDispatchException;
 import org.geysermc.geyser.api.network.NetworkRegistrationException;
 import org.geysermc.geyser.api.network.ProtocolState;
@@ -48,12 +49,16 @@ import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageFactory;
+import org.geysermc.geyser.api.network.message.MessageHandler;
 import org.geysermc.geyser.api.network.message.MessageHandler.State;
 import org.geysermc.geyser.api.network.message.MessagePriority;
+import org.geysermc.geyser.extension.GeyserExtensionClassLoader;
+import org.geysermc.geyser.extension.GeyserExtensionDescription;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftPacket;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundCustomPayloadPacket;
 import org.geysermc.mcprotocollib.protocol.packet.common.serverbound.ServerboundCustomPayloadPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerCombatEndPacket;
 import org.junit.jupiter.api.Test;
@@ -61,8 +66,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.mockito.invocation.InvocationOnMock;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
 import java.util.function.Consumer;
 
 import static org.geysermc.geyser.api.network.MessageDirection.CLIENTBOUND;
@@ -75,11 +87,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class PacketHandlingTest {
     private static final BedrockCodec CODEC = GameProtocol.getBedrockCodec(GameProtocol.DEFAULT_BEDROCK_PROTOCOL);
     private static final int UNKNOWN_ID = 1000;
+
+    private static final NetworkChannel PLUGIN_CHANNEL = new ExternalNetworkChannel(new IdentifierImpl(Key.key("plugin", "chat")), Message.Simple.class);
 
     private final GeyserSession session = Mockito.mock(GeyserSession.class, Mockito.RETURNS_DEEP_STUBS);
     private final BedrockServerSession upstream = Mockito.mock(BedrockServerSession.class, Mockito.RETURNS_DEEP_STUBS);
@@ -111,6 +127,92 @@ class PacketHandlingTest {
             assertNull(network.handleBedrockPacket(packet, CLIENTBOUND, null));
             assertEquals(List.of("b", "a"), calls);
             verify(upstream).sendPacket(packet);
+        });
+    }
+
+    @Test
+    void sendersDoNotSeeWhatOthersMakeOfTheirPackets() {
+        test(network -> {
+            packets(network, "a", SetTimePacket.class).clientbound(message -> call("a")).register();
+            packets(network, "b", BedrockPacket.class).clientbound(message -> message.packet() instanceof TextPacket ? message.replace(new SetTimePacket()) : State.UNHANDLED).register();
+            packets(network, "c", SetTimePacket.class).clientbound(message -> call("c")).register();
+
+            network.send(channel("a", TextPacket.class), Message.Packet.of(new TextPacket()), CLIENTBOUND);
+            assertEquals(List.of("c"), calls);
+            verify(upstream).sendPacket(any(SetTimePacket.class));
+        });
+    }
+
+    @Test
+    void extensionsCannotAnswerEachOtherForever() {
+        test(network -> {
+            packets(network, "a", SetTimePacket.class).clientbound(message -> {
+                network.send(channel("a", TextPacket.class), Message.Packet.of(new TextPacket()), CLIENTBOUND);
+                return call("a", State.HANDLED);
+            }).register();
+            packets(network, "b", TextPacket.class).clientbound(message -> {
+                network.send(channel("b", SetTimePacket.class), Message.Packet.of(new SetTimePacket()), CLIENTBOUND);
+                return call("b", State.HANDLED);
+            }).register();
+
+            for (int i = 1; i <= 2; i++) {
+                assertNull(network.handleBedrockPacket(new SetTimePacket(), CLIENTBOUND, null));
+                assertEquals(2 * i, calls.size());
+                verify(upstream, times(i)).sendPacket(any(SetTimePacket.class));
+            }
+        });
+    }
+
+    @Test
+    void extensionsCannotAnswerEachOtherForeverAcrossThreads() {
+        Queue<Runnable> sessionThread = new ArrayDeque<>();
+        doAnswer(invocation -> sessionThread.add(invocation.getArgument(0))).when(session).ensureInEventLoop(any());
+        test(network -> {
+            java(network, "a", ClientboundCustomPayloadPacket.class).clientbound(message -> {
+                network.send(javaChannel("a", ClientboundPlayerCombatEndPacket.class), Message.Packet.of(new ClientboundPlayerCombatEndPacket(1)), CLIENTBOUND);
+                return call("a", State.HANDLED);
+            }).register();
+            java(network, "b", ClientboundPlayerCombatEndPacket.class).clientbound(message -> {
+                network.send(javaChannel("b", ClientboundCustomPayloadPacket.class), Message.Packet.of(payload("chat")), CLIENTBOUND);
+                return call("b", State.HANDLED);
+            }).register();
+
+            network.handleJavaPacket(payload("chat"), CLIENTBOUND, null);
+            for (int i = 0; i < 10 && !sessionThread.isEmpty(); i++) {
+                sessionThread.remove().run();
+            }
+            assertEquals(List.of("a", "b"), calls);
+        });
+    }
+
+    @Test
+    void pluginMessagesCanBeHeldBackAndSentAgain() {
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(session).ensureInEventLoop(any());
+        test(network -> {
+            plugin(network, extension("a", PluginHandler.class, "a", calls, State.HANDLED));
+            plugin(network, extension("b", PluginHandler.class, "b", calls, State.UNHANDLED));
+            java(network, "c", ClientboundCustomPayloadPacket.class).clientbound(message -> call("c")).register();
+
+            network.handleCustomPayload("plugin:chat", new byte[0], null);
+            assertEquals(List.of("a"), calls);
+
+            network.send(javaChannel("a", ClientboundCustomPayloadPacket.class), Message.Packet.of(payload("chat")), CLIENTBOUND);
+            assertEquals(List.of("a", "b"), calls);
+        });
+    }
+
+    @Test
+    void pluginMessagesAreSentInTheNameOfTheirExtension() {
+        test(network -> {
+            plugin(network, extension("a", PluginHandler.class, "a", calls, State.UNHANDLED));
+            plugin(network, extension("b", PluginHandler.class, "b", calls, State.UNHANDLED));
+
+            Message.Simple note = extension("b", Note.class);
+            network.send(PLUGIN_CHANNEL, note, SERVERBOUND);
+            verify(session).sendDownstreamPacket(any(ServerboundCustomPayloadPacket.class), eq("b"));
         });
     }
 
@@ -305,6 +407,35 @@ class PacketHandlingTest {
     }
 
     @Test
+    void anchorsStandForAllHandlersWithThatTag() {
+        test(network -> {
+            packets(network, "b", TextPacket.class).clientbound(message -> call("after")).pipeline(pipeline -> pipeline.after("a:filter")).register();
+            packets(network, "b", TextPacket.class).clientbound(message -> call("before")).pipeline(pipeline -> pipeline.before("a:filter")).register();
+            packets(network, "a", TextPacket.class).clientbound(message -> call("text")).pipeline(pipeline -> pipeline.tag("filter")).register();
+            packets(network, "a", BedrockPacket.class).clientbound(message -> call("all")).pipeline(pipeline -> pipeline.tag("filter").after("c:last")).register();
+            packets(network, "c", TextPacket.class).clientbound(MessagePriority.LAST, message -> call("last")).pipeline(pipeline -> pipeline.tag("last")).register();
+
+            network.handleBedrockPacket(new TextPacket(), CLIENTBOUND, null);
+            assertEquals(List.of("before", "text", "last", "all", "after"), calls);
+        });
+    }
+
+    @Test
+    void nothingHappensOnceThePlayerHasLeft() {
+        test(network -> {
+            packets(network, "a", TextPacket.class).clientbound(message -> call("a")).register();
+            Mockito.when(session.getUpstream().isClosed()).thenReturn(true);
+            Mockito.when(upstream.getCodec()).thenThrow(NullPointerException.class); // As Netty has removed it
+
+            network.send(channel("b", TextPacket.class), Message.Packet.of(new TextPacket()), CLIENTBOUND);
+            network.send(rawChannel(UNKNOWN_ID), (Message.Packet) buffer -> {}, CLIENTBOUND);
+            network.handleBedrockPacket(new TextPacket(), CLIENTBOUND, null);
+            assertEquals(List.of(), calls);
+            verify(upstream, never()).sendPacket(any());
+        });
+    }
+
+    @Test
     void unknownBedrockPacketsCanBeSent() {
         test(network -> {
             raw(network, idOf(SetTimePacket.class), buffer -> out -> {}).clientbound(message -> call("time")).register();
@@ -365,6 +496,22 @@ class PacketHandlingTest {
         return new NetworkDefinitionBuilder<>(registration -> network.onRegister(channel(extension, type), buffer -> null, registration));
     }
 
+    private static <P> Builder.Initial<Message.PacketWrapped<MessageBuffer, P>> java(GeyserNetwork network, String extension, Class<P> type) {
+        return new NetworkDefinitionBuilder<>(registration -> network.onRegister(javaChannel(extension, type), buffer -> null, registration));
+    }
+
+    private static PacketChannelImpl javaChannel(String extension, Class<?> type) {
+        return new PacketChannelImpl(new IdentifierImpl(Key.key(extension, "packet")), true, type);
+    }
+
+    private static void plugin(GeyserNetwork network, MessageHandler.Sided<Message.Simple> handler) {
+        new NetworkDefinitionBuilder<Message.Simple>(registration -> network.onRegister(PLUGIN_CHANNEL, buffer -> new Note(), registration)).clientbound(handler).register();
+    }
+
+    private static ClientboundCustomPayloadPacket payload(String channel) {
+        return new ClientboundCustomPayloadPacket(Key.key("plugin", channel), new byte[0]);
+    }
+
     private static Builder.Initial<Message.Packet> raw(GeyserNetwork network, int id, MessageFactory<MessageBuffer, Message.Packet> factory) {
         return new NetworkDefinitionBuilder<>(registration -> network.onRegister(rawChannel(id), factory, registration));
     }
@@ -375,5 +522,44 @@ class PacketHandlingTest {
 
     private static RawPacketChannelImpl rawChannel(int id) {
         return new RawPacketChannelImpl(new IdentifierImpl(Key.key("raw", "packet")), false, null, id, Message.Packet.class);
+    }
+
+    /**
+     * Creates an object whose class belongs to the extension, as the class loader says whose code something is.
+     */
+    @SuppressWarnings("unchecked")
+    private static <T> T extension(String id, Class<? extends T> type, Object... arguments) {
+        try (InputStream code = type.getResourceAsStream(type.getSimpleName() + ".class")) {
+            Constructor<?> constructor = new ExtensionClasses(id).define(type.getName(), code.readAllBytes()).getDeclaredConstructors()[0];
+            constructor.setAccessible(true);
+            return (T) constructor.newInstance(arguments);
+        } catch (IOException | ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static class ExtensionClasses extends GeyserExtensionClassLoader {
+        ExtensionClasses(String id) throws IOException {
+            super(null, PacketHandlingTest.class.getClassLoader(), Path.of("."), new GeyserExtensionDescription(id, id, "", 1, 1, 0, "1", List.of(), Map.of()));
+        }
+
+        Class<?> define(String name, byte[] code) {
+            return defineClass(name, code, 0, code.length);
+        }
+    }
+}
+
+// Not nested, so that extensions can have their own copy
+record PluginHandler(String name, List<String> calls, State state) implements MessageHandler.Sided<Message.Simple> {
+    @Override
+    public State handle(Message.Simple message) {
+        calls.add(name);
+        return state;
+    }
+}
+
+record Note() implements Message.Simple {
+    @Override
+    public void encode(MessageBuffer buffer) {
     }
 }

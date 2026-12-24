@@ -64,6 +64,9 @@ public interface Network {
      * extension. So an extension doesn't see its own packets, and can cancel a packet and
      * send it again later. Java packets that keep the connection going must not be
      * cancelled, such as keep alives and those that start or finish the configuration.
+     * <p>
+     * While a handler runs, it isn't called for further packets of the same type that it
+     * causes, so extensions that react to each other can't end up in a loop.
      *
      * @param channel the channel to send the message on
      * @param message the message to send
