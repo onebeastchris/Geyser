@@ -52,7 +52,7 @@ public abstract class AbstractMountInventoryTranslator extends BaseInventoryTran
     public void closeInventory(GeyserSession session, Container container, boolean force) {
         // Bedrock ignores ContainerClosePacket for the mount screen
         if (session.isClosingInventory()) {
-            session.getPlayerInventory().closeScreenWithSleepFlag(session);
+            session.getPlayerInventory().closeScreen(session);
         }
     }
 

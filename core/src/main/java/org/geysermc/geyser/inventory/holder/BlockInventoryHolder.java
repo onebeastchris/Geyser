@@ -30,7 +30,6 @@ import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.BlockEntityDataPacket;
-import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.GeyserImpl;
@@ -202,23 +201,12 @@ public class BlockInventoryHolder extends InventoryHolder {
     @Override
     public void closeInventory(GeyserSession session, Container container, ContainerType type) {
         if (container.isDisplayed() && !(container instanceof LecternContainer)) {
-            if (type == null) {
-                // Type being null indicates that the screen ignores ContainerClosePacket
-                if (session.isClosingInventory()) {
-                    session.getPlayerInventory().closeScreenWithSleepFlag(session);
-                }
-            } else {
-                ContainerClosePacket packet = new ContainerClosePacket();
-                packet.setId((byte) container.getBedrockId());
-                packet.setServerInitiated(true);
-                packet.setType(type);
-                session.sendUpstreamPacket(packet);
-
-                if (container.isUsingRealBlock()) {
-                    // We're using a real block and are able to close the block without destroying it,
-                    // so we can don't need to reset it below.
-                    return;
-                }
+            if (session.isClosingInventory()) {
+                session.getPlayerInventory().closeScreen(session);
+            }
+            if (container.isUsingRealBlock()) {
+                // We didn't change any blocks
+                return;
             }
         }
 

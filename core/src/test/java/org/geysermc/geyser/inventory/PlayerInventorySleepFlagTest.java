@@ -55,11 +55,12 @@ class PlayerInventorySleepFlagTest {
         when(session.getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
         when(player.getBedPosition()).thenReturn(bedPosition);
 
-        inventory.closeScreenWithSleepFlag(session);
+        inventory.closeScreen(session);
         inventory.restoreSleepFlag(session);
         // Only one restore per close
         inventory.restoreSleepFlag(session);
 
+        // Only the flags: a server ContainerClosePacket could close the next screen of the same type
         ArgumentCaptor<SetEntityDataPacket> sent = ArgumentCaptor.forClass(SetEntityDataPacket.class);
         verify(session, times(2)).sendUpstreamPacket(sent.capture());
         SetEntityDataPacket close = sent.getAllValues().get(0);

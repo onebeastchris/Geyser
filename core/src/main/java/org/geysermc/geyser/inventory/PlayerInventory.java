@@ -67,10 +67,14 @@ public class PlayerInventory extends Inventory {
     private GeyserItemStack cursor = GeyserItemStack.EMPTY;
 
     /**
-     * Closes the Bedrock inventory screen: the client leaves any container screen while the player's sleep flag is set.
-     * The flags are restored once the client reports the close, see {@link #restoreSleepFlag(GeyserSession)}.
+     * Closes the open Bedrock container screen, for which the client will report the close.
+     * The client leaves any container screen while the player's sleep flag is set; the flags are restored
+     * once the client reports the close, see {@link #restoreSleepFlag(GeyserSession)}.
+     * <p>
+     * A server ContainerClosePacket isn't used: most screens ignore it, and the few that honour it keep the request
+     * until the client's next tick, closing a new screen of the same type that opens before then.
      */
-    public void closeScreenWithSleepFlag(GeyserSession session) {
+    public void closeScreen(GeyserSession session) {
         SessionPlayerEntity player = session.getPlayerEntity();
         Vector3i position = player.bedrockPosition().toInt();
         SetEntityDataPacket packet = new SetEntityDataPacket();
@@ -83,7 +87,7 @@ public class PlayerInventory extends Inventory {
     }
 
     /**
-     * Restores the player flags and bed position changed by {@link #closeScreenWithSleepFlag(GeyserSession)}.
+     * Restores the player flags and bed position changed by {@link #closeScreen(GeyserSession)}.
      * The client reports every container screen it leaves, so this also runs if the inventory wasn't open after all.
      */
     public void restoreSleepFlag(GeyserSession session) {

@@ -32,7 +32,6 @@ import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerType;
 import org.cloudburstmc.protocol.bedrock.packet.BlockEntityDataPacket;
-import org.cloudburstmc.protocol.bedrock.packet.ContainerClosePacket;
 import org.cloudburstmc.protocol.bedrock.packet.ContainerOpenPacket;
 import org.cloudburstmc.protocol.bedrock.packet.UpdateBlockPacket;
 import org.geysermc.geyser.GeyserImpl;
@@ -192,14 +191,8 @@ public class DoubleChestInventoryTranslator extends ChestInventoryTranslator<Con
             return;
         }
 
-        // No need to reset a block since we didn't change any blocks
-        // But send a container close packet because we aren't destroying the original.
-        if (container.isDisplayed()) {
-            ContainerClosePacket packet = new ContainerClosePacket();
-            packet.setId((byte) container.getBedrockId());
-            packet.setServerInitiated(true);
-            packet.setType(ContainerType.CONTAINER);
-            session.sendUpstreamPacket(packet);
+        if (container.isDisplayed() && session.isClosingInventory()) {
+            session.getPlayerInventory().closeScreen(session);
         }
 
         if (!container.isUsingRealBlock()) {
