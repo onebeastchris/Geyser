@@ -262,7 +262,6 @@ public interface CameraData {
      * @param entity the entity to look at, or null to stop looking at it
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, which is a block on Bedrock
-     * @throws IllegalStateException if the current camera is not a free camera set
      * @see FreeCameraSet.Builder#lookAt(GeyserEntity)
      * @since 2.13.0
      */
@@ -276,7 +275,6 @@ public interface CameraData {
      * @param offset the offset from the center of the entity
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, or a value of the offset is not finite
-     * @throws IllegalStateException if the current camera is not a free camera set
      * @see #lookAt(GeyserEntity)
      * @since 2.13.0
      */
@@ -291,7 +289,6 @@ public interface CameraData {
      * @param entity the entity to follow, or null to follow the player again
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, which is a block on Bedrock
-     * @throws IllegalStateException if the current camera is not a follow camera set
      * @see FollowCameraSet.Builder#attachTo(GeyserEntity)
      * @since 2.13.0
      */

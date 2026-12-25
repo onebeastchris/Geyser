@@ -485,14 +485,10 @@ public class GeyserCameraData implements CameraData {
         if (entity != null) {
             requireOwnEntity(entity);
         }
-        // Checked here so the caller gets the exception, and again on the event loop against the set it changes
-        if (rebound(currentSet, entity, offset, lookAt) == null) {
-            throw new IllegalStateException(lookAt
-                ? "Only a free camera set with setCamera can look at an entity"
-                : "Only a follow camera set with setCamera can follow an entity");
-        }
+        // The current set is only known on the event loop, once the changes asked for before this one are applied
         session.ensureInEventLoop(() -> {
             GeyserCameraSet set = rebound(currentSet, entity, offset, lookAt);
+            // Another kind of camera has nothing to change
             CameraPresetRegistry.Entry entry = set == null ? null : presets.get(set.preset().identifier());
             if (entry != null && !set.equals(currentSet)) {
                 switchTo(set, entry, null);
