@@ -190,6 +190,7 @@ import org.geysermc.geyser.session.cache.EntityEffectCache;
 import org.geysermc.geyser.session.cache.FormCache;
 import org.geysermc.geyser.session.cache.InputCache;
 import org.geysermc.geyser.session.cache.LodestoneCache;
+import org.geysermc.geyser.session.cache.MapLoader;
 import org.geysermc.geyser.session.cache.PistonCache;
 import org.geysermc.geyser.session.cache.PreferencesCache;
 import org.geysermc.geyser.session.cache.SkullCache;
@@ -325,6 +326,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private final GameRuleHandler gameRuleHandler;
     private final InputCache inputCache;
     private final LodestoneCache lodestoneCache;
+    private final MapLoader mapLoader;
     private final PistonCache pistonCache;
     private final PreferencesCache preferencesCache;
     @Accessors(fluent = true)
@@ -921,6 +923,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
         this.formCache = new FormCache(this);
         this.inputCache = new InputCache(this);
         this.lodestoneCache = new LodestoneCache();
+        this.mapLoader = new MapLoader(this);
         this.pistonCache = new PistonCache(this);
         this.preferencesCache = new PreferencesCache(this);
         this.javaRegistries = new JavaRegistryTagCache();
@@ -1570,6 +1573,7 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             this.bundleCache.tick();
             this.dialogManager.tick();
             this.waypointCache.tick();
+            this.mapLoader.tick();
 
             this.upstream.getSession().getPeer().sendPacketsImmediately(0, 0, queuedImmediatelyPackets.toArray(new BedrockPacket[0]));
             queuedImmediatelyPackets.clear();

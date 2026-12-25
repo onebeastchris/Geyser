@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.type;
 
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -45,18 +46,24 @@ import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
+import org.geysermc.geyser.session.cache.MapLoader;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.protocol.java.entity.JavaAddEntityTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponents;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.ClientboundAddEntityPacket;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
@@ -74,6 +81,8 @@ import static org.mockito.Mockito.when;
 public class ItemFrameDisplayEntityTest {
     private static final ItemStack STICK = new ItemStack(1);
     private static final Vector3f CENTER = Vector3f.from(3.5f, 4.5f, 5.5f);
+
+    private final Map<Vector3i, ItemFrameDisplayEntity> blocks = new HashMap<>();
 
     @Test
     void woodAndHitboxAreOnTheRightSide() {
@@ -145,6 +154,37 @@ public class ItemFrameDisplayEntityTest {
         });
     }
 
+    /**
+     * Glowing, so that the numbers of all parts add up.
+     */
+    @Test
+    void mapsAreDrawnByTheFrame() {
+        test(VanillaEntities.GLOW_ITEM_FRAME, (context, frame) -> {
+            frame.setDirection(Direction.WEST);
+            frame.setItemRotation(new IntEntityMetadata(0, MetadataTypes.INT, 7));
+            frame.spawnEntity();
+            frame.setItemInFrame(item(STICK));
+            sent(context, BedrockPacket.class);
+
+            frame.setItemInFrame(item(map(700)));
+            assertNotNull(next(context, RemoveEntityPacket.class), "The item is gone");
+            frame.updateBedrockMetadata();
+            EntityProperties properties = next(context, SetEntityDataPacket.class).getProperties();
+            assertEquals(1 + 4 + 6 + 12, property(properties, "frame"));
+            assertEquals(0, property(properties, "map"), "The client doesn't have the picture yet");
+            assertEquals(4 + 3 * 6 + 48, property(properties, "map_placement"));
+
+            frame.setInvisible(true);
+            frame.updateBedrockMetadata();
+            assertEquals(4 + 3 * 6 + 24 + 48, property(next(context, SetEntityDataPacket.class).getProperties(), "map_placement"));
+
+            // In front of the wood of the block that loads the map
+            blocks.put(CENTER.toInt(), frame);
+            frame.updateBedrockMetadata();
+            assertEquals(4 + 3 * 6 + 48, property(next(context, SetEntityDataPacket.class).getProperties(), "map_placement"));
+        });
+    }
+
     @Test
     void theItemGoesWithTheFrame() {
         test(VanillaEntities.ITEM_FRAME, (context, frame) -> {
@@ -153,6 +193,10 @@ public class ItemFrameDisplayEntityTest {
             sent(context, BedrockPacket.class);
             frame.despawnEntity();
             assertEquals(2, sent(context, RemoveEntityPacket.class).count());
+
+            frame.setItemInFrame(item(map(1)));
+            frame.despawnEntity();
+            assertNull(frame.getPicture());
         });
     }
 
@@ -174,6 +218,9 @@ public class ItemFrameDisplayEntityTest {
 
     private void test(VanillaEntityType<ItemFrameDisplayEntity> type, BiConsumer<GeyserMockContext, ItemFrameDisplayEntity> test) {
         mockContextScoreboard(context -> {
+            MapLoader loader = new MapLoader(context.session());
+            when(context.session().getMapLoader()).thenReturn(loader);
+            when(context.session().getItemFrameCache()).thenReturn(blocks);
             when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
             ItemMappings items = mock(ItemMappings.class);
             when(items.getMapping(anyInt())).thenReturn(ItemMapping.AIR);
@@ -185,6 +232,12 @@ public class ItemFrameDisplayEntityTest {
                 test.accept(context, new ItemFrameDisplayEntity(spawnContext));
             }
         });
+    }
+
+    private static ItemStack map(int id) {
+        DataComponents components = new DataComponents(new HashMap<>());
+        components.put(DataComponentTypes.MAP_ID, id);
+        return new ItemStack(1, 1, components);
     }
 
     private static ObjectEntityMetadata<ItemStack> item(ItemStack item) {

@@ -25,10 +25,12 @@
 
 package org.geysermc.geyser.entity.type;
 
+import lombok.Getter;
 import net.kyori.adventure.text.Component;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.math.vector.Vector3i;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
@@ -39,6 +41,7 @@ import org.geysermc.geyser.entity.properties.type.IntProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.impl.entity.HitboxImpl;
+import org.geysermc.geyser.session.cache.MapLoader;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.InteractionResult;
@@ -52,28 +55,41 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.object.Direction;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
 import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
+import org.geysermc.mcprotocollib.protocol.data.game.item.component.DataComponentTypes;
 
 import java.util.List;
 
 /**
  * Bedrock's own item frame is a block, so it can't be invisible and can't share its block space. This one is an entity of
- * the integrated pack that draws the wood, and an item display in the same place that draws the item.
+ * the integrated pack that draws the wood and maps, and an item display in the same place that draws other items.
  */
 public class ItemFrameDisplayEntity extends HangingEntity {
     /**
-     * The wood: 0 for nothing, or 1 plus the side, plus 6 for a glowing frame.
+     * The wood: 0 for nothing, or 1 plus the side, plus 6 for a glowing frame, plus 12 for the wood behind a map.
      */
     private static final IntProperty FRAME = HeldDisplayEntity.integer("frame");
+    /**
+     * 0 for nothing, or 1 plus Bedrock's id of the map.
+     */
+    private static final IntProperty MAP = HeldDisplayEntity.integer("map");
+    /**
+     * The side, plus 6 for each quarter turn, plus 24 for a map without wood, plus 48 for one in a glowing frame.
+     */
+    private static final IntProperty MAP_PLACEMENT = HeldDisplayEntity.integer("map_placement");
     /**
      * Java's id of the display context that item frames use.
      */
     private static final byte FIXED = 8;
     private static final int FULL_LIGHT = 15 << 4 | 15 << 20;
 
+    @Getter
     private Direction direction = Direction.SOUTH; // Like on Java, the spawn packet corrects this
+    @Getter
     private int rotation;
     private boolean invisible;
     private @Nullable ItemStack heldItem;
+    @Getter
+    private MapLoader.@Nullable Picture picture;
     private @Nullable ItemDisplayEntity item;
 
     public ItemFrameDisplayEntity(EntitySpawnContext context) {
@@ -85,6 +101,8 @@ public class ItemFrameDisplayEntity extends HangingEntity {
     public static CustomBedrockEntityDefinition createDefinition() {
         GeyserEntityProperties.Builder properties = new GeyserEntityProperties.Builder("geysermc:item_frame");
         properties.add(FRAME);
+        properties.add(MAP);
+        properties.add(MAP_PLACEMENT);
         return new CustomBedrockEntityDefinition(IdentifierImpl.parse("geysermc:item_frame"), properties.build());
     }
 
@@ -124,7 +142,9 @@ public class ItemFrameDisplayEntity extends HangingEntity {
 
     public void setItemInFrame(EntityMetadata<ItemStack, ?> entityMetadata) {
         heldItem = entityMetadata.getValue();
-        if (heldItem == null) {
+        Integer map = heldItem == null || heldItem.getDataComponentsPatch() == null ? null : heldItem.getDataComponentsPatch().get(DataComponentTypes.MAP_ID);
+        setPicture(map == null ? null : session.getMapLoader().picture(map));
+        if (heldItem == null || picture != null) {
             removeItem();
             return;
         }
@@ -138,6 +158,19 @@ public class ItemFrameDisplayEntity extends HangingEntity {
             item.spawnEntity();
         }
         item.setItem(entityMetadata);
+    }
+
+    private void setPicture(MapLoader.@Nullable Picture newPicture) {
+        if (newPicture == picture) {
+            return;
+        }
+        if (picture != null) {
+            session.getMapLoader().removeFrame(this);
+        }
+        picture = newPicture;
+        if (picture != null) {
+            session.getMapLoader().addFrame(this);
+        }
     }
 
     private void removeItem() {
@@ -161,17 +194,23 @@ public class ItemFrameDisplayEntity extends HangingEntity {
 
     @Override
     public void despawnEntity() {
+        setPicture(null);
         removeItem();
         super.despawnEntity();
     }
 
     private void updateFrame() {
         int side = direction.ordinal();
-        FRAME.apply(propertyManager, invisible ? 0 : 1 + side + (isGlowing() ? 6 : 0));
+        FRAME.apply(propertyManager, invisible ? 0 : 1 + side + (isGlowing() ? 6 : 0) + (picture != null ? 12 : 0));
+        MAP.apply(propertyManager, picture != null && picture.isLoaded() ? 1 + picture.getId() : 0);
+        // The block that loads the map has wood, so the map has to be in front of that while it's there
+        boolean onWall = invisible && session.getItemFrameCache().get(getBlockPosition()) != this;
+        MAP_PLACEMENT.apply(propertyManager, side + rotation % 4 * 6 + (onWall ? 24 : 0) + (isGlowing() ? 48 : 0));
 
         // Java's box. The entity has no size of its own, as the client would draw a shadow
+        float width = picture != null ? 1 : 0.75f;
         Vector3f facing = org.geysermc.geyser.level.physics.Direction.fromMCPL(direction).getUnitVector().toFloat();
-        Vector3f halfSize = Vector3f.from(0.75f).sub(facing.abs().mul(0.6875f)).div(2);
+        Vector3f halfSize = Vector3f.from(width).sub(facing.abs().mul(width - 0.0625f)).div(2);
         Vector3f offset = facing.mul(-0.46875f);
         Vector3f center = bedrockPosition().add(offset);
         metadata.put(EntityDataTypes.HITBOX, HitboxImpl.toNbtMap(List.of(new HitboxImpl(center.sub(halfSize), center.add(halfSize), offset))));
@@ -188,7 +227,11 @@ public class ItemFrameDisplayEntity extends HangingEntity {
         }
     }
 
-    private boolean isGlowing() {
+    public Vector3i getBlockPosition() {
+        return position.toInt();
+    }
+
+    public boolean isGlowing() {
         return javaDefinition.is(EntityType.GLOW_ITEM_FRAME);
     }
 

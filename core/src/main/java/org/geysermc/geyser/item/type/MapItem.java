@@ -94,7 +94,7 @@ public class MapItem extends Item {
             return;
         }
 
-        builder.putLong("map_uuid", mapValue);
+        builder.putLong("map_uuid", session.getMapLoader().picture(mapValue).getId());
         builder.putInt("map_name_index", mapValue);
         builder.putByte("map_display_players", (byte) 1);
     }

@@ -33,6 +33,7 @@ import org.geysermc.geyser.level.BedrockMapIcon;
 import org.geysermc.geyser.level.MapColor;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.session.cache.MapLoader;
 import org.geysermc.geyser.translator.protocol.PacketTranslator;
 import org.geysermc.geyser.translator.protocol.Translator;
 import org.geysermc.geyser.util.DimensionUtils;
@@ -49,13 +50,14 @@ public class JavaMapItemDataTranslator extends PacketTranslator<ClientboundMapIt
     public void translate(GeyserSession session, ClientboundMapItemDataPacket packet) {
         org.cloudburstmc.protocol.bedrock.packet.ClientboundMapItemDataPacket mapItemDataPacket = new org.cloudburstmc.protocol.bedrock.packet.ClientboundMapItemDataPacket();
 
-        mapItemDataPacket.setUniqueMapId(packet.getMapId());
+        MapLoader.Picture picture = session.getMapLoader().picture(packet.getMapId());
+        mapItemDataPacket.setUniqueMapId(picture.getId());
         mapItemDataPacket.setDimensionId(DimensionUtils.javaToBedrock(session));
         mapItemDataPacket.setLocked(packet.isLocked());
         mapItemDataPacket.setOrigin(Vector3i.ZERO); // Required since 1.19.20
         mapItemDataPacket.setScale(packet.getScale());
         // Required as of 1.19.50
-        mapItemDataPacket.setTrackedEntityIds(new LongArrayList(new long[]{packet.getMapId()}));
+        mapItemDataPacket.setTrackedEntityIds(new LongArrayList(new long[]{picture.getId()}));
 
         MapData data = packet.getData();
         if (data != null) {
@@ -99,6 +101,9 @@ public class JavaMapItemDataTranslator extends PacketTranslator<ClientboundMapIt
             session.sendUpstreamPacket(mapItemDataPacket);
         } else {
             session.getUpstream().queuePostStartGamePacket(mapItemDataPacket);
+        }
+        if (data != null) {
+            session.getMapLoader().onPixels(picture);
         }
     }
 }
