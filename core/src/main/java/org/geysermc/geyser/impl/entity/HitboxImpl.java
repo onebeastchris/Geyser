@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -40,7 +40,7 @@ import java.util.Objects;
  * Hitboxes are weird...
  * - an empty NbtTag -> client falls back to default hitboxes
  * - there can be multiple custom hitboxes for an entity
- * - overriding the hitbox ("disabling") works by sending an "empty" one
+ * - overriding the hitbox ("disabling") works by sending one that nobody can reach
  * - hitboxes are absolute, not relative
  *
  * The API is designed with this logic:
@@ -50,7 +50,10 @@ import java.util.Objects;
  */
 public record HitboxImpl(Vector3f min, Vector3f max, Vector3f pivot) implements Hitbox {
 
-    private static final NbtMap DISABLED_HITBOX = toNbtMap(new HitboxImpl(Vector3f.ZERO, Vector3f.ZERO, Vector3f.ZERO));
+    private static final Vector3f UNREACHABLE = Vector3f.from(0, -100_000, 0);
+    // From reverse engineering: without any hitbox in the list, the client uses the default one. When the entity moves, it
+    // puts the center of the hitbox at the entity plus the pivot, so the pivot has to be far away too
+    private static final NbtMap DISABLED_HITBOX = toNbtMap(List.of(new HitboxImpl(UNREACHABLE, UNREACHABLE, UNREACHABLE)));
 
     public static @Nullable List<Hitbox> fromMetaData(@Nullable NbtMap metaDataMap) {
         if (metaDataMap == null || metaDataMap.isEmpty()) {
