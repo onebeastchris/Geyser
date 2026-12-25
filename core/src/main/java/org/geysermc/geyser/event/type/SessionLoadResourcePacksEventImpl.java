@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -44,6 +44,7 @@ import org.geysermc.geyser.pack.GeyserResourcePack;
 import org.geysermc.geyser.pack.ResourcePackHolder;
 import org.geysermc.geyser.pack.option.OptionHolder;
 import org.geysermc.geyser.registry.Registries;
+import org.geysermc.geyser.registry.type.DisplayModel;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.GeyserIntegratedPackUtil;
 
@@ -178,6 +179,14 @@ public class SessionLoadResourcePacksEventImpl extends SessionLoadResourcePacksE
     @Override
     public boolean integratedPackRegistered() {
         return packs.containsKey(INTEGRATED_PACK_UUID);
+    }
+
+    /**
+     * The numbers of the display models can change with the version of the integrated pack, and it can be sent from a URL.
+     */
+    public boolean displaysSupported() {
+        return isIntegratedPackActive() && DisplayModel.loaded()
+            && Objects.equals(packs.get(INTEGRATED_PACK_UUID).version(), INTEGRATED_PACK_VERSION.get());
     }
 
     // Methods used internally for e.g. ordered packs, or resource pack entries

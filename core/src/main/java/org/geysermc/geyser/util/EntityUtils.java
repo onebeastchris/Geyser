@@ -44,6 +44,7 @@ import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntitiesEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineEntityPropertiesEvent;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.BedrockEntityDefinition;
+import org.geysermc.geyser.entity.BedrockEntityDefinitions;
 import org.geysermc.geyser.entity.CustomBedrockEntityDefinition;
 import org.geysermc.geyser.entity.EntityTypeDefinition;
 import org.geysermc.geyser.entity.GeyserEntityType;
@@ -57,6 +58,8 @@ import org.geysermc.geyser.entity.properties.type.StringEnumProperty;
 import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
+import org.geysermc.geyser.entity.type.HeldDisplayEntity;
+import org.geysermc.geyser.entity.type.LivingEntity;
 import org.geysermc.geyser.entity.type.TextDisplayEntity;
 import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
 import org.geysermc.geyser.entity.type.living.animal.AnimalEntity;
@@ -68,6 +71,7 @@ import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.JavaRegistryProvider;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.registry.java.JavaRegistries;
+import org.geysermc.geyser.registry.type.DisplayModel;
 import org.geysermc.geyser.session.cache.tags.GeyserHolderSet;
 import org.geysermc.geyser.text.MinecraftLocale;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.Effect;
@@ -196,6 +200,9 @@ public final class EntityUtils {
 
                 // Mark the text display as requiring an update
                 textDisplay.setDisplayDataDirty();
+            } else if (passenger instanceof HeldDisplayEntity && mount instanceof LivingEntity) {
+                // Java puts displays on top of the mob
+                yOffset = mount.getBoundingBoxHeight();
             }
             switch (mount.getEntityType()) {
                 case CAMEL -> {
@@ -280,7 +287,8 @@ public final class EntityUtils {
         } else {
             passenger.getMetadata().put(EntityDataTypes.SEAT_LOCK_RIDER_ROTATION, false);
             passenger.getMetadata().put(EntityDataTypes.SEAT_LOCK_RIDER_ROTATION_DEGREES, 0f);
-            passenger.getMetadata().put(EntityDataTypes.SEAT_HAS_ROTATION, false);
+            // Without this, the mob turns the display in a way the integrated pack can't undo
+            passenger.getMetadata().put(EntityDataTypes.SEAT_HAS_ROTATION, passenger instanceof HeldDisplayEntity);
             passenger.getMetadata().put(EntityDataTypes.SEAT_ROTATION_OFFSET_DEGREES, 0f);
         }
     }
@@ -366,6 +374,13 @@ public final class EntityUtils {
     public static void callEntityEvents() {
         // entities would be initialized before these events are called
         List<CustomBedrockEntityDefinition> customEntities = new ArrayList<>();
+        if (DisplayModel.loaded()) {
+            for (CustomBedrockEntityDefinition display : List.of(BedrockEntityDefinitions.BLOCK_DISPLAY, BedrockEntityDefinitions.ITEM_DISPLAY)) {
+                Registries.BEDROCK_ENTITY_DEFINITIONS.register(display.identifier(), display);
+                customEntities.add(display);
+            }
+        }
+        int builtIn = customEntities.size();
         GeyserImpl.getInstance().getEventBus().fire(new GeyserDefineEntitiesEvent() {
 
             @Override
@@ -413,8 +428,8 @@ public final class EntityUtils {
                 .build();
 
             Registries.BEDROCK_ENTITY_IDENTIFIERS.set(newIdentifiers);
-            if (!customEntities.isEmpty()) {
-                GeyserImpl.getInstance().getLogger().info("Registered " + customEntities.size() + " custom entities");
+            if (customEntities.size() > builtIn) {
+                GeyserImpl.getInstance().getLogger().info("Registered " + (customEntities.size() - builtIn) + " custom entities");
             }
         }
 

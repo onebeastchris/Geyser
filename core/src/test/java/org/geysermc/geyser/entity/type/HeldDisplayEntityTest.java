@@ -1,0 +1,319 @@
+/*
+ * Copyright (c) 2026 GeyserMC. http://geysermc.org
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ * THE SOFTWARE.
+ *
+ * @author GeyserMC
+ * @link https://github.com/GeyserMC/Geyser
+ */
+
+package org.geysermc.geyser.entity.type;
+
+import org.cloudburstmc.math.vector.Vector2f;
+import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.nbt.NbtType;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityProperties;
+import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.MoveEntityAbsolutePacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket;
+import org.geysermc.geyser.GeyserBootstrap;
+import org.geysermc.geyser.GeyserImpl;
+import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
+import org.geysermc.geyser.configuration.GeyserConfig;
+import org.geysermc.geyser.entity.BedrockEntityDefinitions;
+import org.geysermc.geyser.entity.VanillaEntities;
+import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.impl.entity.HitboxImpl;
+import org.geysermc.geyser.level.BedrockDimension;
+import org.geysermc.geyser.level.block.Blocks;
+import org.geysermc.geyser.level.block.type.BlockState;
+import org.geysermc.geyser.registry.mappings.BuiltInMappings;
+import org.geysermc.geyser.registry.type.BlockMappings;
+import org.geysermc.geyser.registry.type.DisplayModel;
+import org.geysermc.geyser.registry.type.GeyserBedrockBlock;
+import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
+import org.geysermc.geyser.session.GeyserSession;
+import org.geysermc.geyser.util.EntityUtils;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ObjectEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+
+import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+public class HeldDisplayEntityTest {
+
+    /**
+     * The client smooths and clamps the rotation of a mob, so the pack has to get it instead.
+     */
+    @Test
+    void rotationIsLeftToThePack() {
+        spawn((context, display) -> {
+            AddEntityPacket packet = next(context, AddEntityPacket.class);
+            assertEquals(Vector2f.ZERO, packet.getRotation());
+            assertEquals(90, property(packet.getProperties(), "yaw"));
+            assertEquals(45, property(packet.getProperties(), "pitch"));
+
+            display.moveAbsolute(display.position(), 120, 45, false, false);
+            assertEquals(120, property(next(context, SetEntityDataPacket.class).getProperties(), "yaw"));
+            assertNull(next(context, MoveEntityAbsolutePacket.class));
+        });
+    }
+
+    /**
+     * Java starts over for every delay it receives, even an unchanged one, but not for a new transformation alone.
+     */
+    @Test
+    void onlyADelayRestartsTheInterpolation() {
+        spawn((context, display) -> {
+            display.setInterpolationDelay(new IntEntityMetadata(8, MetadataTypes.INT, 2));
+            display.setTranslation(new ObjectEntityMetadata<>(11, MetadataTypes.VECTOR3, Vector3f.from(1, 2, 3)));
+            display.updateBedrockMetadata();
+            EntityProperties first = next(context, SetEntityDataPacket.class).getProperties();
+            assertEquals(17, property(first, "start"));
+            assertEquals(1, property(first, "revision"));
+            assertEquals(3, property(first, "translation_z"));
+
+            display.setInterpolationDelay(new IntEntityMetadata(8, MetadataTypes.INT, 2));
+            display.updateBedrockMetadata();
+            EntityProperties second = next(context, SetEntityDataPacket.class).getProperties();
+            assertEquals(18, property(second, "start"));
+            assertNull(property(second, "revision"));
+
+            display.setTranslation(new ObjectEntityMetadata<>(11, MetadataTypes.VECTOR3, Vector3f.ZERO));
+            display.updateBedrockMetadata();
+            EntityProperties third = next(context, SetEntityDataPacket.class).getProperties();
+            assertNull(property(third, "start"));
+            assertEquals(2, property(third, "revision"));
+        });
+    }
+
+    /**
+     * The client moves over 3 ticks by itself, so 10 ticks need 8 even steps, and nothing is sent once the display is there.
+     */
+    @Test
+    void longTeleportsAreSentInSteps() {
+        spawn((context, display) -> {
+            display.setTeleportDuration(new IntEntityMetadata(10, MetadataTypes.INT, 10));
+            display.moveAbsolute(Vector3f.from(8, 0, 0), 90, 45, false, false);
+            for (int i = 0; i < 20; i++) {
+                display.tick();
+            }
+
+            List<Float> x = new ArrayList<>();
+            MoveEntityAbsolutePacket packet;
+            while ((packet = next(context, MoveEntityAbsolutePacket.class)) != null) {
+                x.add(packet.getPosition().getX());
+            }
+            assertEquals(List.of(1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f), x);
+        });
+    }
+
+    /**
+     * A new teleport starts the steps over, but there's still only one move per tick.
+     */
+    @Test
+    void repeatedTeleportsMoveOncePerTick() {
+        spawn((context, display) -> {
+            display.setTeleportDuration(new IntEntityMetadata(10, MetadataTypes.INT, 10));
+            for (int i = 1; i <= 5; i++) {
+                display.moveAbsolute(Vector3f.from(i, 0, 0), 90, 45, false, false);
+                display.tick();
+                assertNotNull(next(context, MoveEntityAbsolutePacket.class));
+                assertNull(next(context, MoveEntityAbsolutePacket.class));
+            }
+        });
+    }
+
+    /**
+     * Showing the same thing again and a new interpolation duration must not restart a running interpolation in the pack.
+     */
+    @Test
+    void onlyNewValuesCountAsAChange() {
+        spawn((context, display) -> {
+            display.showModel(DisplayModel.NONE);
+            display.updateBedrockMetadata();
+            assertEquals(1, property(next(context, SetEntityDataPacket.class).getProperties(), "revision"));
+
+            display.showModel(DisplayModel.NONE);
+            display.updateBedrockMetadata();
+            assertNull(next(context, SetEntityDataPacket.class));
+
+            display.setInterpolationDuration(new IntEntityMetadata(9, MetadataTypes.INT, 20));
+            display.updateBedrockMetadata();
+            EntityProperties properties = next(context, SetEntityDataPacket.class).getProperties();
+            assertEquals(20, property(properties, "duration"));
+            assertNull(property(properties, "revision"));
+        });
+    }
+
+    @Test
+    void noViewRangeHidesTheDisplay() {
+        spawn((context, display) -> {
+            display.setViewDistance(new FloatEntityMetadata(17, MetadataTypes.FLOAT, 0));
+            display.updateBedrockMetadata();
+            SetEntityDataPacket packet = next(context, SetEntityDataPacket.class);
+            assertEquals(0f, packet.getMetadata().get(EntityDataTypes.SCALE));
+            assertEquals(1, property(packet.getProperties(), "revision")); // The first update always has one
+        });
+    }
+
+    /**
+     * The client only ignores the box of the entity if the list has a hitbox, and moves that to the entity plus the pivot.
+     */
+    @Test
+    void displaysCantBeTargeted() {
+        spawn((context, display) -> {
+            NbtMap hitboxes = next(context, AddEntityPacket.class).getMetadata().get(EntityDataTypes.HITBOX);
+            assertEquals(-100_000, hitboxes.getList("Hitboxes", NbtType.COMPOUND).getFirst().getFloat("PivotY"));
+            assertEquals(List.of(), HitboxImpl.fromMetaData(hitboxes));
+        });
+    }
+
+    @Test
+    void shadowSizeIsTheWidth() {
+        spawn((context, display) -> {
+            display.setShadowRadius(new FloatEntityMetadata(18, MetadataTypes.FLOAT, 1.5f));
+            display.updateBedrockMetadata();
+            assertEquals(2f, next(context, SetEntityDataPacket.class).getMetadata().get(EntityDataTypes.WIDTH));
+
+            display.setShadowStrength(new FloatEntityMetadata(19, MetadataTypes.FLOAT, 0));
+            display.updateBedrockMetadata();
+            assertEquals(0f, next(context, SetEntityDataPacket.class).getMetadata().get(EntityDataTypes.WIDTH));
+        });
+    }
+
+    @Test
+    void displaysRideOnTopOfMobs() {
+        spawn((context, display) -> {
+            LivingEntity mob = mock(LivingEntity.class);
+            when(mob.getEntityType()).thenReturn(EntityType.PIG);
+            when(mob.getBoundingBoxHeight()).thenReturn(0.9f);
+            EntityUtils.updateRiderRotationLock(display, mob, true);
+            EntityUtils.updateMountOffset(display, mob, true, true, 0, 1);
+            display.updateBedrockMetadata();
+            var metadata = next(context, SetEntityDataPacket.class).getMetadata();
+            assertEquals(Vector3f.from(0, 0.9f, 0), metadata.get(EntityDataTypes.SEAT_OFFSET));
+            assertEquals(true, metadata.get(EntityDataTypes.SEAT_HAS_ROTATION));
+        });
+    }
+
+    /**
+     * The brightness shares a property with the billboard, and -1 removes it again.
+     */
+    @Test
+    void brightnessIsPackedWithTheBillboard() {
+        spawn((context, display) -> {
+            display.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) 3));
+            display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, 7 << 4 | 2 << 20));
+            display.updateBedrockMetadata();
+            assertEquals(3 + 4 * (1 + 7 + 16 * 2), property(next(context, SetEntityDataPacket.class).getProperties(), "billboard"));
+
+            display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, -1));
+            display.updateBedrockMetadata();
+            assertEquals(3, property(next(context, SetEntityDataPacket.class).getProperties(), "billboard"));
+        });
+    }
+
+    /**
+     * Geyser replaces mushroom blocks with its own, which only the integrated pack has a model for in every state.
+     */
+    @Test
+    void ownBlocksHaveTheModelOfTheVanillaOnes() {
+        mockContextScoreboard(context -> {
+            GeyserImpl geyser = GeyserImpl.getInstance();
+            GeyserBootstrap bootstrap = mock(GeyserBootstrap.class);
+            when(bootstrap.getResourceOrThrow(any())).thenAnswer(call -> getClass().getClassLoader().getResourceAsStream(call.getArgument(0)));
+            when(geyser.getBootstrap()).thenReturn(bootstrap);
+            GeyserConfig.GameplayConfig gameplay = mock(GeyserConfig.GameplayConfig.class);
+            when(gameplay.enableIntegratedPack()).thenReturn(true);
+            when(geyser.config().gameplay()).thenReturn(gameplay);
+            doCallRealMethod().when(geyser).provider(any());
+            BuiltInMappings.registerBlocks(mock(GeyserDefineCustomBlocksEvent.class));
+            BlockState mushroom = Blocks.BROWN_MUSHROOM_BLOCK.defaultBlockState();
+            DisplayModel.load();
+
+            GeyserSession session = context.session();
+            when(session.protocolVersion()).thenReturn(2259);
+            BlockMappings mappings = mock(BlockMappings.class);
+            when(mappings.getBedrockBlock(mushroom)).thenReturn(new GeyserBedrockBlock(1, NbtMap.builder().putString("name", "geyser_custom:brown_mushroom_block").build()));
+            when(session.getBlockMappings()).thenReturn(mappings);
+
+            BlockDisplayEntity display = new BlockDisplayEntity(EntitySpawnContext.DUMMY_CONTEXT.apply(session, UUID.randomUUID(), VanillaEntities.BLOCK_DISPLAY));
+            display.setBlockState(new IntEntityMetadata(23, MetadataTypes.INT, mushroom.javaId()));
+            display.spawnEntity();
+            assertEquals(DisplayModel.of(session, mushroom).model(), property(next(context, AddEntityPacket.class).getProperties(), "model"));
+        });
+    }
+
+    private static void spawn(BiConsumer<GeyserMockContext, HeldDisplayEntity> test) {
+        mockContextScoreboard(context -> {
+            when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
+            EntitySpawnContext spawnContext = EntitySpawnContext.DUMMY_CONTEXT.apply(context.session(), UUID.randomUUID(), VanillaEntities.ITEM_DISPLAY);
+            spawnContext.yaw(90);
+            spawnContext.pitch(45);
+            HeldDisplayEntity display = new ItemDisplayEntity(spawnContext);
+            display.spawnEntity();
+            test.accept(context, display);
+        });
+    }
+
+    private static Float property(EntityProperties properties, String name) {
+        int index = BedrockEntityDefinitions.ITEM_DISPLAY.registeredProperties().getPropertyIndex("geysermc:" + name);
+        for (var property : properties.getFloatProperties()) {
+            if (property.getIndex() == index) {
+                return property.getValue();
+            }
+        }
+        for (var property : properties.getIntProperties()) {
+            if (property.getIndex() == index) {
+                return (float) property.getValue();
+            }
+        }
+        return null;
+    }
+
+    private static <T extends BedrockPacket> T next(GeyserMockContext context, Class<T> type) {
+        BedrockPacket packet;
+        while ((packet = context.nextPacket()) != null) {
+            if (type.isInstance(packet)) {
+                return type.cast(packet);
+            }
+        }
+        return null;
+    }
+}

@@ -495,6 +495,7 @@ public class ItemRegistryPopulator {
                         .bedrockDefinition(definition)
                         .bedrockData(mappingItem.getBedrockData())
                         .bedrockBlockDefinition(bedrockBlock)
+                        .display(mappingItem.getDisplay())
                         .javaItem(javaItem);
 
                 if (alwaysJavaOnlyItems.contains(javaItem) || palette.javaOnlyItems.isJavaOnly(javaItem)) {

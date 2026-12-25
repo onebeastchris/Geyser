@@ -70,6 +70,11 @@ public class JavaAddEntityTranslator extends PacketTranslator<ClientboundAddEnti
             return;
         }
 
+        if ((type.is(EntityType.ITEM_DISPLAY) || type.is(EntityType.BLOCK_DISPLAY)) && !session.displaysSupported()) {
+            // Only the integrated pack can draw these
+            return;
+        }
+
         Integer removedPlayerVehicleId = session.getPlayerEntity().getRemovedPlayerVehicleId();
         if (removedPlayerVehicleId != null && removedPlayerVehicleId == packet.getEntityId()) {
             session.getPlayerEntity().setRemovedPlayerVehicleId(null);
