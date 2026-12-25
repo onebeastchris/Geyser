@@ -269,10 +269,10 @@ public interface CameraData {
     void lookAt(@Nullable GeyserEntity entity);
 
     /**
-     * Makes the current camera look at a point relative to the center of an entity.
+     * Makes the current camera look at a point relative to the eyes of an entity.
      *
      * @param entity the entity to look at
-     * @param offset the offset from the center of the entity
+     * @param offset the offset from the entity's eyes, rotated with the entity's yaw
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, or a value of the offset is not finite
      * @see #lookAt(GeyserEntity)
