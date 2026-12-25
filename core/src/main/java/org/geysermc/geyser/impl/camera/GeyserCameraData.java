@@ -61,7 +61,6 @@ import org.geysermc.geyser.api.bedrock.camera.GuiElement;
 import org.geysermc.geyser.api.entity.type.GeyserEntity;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.type.Entity;
-import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.input.InputLocksFlag;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
@@ -946,11 +945,6 @@ public class GeyserCameraData implements CameraData {
         }
         if (!own.isValid()) {
             throw new IllegalArgumentException("The entity is not spawned for this connection");
-        }
-        if (own instanceof ItemFrameEntity) {
-            // An item frame is a block on Bedrock, so the client has no entity with its id. A camera looking at one
-            // turns to yaw 180 and pitch 0, and an orbit camera attached to one shows nothing but sky (1.26.70)
-            throw new IllegalArgumentException("Item frames are blocks on Bedrock, the camera cannot follow or look at one");
         }
         return own;
     }

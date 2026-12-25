@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity;
 
 import org.geysermc.geyser.entity.type.HeldDisplayEntity;
 import org.geysermc.geyser.entity.type.ItemDisplayEntity;
+import org.geysermc.geyser.entity.type.ItemFrameDisplayEntity;
 
 /**
  * Most Bedrock entities are registered in {@link VanillaEntities} - however, some are
@@ -46,6 +47,7 @@ public class BedrockEntityDefinitions {
     // Defined by the integrated pack, so they are only registered along with it
     public static final CustomBedrockEntityDefinition BLOCK_DISPLAY;
     public static final CustomBedrockEntityDefinition ITEM_DISPLAY;
+    public static final CustomBedrockEntityDefinition ITEM_FRAME;
 
     static {
         ARMOR_STAND = BedrockEntityDefinition.ofVanilla("armor_stand");
@@ -60,6 +62,7 @@ public class BedrockEntityDefinitions {
 
         BLOCK_DISPLAY = HeldDisplayEntity.createDefinition("geysermc:block_display");
         ITEM_DISPLAY = HeldDisplayEntity.createDefinition("geysermc:item_display", ItemDisplayEntity.CONTEXT);
+        ITEM_FRAME = ItemFrameDisplayEntity.createDefinition();
     }
 
     public static void init() {

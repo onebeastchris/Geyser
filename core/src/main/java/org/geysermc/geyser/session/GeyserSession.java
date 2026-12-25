@@ -140,7 +140,7 @@ import org.geysermc.geyser.entity.attribute.GeyserAttributeType;
 import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.FishingHookEntity;
-import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.entity.type.ItemFrameDisplayEntity;
 import org.geysermc.geyser.entity.type.Tickable;
 import org.geysermc.geyser.entity.type.player.AvatarEntity;
 import org.geysermc.geyser.entity.type.player.SessionPlayerEntity;
@@ -436,10 +436,10 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     private ItemMappings itemMappings;
 
     /**
-     * A map of Vector3i positions to Java entities.
+     * A map of Vector3i positions to Java entities, while the client has their block.
      * Used for translating Bedrock block actions to Java entity actions.
      */
-    private final Map<Vector3i, ItemFrameEntity> itemFrameCache = new Object2ObjectOpenHashMap<>();
+    private final Map<Vector3i, ItemFrameDisplayEntity> itemFrameCache = new Object2ObjectOpenHashMap<>();
 
     /**
      * A map of all players (and their heads) that are wearing a player head with a custom texture.

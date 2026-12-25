@@ -53,7 +53,7 @@ import org.geysermc.geyser.entity.type.HangingEntity;
 import org.geysermc.geyser.entity.type.InteractionEntity;
 import org.geysermc.geyser.entity.type.ItemDisplayEntity;
 import org.geysermc.geyser.entity.type.ItemEntity;
-import org.geysermc.geyser.entity.type.ItemFrameEntity;
+import org.geysermc.geyser.entity.type.ItemFrameDisplayEntity;
 import org.geysermc.geyser.entity.type.LeashKnotEntity;
 import org.geysermc.geyser.entity.type.LightningEntity;
 import org.geysermc.geyser.entity.type.LivingEntity;
@@ -232,7 +232,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<FurnaceMinecartEntity> FURNACE_MINECART; // Not present on Bedrock
     public static final VanillaEntityType<GhastEntity> GHAST;
     public static final VanillaEntityType<GiantEntity> GIANT;
-    public static final VanillaEntityType<ItemFrameEntity> GLOW_ITEM_FRAME;
+    public static final VanillaEntityType<ItemFrameDisplayEntity> GLOW_ITEM_FRAME;
     public static final VanillaEntityType<GlowSquidEntity> GLOW_SQUID;
     public static final VanillaEntityType<GoatEntity> GOAT;
     public static final VanillaEntityType<GuardianEntity> GUARDIAN;
@@ -246,7 +246,7 @@ public final class VanillaEntities {
     public static final VanillaEntityType<InteractionEntity> INTERACTION;
     public static final VanillaEntityType<IronGolemEntity> IRON_GOLEM;
     public static final VanillaEntityType<ItemEntity> ITEM;
-    public static final VanillaEntityType<ItemFrameEntity> ITEM_FRAME;
+    public static final VanillaEntityType<ItemFrameDisplayEntity> ITEM_FRAME;
     public static final VanillaEntityType<BoatEntity> JUNGLE_BOAT;
     public static final VanillaEntityType<ChestBoatEntity> JUNGLE_CHEST_BOAT;
     public static final VanillaEntityType<LeashKnotEntity> LEASH_KNOT;
@@ -591,14 +591,15 @@ public final class VanillaEntities {
                 .addTranslator(MetadataTypes.PAINTING_VARIANT, PaintingEntity::setPaintingType)
                 .build();
 
-            // Item frames are handled differently as they are blocks, not items, in Bedrock
-            ITEM_FRAME = VanillaEntityType.inherited(ItemFrameEntity::new, hangingEntityBase)
+            ITEM_FRAME = VanillaEntityType.inherited(ItemFrameDisplayEntity::new, hangingEntityBase)
                     .type(EntityType.ITEM_FRAME)
-                    .addTranslator(MetadataTypes.ITEM_STACK, ItemFrameEntity::setItemInFrame)
-                    .addTranslator(MetadataTypes.INT, ItemFrameEntity::setItemRotation)
+                    .bedrockDefinition(BedrockEntityDefinitions.ITEM_FRAME)
+                    .addTranslator(MetadataTypes.ITEM_STACK, ItemFrameDisplayEntity::setItemInFrame)
+                    .addTranslator(MetadataTypes.INT, ItemFrameDisplayEntity::setItemRotation)
                     .build();
             GLOW_ITEM_FRAME = VanillaEntityType.inherited(ITEM_FRAME.factory(), ITEM_FRAME)
                     .type(EntityType.GLOW_ITEM_FRAME)
+                    .bedrockDefinition(BedrockEntityDefinitions.ITEM_FRAME)
                     .build();
 
             MINECART = VanillaEntityType.inherited(MinecartEntity::new, entityBase)

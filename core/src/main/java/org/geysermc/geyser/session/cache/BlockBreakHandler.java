@@ -43,7 +43,6 @@ import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.block.custom.CustomBlockState;
 import org.geysermc.geyser.entity.type.Entity;
-import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.level.block.Blocks;
 import org.geysermc.geyser.level.block.property.Properties;
@@ -451,7 +450,7 @@ public class BlockBreakHandler {
             return true;
         }
 
-        Entity itemFrameEntity = ItemFrameEntity.getItemFrameEntity(session, position);
+        Entity itemFrameEntity = session.getItemFrameCache().get(position);
         if (itemFrameEntity != null) {
             ServerboundAttackPacket attackPacket = new ServerboundAttackPacket(itemFrameEntity.getEntityId());
             session.sendDownstreamGamePacket(attackPacket);

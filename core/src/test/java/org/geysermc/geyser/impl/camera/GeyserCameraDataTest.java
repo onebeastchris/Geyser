@@ -43,7 +43,6 @@ import org.geysermc.geyser.api.bedrock.camera.CameraSplineType;
 import org.geysermc.geyser.api.bedrock.camera.FreeCameraSet;
 import org.geysermc.geyser.api.util.Identifier;
 import org.geysermc.geyser.entity.type.Entity;
-import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
@@ -1059,26 +1058,6 @@ class GeyserCameraDataTest {
             assertTrue(packet.getRemoveTarget().orElse(false), "The target is taken off the camera being left");
             assertNull(packet.getTargetInstruction());
             assertNull(camera.lookingAt());
-        });
-    }
-
-    @Test
-    void itemFramesCannotBeFollowedOrLookedAt() {
-        withCamera(camera -> {
-            ItemFrameEntity frame = mock(ItemFrameEntity.class);
-            when(frame.getSession()).thenReturn(session);
-            when(frame.isValid()).thenReturn(true);
-
-            camera.setCamera(free());
-            packets.clear();
-            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(new GeyserCameraSet.Free.Builder(GeyserCameraPreset.FREE).lookAt(frame).build()));
-            assertNull(camera.lookingAt());
-
-            camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
-            packets.clear();
-            assertThrows(IllegalArgumentException.class, () -> camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, frame)));
-            assertNull(camera.attachedEntity());
-            assertTrue(packets.isEmpty(), "Nothing is sent for an entity the client does not have");
         });
     }
 

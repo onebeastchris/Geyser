@@ -70,7 +70,8 @@ public class JavaAddEntityTranslator extends PacketTranslator<ClientboundAddEnti
             return;
         }
 
-        if ((type.is(EntityType.ITEM_DISPLAY) || type.is(EntityType.BLOCK_DISPLAY)) && !session.displaysSupported()) {
+        if ((type.is(EntityType.ITEM_DISPLAY) || type.is(EntityType.BLOCK_DISPLAY) || type.is(EntityType.ITEM_FRAME)
+            || type.is(EntityType.GLOW_ITEM_FRAME)) && !session.displaysSupported()) {
             // Only the integrated pack can draw these
             return;
         }
