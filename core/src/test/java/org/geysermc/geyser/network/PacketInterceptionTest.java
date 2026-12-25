@@ -39,6 +39,7 @@ import org.geysermc.geyser.api.event.bedrock.SessionDefineNetworkChannelsEvent;
 import org.geysermc.geyser.api.extension.Extension;
 import org.geysermc.geyser.api.network.MessageDirection;
 import org.geysermc.geyser.api.network.PacketChannel;
+import org.geysermc.geyser.api.network.PacketFlag;
 import org.geysermc.geyser.api.network.ProtocolState;
 import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
@@ -66,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class PacketInterceptionTest {
 
@@ -238,13 +240,32 @@ public class PacketInterceptionTest {
     }
 
     @Test
+    void sendPacketNeedsNoChannel() {
+        mockContext(context -> {
+            Extension extension = extensionWithTypedChannels();
+            GeyserSession session = context.mock(GeyserSession.class);
+            GeyserNetwork network = new GeyserNetwork(session);
+
+            SetTimePacket bedrockPacket = new SetTimePacket();
+            network.sendPacket(extension, bedrockPacket, MessageDirection.CLIENTBOUND);
+            Mockito.verify(session).sendUpstreamPacket(bedrockPacket);
+
+            network.sendPacket(extension, bedrockPacket, MessageDirection.CLIENTBOUND, PacketFlag.IMMEDIATE);
+            Mockito.verify(session).sendUpstreamPacketImmediately(bedrockPacket);
+
+            ServerboundKeepAlivePacket javaPacket = new ServerboundKeepAlivePacket(5L);
+            network.sendPacket(extension, javaPacket, MessageDirection.SERVERBOUND);
+            Mockito.verify(session).sendDownstreamPacket(javaPacket);
+
+            assertThrows(IllegalArgumentException.class, () -> network.sendPacket(extension, "not a packet", MessageDirection.SERVERBOUND));
+        });
+    }
+
+    @Test
     void typedChannelNeedsNoMessageFactory() {
         mockContext(context -> {
             GeyserImpl geyser = GeyserImpl.getInstance();
-            Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(Message.PacketWrapped.class), Mockito.any(Object.class));
-            Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(PacketChannel.class), Mockito.any(), Mockito.any(), Mockito.any());
-            Extension extension = Mockito.mock(Extension.class, Mockito.RETURNS_DEEP_STUBS);
-            Mockito.when(extension.description().id()).thenReturn("test");
+            Extension extension = extensionWithTypedChannels();
 
             GeyserEventBus eventBus = Mockito.mock(GeyserEventBus.class);
             Mockito.when(geyser.getEventBus()).thenReturn(eventBus);
@@ -271,6 +292,15 @@ public class PacketInterceptionTest {
     }
 
     // What PacketChannel.bedrock(extension, AnimatePacket.class) builds; the namespace stands in for the extension
+    private static Extension extensionWithTypedChannels() {
+        GeyserImpl geyser = GeyserImpl.getInstance();
+        Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(Message.PacketWrapped.class), Mockito.any(Object.class));
+        Mockito.doCallRealMethod().when(geyser).provider(Mockito.eq(PacketChannel.class), Mockito.any(), Mockito.any(), Mockito.any());
+        Extension extension = Mockito.mock(Extension.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(extension.description().id()).thenReturn("test");
+        return extension;
+    }
+
     private static PacketChannelImpl extensionChannel(String extensionId) {
         return new PacketChannelImpl(new IdentifierImpl(Key.key(extensionId, "bedrock_packet")), false, AnimatePacket.class);
     }
