@@ -232,7 +232,8 @@ class GeyserCameraDataTest {
     @Test
     void lookAtAndAttachToChangeTheCurrentSet() {
         withCamera(camera -> {
-            assertThrows(IllegalStateException.class, () -> camera.lookAt(entity(5)), "No set yet");
+            camera.lookAt(entity(5));
+            assertTrue(packets.isEmpty(), "No set yet, so it is ignored");
 
             camera.setCamera(free());
             packets.clear();
@@ -251,7 +252,8 @@ class GeyserCameraDataTest {
 
             camera.lookAt(null);
             assertTrue(packets.isEmpty(), "Nothing changed");
-            assertThrows(IllegalStateException.class, () -> camera.attachTo(entity(5)), "A free set cannot follow");
+            camera.attachTo(entity(5));
+            assertTrue(packets.isEmpty(), "A free set cannot follow, so it is ignored");
 
             camera.setCamera(GeyserCameraPreset.FOLLOW_ORBIT);
             packets.clear();
@@ -259,6 +261,22 @@ class GeyserCameraDataTest {
             packet = onlyPacket();
             assertNull(packet.getSetInstruction());
             assertEquals(6, packet.getAttachInstruction().getUniqueEntityId());
+        });
+    }
+
+    @Test
+    void lookAtFromAnotherThreadFindsTheSetAskedForBefore() {
+        withCamera(camera -> {
+            List<Runnable> queued = queueEventLoop();
+            Entity pig = entity(5);
+            camera.setCamera(free());
+            camera.lookAt(pig);
+            runAll(queued);
+
+            assertEquals(2, packets.size());
+            assertNotNull(((CameraInstructionPacket) packets.get(0)).getSetInstruction());
+            assertEquals(5, ((CameraInstructionPacket) packets.get(1)).getTargetInstruction().getUniqueEntityId());
+            assertSame(pig, camera.lookingAt());
         });
     }
 
