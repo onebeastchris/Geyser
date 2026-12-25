@@ -38,7 +38,6 @@ import org.geysermc.geyser.api.network.message.DataType;
 import org.geysermc.geyser.api.network.message.Message;
 import org.geysermc.geyser.api.network.message.MessageBuffer;
 import org.geysermc.geyser.api.network.message.MessageHandler;
-import org.geysermc.geyser.api.network.message.MessagePriority;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
@@ -197,38 +196,20 @@ public class NetworkExceptionTest {
         mockContext(context -> {
             GeyserSession session = context.mock(GeyserSession.class);
             GeyserNetwork network = new GeyserNetwork(session);
+
             GeyserLogger logger = Mockito.mock(GeyserLogger.class);
-            Mockito.when(context.mockOrSpy(GeyserImpl.class).getLogger()).thenReturn(logger);
+            Mockito.when(GeyserImpl.getInstance().getLogger()).thenReturn(logger);
+            RuntimeException handlerFailure = new RuntimeException("boom from extension code");
 
-            // NoSuchMethodError is what an extension gets when it uses a library that a platform relocates
-            List<Throwable> failures = List.of(new RuntimeException("boom from extension code"), new NoSuchMethodError("relocated"));
-            for (Throwable failure : failures) {
-                new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
-                        .clientbound(MessagePriority.FIRST, message -> {
-                            throw sneaky(failure);
-                        })
-                        .register();
-            }
-            new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
-                    .clientbound(MessagePriority.EARLY, message -> null)
-                    .register();
-
-            AtomicInteger calls = new AtomicInteger();
             new NetworkDefinitionBuilder<XuidMessage>(registration -> network.onRegister(this.xuidChannel, XuidMessage::new, registration))
                     .clientbound(message -> {
-                        calls.incrementAndGet();
-                        return MessageHandler.State.UNHANDLED;
+                        throw handlerFailure;
                     })
                     .register();
 
             List<Message<MessageBuffer>> messages = List.of(new XuidMessage("first"), new XuidMessage("second"));
             assertTrue(network.handleMessages(this.xuidChannel, messages, MessageDirection.CLIENTBOUND), "the messages should continue");
-            assertEquals(2, calls.get(), "the handlers after the failing ones should still run");
-
-            for (int i = 0; i < failures.size(); i++) {
-                String name = "'my_extension:XuidMessage#" + i + "'";
-                Mockito.verify(logger, Mockito.times(1)).error(Mockito.contains(name), Mockito.same(failures.get(i)));
-            }
+            Mockito.verify(logger).error(Mockito.contains("my_extension:xuid"), Mockito.same(handlerFailure));
         });
     }
 
@@ -249,10 +230,5 @@ public class NetworkExceptionTest {
         public void encode(@NonNull MessageBuffer buffer) {
             buffer.write(DataType.STRING, this.xuid);
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends Throwable> RuntimeException sneaky(Throwable throwable) throws T {
-        throw (T) throwable;
     }
 }

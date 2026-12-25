@@ -511,16 +511,16 @@ public class GeyserNetwork implements Network {
                 continue;
             }
 
+            Message<?> decodedMessage = decoded.computeIfAbsent(def.messageType(), type -> decoder.apply(def));
+            if (decodedMessage == null) {
+                continue;
+            }
+
+            MessageDefinition<MessageBuffer, Message<MessageBuffer>> definition = (MessageDefinition<MessageBuffer, Message<MessageBuffer>>) def;
+            Message<MessageBuffer> message = (Message<MessageBuffer>) decodedMessage;
+
+            MessageHandler.State state;
             try {
-                Message<?> decodedMessage = decoded.computeIfAbsent(def.messageType(), type -> decoder.apply(def));
-                if (decodedMessage == null) {
-                    continue;
-                }
-
-                MessageDefinition<MessageBuffer, Message<MessageBuffer>> definition = (MessageDefinition<MessageBuffer, Message<MessageBuffer>>) def;
-                Message<MessageBuffer> message = (Message<MessageBuffer>) decodedMessage;
-
-                MessageHandler.State state;
                 if (definition.handler() != null) {
                     state = definition.handler().handle(message, direction);
                 } else if (direction == MessageDirection.CLIENTBOUND) {
@@ -528,32 +528,26 @@ public class GeyserNetwork implements Network {
                 } else {
                     state = definition.serverboundHandler().handle(message);
                 }
-
-                if (state == MessageHandler.State.HANDLED) {
-                    return false;
-                }
-
-                if (onChanged != null && (state == MessageHandler.State.MODIFIED || state.replacement() != null)) {
-                    onChanged.accept(definition, state.replacement() != null ? state.replacement() : message);
-                    decoded.clear(); // The next handlers get the changed message
-                }
             } catch (Exception | LinkageError failure) { // Not a StackOverflowError, so that endless resending still ends
-                this.reportFailure(def, direction, failure);
+                String error = "[Geyser Network API] Skipping handler '" + definition.name() + "' for channel '"
+                        + definition.channel().identifier() + "', as it failed. This is a bug in the handler.";
+                if (this.reportedFailures.add(error)) { // It can fail on every packet
+                    GeyserImpl.getInstance().getLogger().error(error, failure);
+                }
+                continue;
+            }
+
+            if (state == MessageHandler.State.HANDLED) {
+                return false;
+            }
+
+            if (onChanged != null && state != null && (state == MessageHandler.State.MODIFIED || state.replacement() != null)) {
+                onChanged.accept(definition, state.replacement() != null ? state.replacement() : message);
+                decoded.clear(); // The next handlers get the changed message
             }
         }
 
         return true;
-    }
-
-    // A handler can fail on every packet, so only its first failure is logged as an error
-    private void reportFailure(@NonNull MessageDefinition<?, ?> definition, @NonNull MessageDirection direction, @NonNull Throwable failure) {
-        String message = "[Geyser Network API] Skipping handler '" + definition.name() + "' on channel '" + definition.channel().identifier()
-                + "', as it failed on a " + direction.name().toLowerCase(Locale.ROOT) + " message. This is a bug in the handler.";
-        if (this.reportedFailures.add(definition.channel().identifier() + " " + definition.name())) {
-            GeyserImpl.getInstance().getLogger().error(message, failure);
-        } else {
-            GeyserImpl.getInstance().getLogger().debug(message + " " + failure);
-        }
     }
 
     @SuppressWarnings("unchecked")

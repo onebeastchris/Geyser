@@ -72,22 +72,27 @@ public class SharedEventLoopTest {
 
     @Test
     void failingHandlerDoesNotDisconnectOtherPlayers() throws Exception {
-        ClientNetworkSession connection = this.sendWithFailingHandler(new IllegalStateException("bug in a handler"));
+        ClientNetworkSession connection = this.sendWithFailingHandler(() -> {
+            throw new IllegalStateException("bug in a handler");
+        });
         Mockito.verify(connection).send(PACKET); // The handler is skipped
     }
 
     @Test
     void endlessResendingDoesNotDisconnectOtherPlayers() throws Exception {
-        this.sendWithFailingHandler(new StackOverflowError());
+        this.sendWithFailingHandler(() -> {
+            throw new StackOverflowError();
+        });
     }
 
-    private ClientNetworkSession sendWithFailingHandler(Throwable failure) throws Exception {
+    private ClientNetworkSession sendWithFailingHandler(Runnable failure) throws Exception {
         ClientNetworkSession connection = Mockito.mock(ClientNetworkSession.class, Mockito.RETURNS_DEEP_STUBS);
         GeyserSession session = this.session(connection);
         PacketChannelImpl channel = new PacketChannelImpl(new IdentifierImpl(Key.key("my_extension", "keep_alive")), true, ServerboundKeepAlivePacket.class);
         new NetworkDefinitionBuilder<Message.PacketWrapped<MessageBuffer, Object>>(registration -> session.getNetwork().onRegister(channel, buffer -> null, registration))
                 .serverbound(message -> {
-                    throw sneaky(failure);
+                    failure.run();
+                    return null;
                 })
                 .register();
 
@@ -123,10 +128,5 @@ public class SharedEventLoopTest {
         Field field = GeyserSession.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(session, value);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends Throwable> RuntimeException sneaky(Throwable throwable) throws T {
-        throw (T) throwable;
     }
 }

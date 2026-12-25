@@ -31,8 +31,8 @@ import org.jetbrains.annotations.ApiStatus;
 import java.io.Serial;
 
 /**
- * Thrown when an encoder or decoder fails while a network message is being
- * dispatched through Geyser.
+ * Thrown when a message encoder or decoder fails while a network
+ * message is being dispatched through Geyser.
  * <p>
  * The original failure is always preserved as the {@linkplain #getCause()
  * cause} so the underlying stack trace remains intact when this exception
