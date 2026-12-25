@@ -258,11 +258,13 @@ public interface CameraData {
      * Makes the current camera look at an entity, or stop looking at one. The current camera has to be a
      * {@link FreeCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without its
      * ease and fade. When only the entity changes, only the entity is sent to the client.
+     * <p>
+     * The camera is the one the changes asked for before lead to. If it is not a free camera set, the call is ignored
+     * with a warning in the log.
      *
      * @param entity the entity to look at, or null to stop looking at it
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, which is a block on Bedrock
-     * @throws IllegalStateException if the current camera is not a free camera set
      * @see FreeCameraSet.Builder#lookAt(GeyserEntity)
      * @since 2.13.0
      */
@@ -270,13 +272,12 @@ public interface CameraData {
     void lookAt(@Nullable GeyserEntity entity);
 
     /**
-     * Makes the current camera look at a point relative to the center of an entity.
+     * Makes the current camera look at a point relative to the eyes of an entity.
      *
      * @param entity the entity to look at
-     * @param offset the offset from the center of the entity
+     * @param offset the offset from the entity's eyes, turned with the entity
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, or a value of the offset is not finite
-     * @throws IllegalStateException if the current camera is not a free camera set
      * @see #lookAt(GeyserEntity)
      * @since 2.13.0
      */
@@ -287,11 +288,13 @@ public interface CameraData {
      * Makes the current camera follow an entity instead of the player, or the player again. The current camera has to
      * be a {@link FollowCameraSet} switched to with {@code setCamera}; it is switched to again with the entity, without
      * its ease and fade. When only the entity changes, only the entity is sent to the client.
+     * <p>
+     * The camera is the one the changes asked for before lead to. If it is not a follow camera set, the call is
+     * ignored with a warning in the log.
      *
      * @param entity the entity to follow, or null to follow the player again
      * @throws IllegalArgumentException if the entity belongs to another connection, is no longer spawned or is an item
      *     frame, which is a block on Bedrock
-     * @throws IllegalStateException if the current camera is not a follow camera set
      * @see FollowCameraSet.Builder#attachTo(GeyserEntity)
      * @since 2.13.0
      */

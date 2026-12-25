@@ -87,9 +87,9 @@ public interface FreeCameraSet extends CameraSet {
     @Nullable GeyserEntity lookAt();
 
     /**
-     * Gets the offset from the center of the {@link #lookAt()} entity that the camera looks at.
+     * Gets the offset from the eyes of the {@link #lookAt()} entity that the camera looks at.
      *
-     * @return the offset, or null to look at the center
+     * @return the offset, or null to look at the eyes
      * @since 2.13.0
      */
     @Nullable Vector3f lookAtOffset();
@@ -136,9 +136,12 @@ public interface FreeCameraSet extends CameraSet {
         Builder facing(Vector3f position);
 
         /**
-         * Sets the entity the camera keeps looking at, aiming at its center. The set then only works on the connection
+         * Sets the entity the camera keeps looking at, aiming at its eyes. The set then only works on the connection
          * the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an {@link IllegalArgumentException}
          * on any other. When the entity is removed, the camera stays where it is and keeps its last direction.
+         * <p>
+         * The client does not ease a camera that looks at an entity (1.26.70), so the set moves the camera without its
+         * {@link #ease(CameraEaseType, float) ease}.
          *
          * @param entity the entity to look at
          * @return this builder
@@ -148,12 +151,12 @@ public interface FreeCameraSet extends CameraSet {
         Builder lookAt(GeyserEntity entity);
 
         /**
-         * Sets the entity the camera keeps looking at, aiming at a point offset from its center. The set then only works
+         * Sets the entity the camera keeps looking at, aiming at a point offset from its eyes. The set then only works
          * on the connection the entity belongs to; {@link CameraData#setCamera(CameraSet)} throws an
          * {@link IllegalArgumentException} on any other.
          *
          * @param entity the entity to look at
-         * @param offset the offset from the center of the entity
+         * @param offset the offset from the entity's eyes, turned with the entity
          * @return this builder
          * @throws IllegalArgumentException if a value of the offset is not finite
          * @since 2.13.0
