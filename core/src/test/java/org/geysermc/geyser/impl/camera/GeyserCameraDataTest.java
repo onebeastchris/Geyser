@@ -280,6 +280,27 @@ class GeyserCameraDataTest {
         });
     }
 
+    private static CameraSet easedLookingAt(Entity entity, int step) {
+        return freeBuilder().position(POSITION.add(step, 0, 0)).lookAt(entity).ease(CameraEaseType.LINEAR, 0.1f).build();
+    }
+
+    @Test
+    void aSetThatLooksAtAnEntityMovesWithoutItsEase() {
+        withCamera(camera -> {
+            Entity pig = entity(5);
+            // Sent every few ticks, each one is the whole camera: no ease, and the target with it
+            for (int step = 0; step <= 3; step++) {
+                camera.setCamera(easedLookingAt(pig, step));
+                CameraInstructionPacket packet = onlyPacket();
+                assertNull(packet.getSetInstruction().getEase(), "The client would not move a camera with a target for it");
+                assertEquals(POSITION.add(step, 0, 0), packet.getSetInstruction().getPos());
+                assertFalse(packet.getRemoveTarget().orElse(false));
+                assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
+            }
+            assertTrue(latencyReplies.isEmpty(), "Nothing waits for the client");
+        });
+    }
+
     @Test
     void lookAtLeavesTheEaseOut() {
         withCamera(camera -> {
@@ -354,19 +375,6 @@ class GeyserCameraDataTest {
             sentImmediately.clear();
             camera.setCamera(freeLookingAt(entity(7)));
             assertNotNull(onlyPacket().getSetInstruction(), "The clear dropped the camera");
-        });
-    }
-
-    @Test
-    void anEasedSetLooksAtItsEntityOnceTheClientSwitched() {
-        withCamera(camera -> {
-            camera.setCamera(freeBuilder().lookAt(entity(5)).ease(CameraEaseType.LINEAR, 2).build());
-            CameraInstructionPacket packet = onlyPacket();
-            assertEquals(2f, packet.getSetInstruction().getEase().getTime());
-            assertNull(packet.getTargetInstruction(), "Not with the eased set");
-            replyToLatency();
-            camera.onPlayerAuthInput();
-            assertEquals(5, onlyPacket().getTargetInstruction().getUniqueEntityId());
         });
     }
 
