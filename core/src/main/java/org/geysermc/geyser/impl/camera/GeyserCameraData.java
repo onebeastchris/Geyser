@@ -533,7 +533,9 @@ public class GeyserCameraData implements CameraData {
 
         CameraSetInstruction instruction = new CameraSetInstruction();
         instruction.setPreset(entry.definition());
-        if (set.easeType() != null) {
+        // The client does not move a camera that has a target to an eased set's position (1.26.70), so a set that
+        // looks at an entity moves the camera at once
+        if (set.easeType() != null && lookAt == null) {
             instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
         }
 
@@ -552,12 +554,8 @@ public class GeyserCameraData implements CameraData {
         applyOffsets(instruction, entry, set);
         packet.setSetInstruction(instruction);
 
-        // The client does not move a camera with a target to an eased set's position, so the target follows once the
-        // camera is there (1.26.70)
-        boolean targetAfterEase = lookAt != null && set.easeType() != null;
-        boolean otherPresetMayHaveTarget = targetSent && !entry.identifier().equals(shown);
         // A set describes the camera completely, so an entity it does not look at or follow is dropped
-        if (lookAtEntity != null && (targetAfterEase || lookAt == null || !entry.identifier().equals(preset))) {
+        if (lookAtEntity != null && (lookAt == null || !entry.identifier().equals(preset))) {
             // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
             // and the target that resendBindings adds applies to the new one.
             packet.setRemoveTarget(OptionalBoolean.of(true));
@@ -569,9 +567,6 @@ public class GeyserCameraData implements CameraData {
         this.lookAtOffset = lookAt == null ? null : set.lookAtOffset();
         this.attachedEntity = attach;
         resendBindings(packet);
-        if (targetAfterEase) {
-            packet.setTargetInstruction(null);
-        }
 
         if (set.fov() != null) {
             packet.setFovInstruction(fovInstruction(set.fov(), set.fovEaseType(), set.fovEaseSeconds()));
@@ -583,28 +578,6 @@ public class GeyserCameraData implements CameraData {
         }
         send(packet);
         activated(entry, set, shown);
-        if (targetAfterEase) {
-            afterClientSwitched(() -> targetAfterEase(set, otherPresetMayHaveTarget));
-        }
-    }
-
-    /**
-     * Sends the target of an eased set once the client switched to it. A target an earlier camera left on the preset is
-     * removed first, and only once the client applied that, the camera moves.
-     */
-    private void targetAfterEase(GeyserCameraSet set, boolean removeFirst) {
-        if (set != currentSet || isSpectatorViewActive() || lookAtEntity == null) {
-            return;
-        }
-        CameraInstructionPacket packet = new CameraInstructionPacket();
-        if (removeFirst) {
-            packet.setRemoveTarget(OptionalBoolean.of(true));
-            send(packet);
-            afterClientSwitched(() -> targetAfterEase(set, false));
-            return;
-        }
-        packet.setTargetInstruction(new CameraTargetInstruction(lookAtOffset, lookAtEntity.geyserId()));
-        send(packet);
     }
 
     private static @Nullable Entity spawned(@Nullable GeyserEntity entity) {
