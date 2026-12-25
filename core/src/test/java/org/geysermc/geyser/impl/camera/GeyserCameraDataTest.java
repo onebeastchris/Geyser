@@ -871,6 +871,33 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void aSetIsSentAgainOnceTheClientRemovedItsTarget() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            camera.setCamera(free());
+            packets.clear();
+            sentImmediately.clear();
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            assertEquals(POSITION, onlyPacket().getSetInstruction().getPos(), "The client kept looking where the entity was");
+
+            // The target stays on the free preset through a clear, and is removed after the switch back
+            camera.setCamera(freeLookingAt(entity(5)));
+            camera.clearCameraInstructions();
+            latencyReplies.clear();
+            camera.setCamera(free());
+            packets.clear();
+            sentImmediately.clear();
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            assertRemovesTarget();
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            assertEquals(POSITION, onlyPacket().getSetInstruction().getPos());
+        });
+    }
+
+    @Test
     void aDelayedDetachOnlyReachesThePresetItWasMeantFor() {
         withCamera(camera -> {
             camera.setCamera(following(GeyserCameraPreset.FOLLOW_ORBIT, entity(5)));

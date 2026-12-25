@@ -544,6 +544,7 @@ public class GeyserCameraData implements CameraData {
         packet.setSetInstruction(instruction);
 
         // A set describes the camera completely, so an entity it does not look at or follow is dropped
+        boolean targetRemoved = lookAtEntity != null && lookAt == null;
         if (lookAtEntity != null && (lookAt == null || !entry.identifier().equals(preset))) {
             // The client keeps a target on the camera being left. In one packet the removal applies to that camera,
             // and the target that resendBindings adds applies to the new one.
@@ -567,6 +568,32 @@ public class GeyserCameraData implements CameraData {
         }
         send(packet);
         activated(entry, set, shown);
+        if (targetRemoved && entry.identifier().equals(shown)) {
+            resendSetAfterTargetRemoved();
+        }
+    }
+
+    /**
+     * Sends the current set again once the client removed a target. A camera that loses its target in the same camera
+     * tick as a set keeps the direction it looked at the entity in (1.26.70).
+     */
+    private void resendSetAfterTargetRemoved() {
+        afterClientSwitched(() -> {
+            GeyserCameraSet set = currentSet;
+            CameraPresetRegistry.Entry entry = set == null || lookAtEntity != null || showsSpectating() ? null : presets.get(preset);
+            if (entry == null) {
+                return;
+            }
+            CameraSetInstruction instruction = new CameraSetInstruction();
+            instruction.setPreset(entry.definition());
+            if (set.easeType() != null) {
+                instruction.setEase(new CameraSetInstruction.EaseData(CameraEase.fromName(set.easeType().id()), set.easeSeconds()));
+            }
+            applyPose(instruction, entry, set);
+            CameraInstructionPacket packet = new CameraInstructionPacket();
+            packet.setSetInstruction(instruction);
+            send(packet);
+        });
     }
 
     private static @Nullable Entity spawned(@Nullable GeyserEntity entity) {
@@ -989,6 +1016,7 @@ public class GeyserCameraData implements CameraData {
             CameraInstructionPacket packet = new CameraInstructionPacket();
             if (entry.canLookAt() && lookAtEntity == null) {
                 packet.setRemoveTarget(OptionalBoolean.of(true));
+                resendSetAfterTargetRemoved();
             } else if (entry.canAttach() && attachedEntity == null) {
                 packet.setDetachFromEntity(OptionalBoolean.of(true));
             } else {
