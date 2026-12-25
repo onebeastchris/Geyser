@@ -2350,7 +2350,8 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
             if (eventLoop.inEventLoop()) {
                 sendDownstreamPacket0(packet);
             } else {
-                eventLoop.execute(() -> sendDownstreamPacket0(packet));
+                // Other players can share this event loop, and it would stop if this throws
+                eventLoop.execute(() -> executeRunnable(() -> sendDownstreamPacket0(packet)));
             }
         }
     }
