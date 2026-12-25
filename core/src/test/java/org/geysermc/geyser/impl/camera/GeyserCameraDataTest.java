@@ -302,6 +302,22 @@ class GeyserCameraDataTest {
     }
 
     @Test
+    void aSetThatOnlyChangesTheEntityBringsItsFieldOfView() {
+        withCamera(camera -> {
+            camera.setCamera(freeBuilder().lookAt(entity(5)).fov(30).build());
+            camera.setFov(100f);
+            packets.clear();
+
+            camera.setCamera(freeBuilder().lookAt(entity(6)).fov(30).build());
+            CameraInstructionPacket packet = onlyPacket();
+            assertNull(packet.getSetInstruction());
+            assertEquals(6, packet.getTargetInstruction().getUniqueEntityId());
+            assertEquals(30f, packet.getFovInstruction().getFov());
+            assertEquals(30f, camera.fov());
+        });
+    }
+
+    @Test
     void lookAtLeavesTheEaseOut() {
         withCamera(camera -> {
             camera.setCamera(freeBuilder().ease(CameraEaseType.LINEAR, 2).build());
