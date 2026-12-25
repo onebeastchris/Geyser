@@ -600,11 +600,16 @@ public class GeyserCameraData implements CameraData {
             packet.setAttachInstruction(new CameraAttachToEntityInstruction(attach.geyserId()));
             this.attachSent = true;
             this.attachedEntity = attach;
-        } else {
-            // Only the fade of the current set differed, and a fade happens once
-            return;
         }
-        send(packet);
+        // setFov can have changed the field of view since the current set
+        if (set.fov() != null && !set.fov().equals(fov)) {
+            packet.setFovInstruction(fovInstruction(set.fov(), set.fovEaseType(), set.fovEaseSeconds()));
+            this.fov = set.fov();
+        }
+        // Otherwise only the fade of the current set differed, and a fade happens once
+        if (packet.getTargetInstruction() != null || packet.getAttachInstruction() != null || packet.getFovInstruction() != null) {
+            send(packet);
+        }
     }
 
     @Override
