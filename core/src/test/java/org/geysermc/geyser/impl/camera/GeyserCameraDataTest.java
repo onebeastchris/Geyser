@@ -503,7 +503,7 @@ class GeyserCameraDataTest {
 
             CameraInstructionPacket packet = onlyPacket();
             assertEquals("minecraft:free", packet.getSetInstruction().getPreset().getIdentifier());
-            assertNull(packet.getSetInstruction().getPos(), "The spectator view has a preset of its own, so the client kept the pose");
+            assertEquals(POSITION, packet.getSetInstruction().getPos(), "An animation while spectating could have moved the preset");
             assertNull(packet.getFovInstruction(), "The field of view did not change");
         });
     }
@@ -646,6 +646,57 @@ class GeyserCameraDataTest {
 
             camera.animationEndsAt = System.nanoTime() - 1;
             assertTrue(camera.isSpectatorViewActive(), "The spectator view comes back once the animation ran out");
+        });
+    }
+
+    private static GeyserCameraAnimation twoSecondAnimation() {
+        GeyserCameraAnimation.Builder builder = new GeyserCameraAnimation.Builder(GeyserCameraPreset.FREE, CameraSplineType.CATMULL_ROM, 2);
+        for (int i = 0; i < 4; i++) {
+            builder.point(Vector3f.from(i, 64, 0));
+        }
+        return (GeyserCameraAnimation) builder.rotation(10, 20, 30, 0).build();
+    }
+
+    @Test
+    void thePlayersOwnCameraComesBackAfterSpectatingWithAnAnimation() {
+        withCamera(camera -> {
+            camera.onSpectatingStarted();
+            camera.playAnimation(twoSecondAnimation());
+            assertNotNull(onlyPacket().getSplineInstruction());
+            camera.animationEndsAt = System.nanoTime() - 1;
+            assertTrue(camera.isSpectatorViewActive());
+
+            camera.onSpectatingStopped();
+            CameraSetInstruction set = onlyPacket().getSetInstruction();
+            assertEquals("minecraft:first_person", set.getPreset().getIdentifier());
+            assertTrue(set.getDefaultPreset().orElse(false));
+            assertNull(camera.currentPreset());
+        });
+    }
+
+    @Test
+    void theCameraFromBeforeComesBackAfterSpectatingWithAnAnimation() {
+        withCamera(camera -> {
+            camera.setCamera(freeLookingAt(entity(5)));
+            packets.clear();
+            camera.onSpectatingStarted();
+
+            camera.playAnimation(twoSecondAnimation());
+            assertNotNull(onlyPacket().getSplineInstruction());
+            replyToLatency();
+            camera.onPlayerAuthInput();
+            // The free camera's target also reached the animation's preset
+            assertRemovesTarget();
+            assertEquals(5, camera.lookingAt().geyserId(), "Kept for the camera from before");
+
+            camera.animationEndsAt = System.nanoTime() - 1;
+            camera.onSpectatingStopped();
+            CameraInstructionPacket packet = onlyPacket();
+            assertEquals("minecraft:free", packet.getSetInstruction().getPreset().getIdentifier());
+            assertEquals(POSITION, packet.getSetInstruction().getPos(), "The animation left its end pose on the preset");
+            assertEquals(Vector2f.from(10, 90), packet.getSetInstruction().getRot());
+            assertEquals(5, packet.getTargetInstruction().getUniqueEntityId());
+            assertEquals(freeLookingAt((Entity) camera.lookingAt()), camera.currentSet());
         });
     }
 
