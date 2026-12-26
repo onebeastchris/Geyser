@@ -72,14 +72,13 @@ public class DisplayModelTest {
 
             assertFalse(DisplayModel.fits(new GeyserResourcePackManifest.Version(1, 1, 6)));
             assertNull(DisplayModel.of(session, Blocks.TEST_BLOCK.defaultBlockState()));
-            assertNotNull(DisplayModel.of(session, Items.DIAMOND, 0, false));
-            assertNull(DisplayModel.of(session, Items.DIAMOND, 0, true));
-            assertNull(DisplayModel.of(session, Items.COMPASS, 0, false));
-            assertNotNull(DisplayModel.of(session, Items.RED_BED, 0, true));
+            assertNotNull(DisplayModel.of(session, Items.DIAMOND, 0));
+            assertNull(DisplayModel.of(session, Items.COMPASS, 0));
+            assertNotNull(DisplayModel.of(session, Items.RED_BED, 0));
             // An icon from the gui context on
             for (Item item : List.of(Items.TRIDENT, Items.IRON_SPEAR)) {
-                assertNull(DisplayModel.of(session, item, 5, false));
-                assertNotNull(DisplayModel.of(session, item, 6, true));
+                assertNull(DisplayModel.of(session, item, 5));
+                assertNotNull(DisplayModel.of(session, item, 6));
             }
             assertNotEquals(DisplayModel.of(session, state("minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]")),
                 DisplayModel.of(session, state("minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]")));
@@ -90,18 +89,18 @@ public class DisplayModelTest {
             assertNotEquals(DisplayModel.transform(Items.STICK), DisplayModel.transform(Items.PAPER));
             assertNotEquals(DisplayModel.transform(Items.STONE), DisplayModel.transform(Items.PLAYER_HEAD));
 
-            assertNotNull(DisplayModel.of(session, Items.TRAPPED_CHEST, 0, false));
-            assertEquals(DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=8]")), DisplayModel.of(session, Items.CREEPER_HEAD, 0, true));
+            assertNotNull(DisplayModel.of(session, Items.TRAPPED_CHEST, 0));
+            assertEquals(DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=8]")), DisplayModel.of(session, Items.CREEPER_HEAD, 0));
             assertEquals(22.5f, DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=9]")).y());
             assertEquals(0, DisplayModel.hand(Items.PAPER));
             assertNotEquals(DisplayModel.hand(Items.STICK), DisplayModel.hand(Items.PAPER));
-            assertEquals(DisplayModel.hand(Items.STONE), DisplayModel.hand(Items.GLASS_PANE));
+            assertEquals(DisplayModel.hand(Items.STONE), DisplayModel.hand(Items.JUKEBOX));
             assertNotEquals(DisplayModel.hand(Items.STONE), DisplayModel.hand(Items.PLAYER_HEAD));
 
             // Older clients miss some textures
             when(session.protocolVersion()).thenReturn(2168);
-            assertNull(DisplayModel.of(session, Items.JUKEBOX, 0, false));
-            assertNull(DisplayModel.of(session, Items.WHITE_CUSHION, 0, false));
+            assertNull(DisplayModel.of(session, Items.JUKEBOX, 0));
+            assertNull(DisplayModel.of(session, Items.WHITE_CUSHION, 0));
             assertNull(DisplayModel.of(session, Blocks.POPLAR_FENCE.defaultBlockState()));
             assertNotNull(DisplayModel.of(session, Blocks.WHITE_CONCRETE_STAIRS.defaultBlockState()));
         });

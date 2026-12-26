@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.type;
 
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.entity.properties.type.IntProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
@@ -66,7 +67,8 @@ public class ItemDisplayEntity extends HeldDisplayEntity {
         Item vanillaItem = custom ? similarItem(stack, item) : stack.asItem();
         CONTEXT.apply(propertyManager, context + 10 * DisplayModel.transform(vanillaItem));
 
-        DisplayModel model = custom ? null : DisplayModel.of(session, stack.asItem(), context, hasGlint(stack));
+        DisplayModel model = custom ? null : DisplayModel.of(session, stack.asItem(), context);
+        setFlag(EntityFlag.ENCHANTED, model != null && hasGlint(stack)); // The client gives held items their own glint
         if (model != null) {
             showModel(model);
         } else {

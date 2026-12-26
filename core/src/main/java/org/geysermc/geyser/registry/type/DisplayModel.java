@@ -67,7 +67,6 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
 
     private static final Int2ObjectMap<DisplayModel> BLOCKS = new Int2ObjectOpenHashMap<>();
     private static final Map<String, DisplayModel> ITEMS = new Object2ObjectOpenHashMap<>();
-    private static final Map<String, DisplayModel> FLAT_ITEMS = new Object2ObjectOpenHashMap<>();
     private static final Object2IntMap<String> TRANSFORMS = new Object2IntOpenHashMap<>();
     private static final Object2IntMap<String> HANDS = new Object2IntOpenHashMap<>();
     private static String packVersion = "";
@@ -108,7 +107,6 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
             }
         }
         models.getAsJsonObject("items").asMap().forEach((item, model) -> ITEMS.put(item, of(model.getAsJsonArray())));
-        models.getAsJsonObject("flat_items").asMap().forEach((item, model) -> FLAT_ITEMS.put(item, of(model.getAsJsonArray())));
         models.getAsJsonObject("transforms").asMap().forEach((item, transform) -> TRANSFORMS.put(item, transform.getAsInt()));
         models.getAsJsonObject("hands").asMap().forEach((item, hand) -> HANDS.put(item, hand.getAsInt()));
     }
@@ -127,16 +125,11 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
 
     /**
      * @param context the id of the Java display context, because some items are only flat in some of them
-     * @param glint whether the item has one. The models don't, so the client holds it if that has the same shape
      * @return null if the client has to hold the item instead
      */
-    public static @Nullable DisplayModel of(GeyserSession session, Item item, int context, boolean glint) {
+    public static @Nullable DisplayModel of(GeyserSession session, Item item, int context) {
         String name = item.javaKey().value();
-        if (!hasTextures(session, name)) {
-            return null;
-        }
-        DisplayModel model = FLAT_ITEMS.getOrDefault(name + "/" + context, ITEMS.get(name));
-        return model == null && !glint ? FLAT_ITEMS.get(name) : model;
+        return hasTextures(session, name) ? ITEMS.getOrDefault(name + "/" + context, ITEMS.get(name)) : null;
     }
 
     /**
@@ -150,9 +143,7 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
      * @return how the client holds the item if it has to, the integrated pack has a keyframe for each way
      */
     public static int hand(Item item) {
-        String name = item.javaKey().value();
-        // Older clients hold some of the items with a model as a block
-        return HANDS.getOrDefault(name, ITEMS.containsKey(name) ? HANDS.getInt("stone") : 0);
+        return HANDS.getInt(item.javaKey().value());
     }
 
     /**
