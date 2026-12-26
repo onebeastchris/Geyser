@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -37,6 +37,7 @@ import org.geysermc.geyser.event.type.GeyserDefineResourcePacksEventImpl;
 import org.geysermc.geyser.pack.GeyserResourcePack;
 import org.geysermc.geyser.pack.ResourcePackHolder;
 import org.geysermc.geyser.registry.loader.ResourcePackLoader;
+import org.geysermc.geyser.registry.type.DisplayModel;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,6 +73,10 @@ public interface GeyserIntegratedPackUtil {
 
         GeyserResourcePack integrated = ResourcePackLoader.readPack(PACK_PATH).build();
         INTEGRATED_PACK_VERSION.set(integrated.manifest().header().version());
+        if (!DisplayModel.fits(INTEGRATED_PACK_VERSION.get())) {
+            GeyserImpl.getInstance().getLogger().warning("Item and block displays won't be shown! The mappings are for version %s of the GeyserIntegratedPack, but version %s is included."
+                .formatted(DisplayModel.packVersion(), INTEGRATED_PACK_VERSION.get()));
+        }
 
         try {
             event.getPacks().put(INTEGRATED_PACK_UUID, ResourcePackHolder.of(integrated));

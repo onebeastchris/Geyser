@@ -36,6 +36,7 @@ import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 import java.util.List;
 import java.util.Objects;
@@ -55,6 +56,10 @@ public class DisplayBaseEntity extends Entity {
 
     private float viewDistance = 1;
 
+    private float shadowRadius;
+
+    private boolean castsShadow = true;
+
     private boolean displayDataDirty = false;
 
     public DisplayBaseEntity(EntitySpawnContext context) {
@@ -66,6 +71,17 @@ public class DisplayBaseEntity extends Entity {
         super.initializeMetadata();
         // Java's displays can't be attacked or used
         metadata.put(EntityDataTypes.HITBOX, HitboxImpl.toNbtMap(List.of()));
+    }
+
+    // Bedrock can't interpolate the text of text displays, so only the other displays use these three
+
+    public void setInterpolationDelay(IntEntityMetadata metadata) {
+    }
+
+    public void setInterpolationDuration(IntEntityMetadata metadata) {
+    }
+
+    public void setTeleportDuration(IntEntityMetadata metadata) {
     }
 
     public void setTranslation(EntityMetadata<Vector3f, ?> translationMeta) {
@@ -107,9 +123,30 @@ public class DisplayBaseEntity extends Entity {
         setDisplayDataDirty();
     }
 
+    public void setBrightness(IntEntityMetadata metadata) {
+        // Text displays keep the light of the world
+    }
+
     public void setViewDistance(FloatEntityMetadata metadata) {
         this.viewDistance = metadata.getPrimitiveValue();
         setDisplayDataDirty();
+    }
+
+    public void setShadowRadius(FloatEntityMetadata metadata) {
+        shadowRadius = Math.clamp(metadata.getPrimitiveValue(), 0f, 32f);
+        updateShadow();
+    }
+
+    public void setShadowStrength(FloatEntityMetadata metadata) {
+        castsShadow = metadata.getPrimitiveValue() > 0;
+        updateShadow();
+    }
+
+    /**
+     * The radius of the client's shadow is 0.75 times the width of the entity. All of its shadows are equally dark.
+     */
+    private void updateShadow() {
+        setBoundingBoxWidth(castsShadow ? shadowRadius / 0.75f : 0);
     }
 
     @Override
