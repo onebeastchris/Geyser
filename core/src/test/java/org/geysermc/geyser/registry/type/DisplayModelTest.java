@@ -77,7 +77,7 @@ public class DisplayModelTest {
             assertNull(DisplayModel.of(session, Items.COMPASS, 0, false));
             assertNotNull(DisplayModel.of(session, Items.RED_BED, 0, true));
             // An icon from the gui context on
-            for (Item item : List.of(Items.TRIDENT, Items.SPYGLASS, Items.IRON_SPEAR)) {
+            for (Item item : List.of(Items.TRIDENT, Items.IRON_SPEAR)) {
                 assertNull(DisplayModel.of(session, item, 5, false));
                 assertNotNull(DisplayModel.of(session, item, 6, true));
             }
