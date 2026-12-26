@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -25,6 +25,9 @@
 
 package org.geysermc.geyser.entity;
 
+import org.geysermc.geyser.entity.type.HeldDisplayEntity;
+import org.geysermc.geyser.entity.type.ItemDisplayEntity;
+
 /**
  * Most Bedrock entities are registered in {@link VanillaEntities} - however, some are
  * done here to be able to re-use the same bedrock entity across multiple Java types
@@ -40,6 +43,10 @@ public class BedrockEntityDefinitions {
     public static final BedrockEntityDefinition SPLASH_POTION;
     public static final BedrockEntityDefinition ZOMBIE;
 
+    // Defined by the integrated pack, so they are only registered along with it
+    public static final CustomBedrockEntityDefinition BLOCK_DISPLAY;
+    public static final CustomBedrockEntityDefinition ITEM_DISPLAY;
+
     static {
         ARMOR_STAND = BedrockEntityDefinition.ofVanilla("armor_stand");
         ARROW = BedrockEntityDefinition.ofVanilla("arrow");
@@ -50,6 +57,9 @@ public class BedrockEntityDefinitions {
         MINECART = BedrockEntityDefinition.ofVanilla("minecart");
         SPLASH_POTION = BedrockEntityDefinition.ofVanilla("splash_potion");
         ZOMBIE = BedrockEntityDefinition.ofVanilla("zombie");
+
+        BLOCK_DISPLAY = HeldDisplayEntity.createDefinition("geysermc:block_display");
+        ITEM_DISPLAY = HeldDisplayEntity.createDefinition("geysermc:item_display", ItemDisplayEntity.CONTEXT);
     }
 
     public static void init() {

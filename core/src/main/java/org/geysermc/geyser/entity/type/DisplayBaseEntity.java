@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,12 +29,16 @@ import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
+import java.util.List;
 import java.util.Objects;
 
 @Getter
@@ -52,10 +56,32 @@ public class DisplayBaseEntity extends Entity {
 
     private float viewDistance = 1;
 
+    private float shadowRadius;
+
+    private boolean castsShadow = true;
+
     private boolean displayDataDirty = false;
 
     public DisplayBaseEntity(EntitySpawnContext context) {
         super(context);
+    }
+
+    @Override
+    protected void initializeMetadata() {
+        super.initializeMetadata();
+        // Java's displays can't be attacked or used
+        metadata.put(EntityDataTypes.HITBOX, HitboxImpl.toNbtMap(List.of()));
+    }
+
+    // Bedrock can't interpolate the text of text displays, so only the other displays use these three
+
+    public void setInterpolationDelay(IntEntityMetadata metadata) {
+    }
+
+    public void setInterpolationDuration(IntEntityMetadata metadata) {
+    }
+
+    public void setTeleportDuration(IntEntityMetadata metadata) {
     }
 
     public void setTranslation(EntityMetadata<Vector3f, ?> translationMeta) {
@@ -97,9 +123,30 @@ public class DisplayBaseEntity extends Entity {
         setDisplayDataDirty();
     }
 
+    public void setBrightness(IntEntityMetadata metadata) {
+        // Text displays keep the light of the world
+    }
+
     public void setViewDistance(FloatEntityMetadata metadata) {
         this.viewDistance = metadata.getPrimitiveValue();
         setDisplayDataDirty();
+    }
+
+    public void setShadowRadius(FloatEntityMetadata metadata) {
+        shadowRadius = Math.clamp(metadata.getPrimitiveValue(), 0f, 32f);
+        updateShadow();
+    }
+
+    public void setShadowStrength(FloatEntityMetadata metadata) {
+        castsShadow = metadata.getPrimitiveValue() > 0;
+        updateShadow();
+    }
+
+    /**
+     * The radius of the client's shadow is 0.75 times the width of the entity. All of its shadows are equally dark.
+     */
+    private void updateShadow() {
+        setBoundingBoxWidth(castsShadow ? shadowRadius / 0.75f : 0);
     }
 
     @Override
