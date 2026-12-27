@@ -1,5 +1,4 @@
 {
   "type": "geyser:entity_metadata",
-  "entity_type": "minecraft:block_display",
-  "required": false
+  "entity_type": "minecraft:block_display"
 }

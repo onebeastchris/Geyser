@@ -73,7 +73,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final  class GeyserGameTests {
-    private static final List<EntityType<?>> UNSUPPORTED_ENTITY_TYPES = List.of(EntityTypes.BLOCK_DISPLAY, EntityTypes.ITEM_DISPLAY, EntityTypes.MARKER);
+    private static final List<EntityType<?>> UNSUPPORTED_ENTITY_TYPES = List.of(EntityTypes.MARKER);
 
     private GeyserGameTests() {}
 
