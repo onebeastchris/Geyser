@@ -37,7 +37,6 @@ import org.geysermc.geyser.event.type.GeyserDefineResourcePacksEventImpl;
 import org.geysermc.geyser.pack.GeyserResourcePack;
 import org.geysermc.geyser.pack.ResourcePackHolder;
 import org.geysermc.geyser.registry.loader.ResourcePackLoader;
-import org.geysermc.geyser.registry.type.DisplayModel;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -73,10 +72,6 @@ public interface GeyserIntegratedPackUtil {
 
         GeyserResourcePack integrated = ResourcePackLoader.readPack(PACK_PATH).build();
         INTEGRATED_PACK_VERSION.set(integrated.manifest().header().version());
-        if (!DisplayModel.fits(INTEGRATED_PACK_VERSION.get())) {
-            GeyserImpl.getInstance().getLogger().warning("Item and block displays won't be shown! The mappings are for version %s of the GeyserIntegratedPack, but version %s is included."
-                .formatted(DisplayModel.packVersion(), INTEGRATED_PACK_VERSION.get()));
-        }
 
         try {
             event.getPacks().put(INTEGRATED_PACK_UUID, ResourcePackHolder.of(integrated));
@@ -115,7 +110,7 @@ public interface GeyserIntegratedPackUtil {
                 GeyserImpl.getInstance().getLogger().debug("Found GeyserIntegratedPack sent via UrlPackCodec (version: %s)!".formatted(version));
             } else {
                 GeyserImpl.getInstance().getLogger().warning("Found GeyserIntegratedPack sent via UrlPackCodec, but the version differs! " +
-                    "(found: %s, expected: %s). Skipping our own, but things may not work as expected!".formatted(duplicate, INTEGRATED_PACK_VERSION.get()));
+                    "(found: %s, expected: %s). Skipping our own, but item and block displays won't be shown, and other things may not work as expected!".formatted(version, INTEGRATED_PACK_VERSION.get()));
             }
             unregisterIntegratedPack();
             PACK_ENABLED.set(true);
