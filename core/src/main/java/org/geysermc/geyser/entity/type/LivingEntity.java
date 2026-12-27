@@ -691,10 +691,9 @@ public class LivingEntity extends Entity implements Tickable {
                 }
                 case ATTACK_DAMAGE -> newAttributes.add(calculateAttribute(javaAttribute, GeyserAttributeType.ATTACK_DAMAGE));
                 case FLYING_SPEED -> {
-                    AttributeData attributeData = calculateAttribute(javaAttribute, GeyserAttributeType.FLYING_SPEED);
-                    newAttributes.add(attributeData);
+                    // Not sent to the client: Bedrock has no equivalent, and minecraft:movement is the walking speed
                     if (this instanceof HappyGhastEntity ghast && ghast.getVehicleComponent() instanceof HappyGhastVehicleComponent component) {
-                        component.setFlyingSpeed(attributeData.getValue());
+                        component.setFlyingSpeed((float) AttributeUtils.calculateValue(javaAttribute));
                     }
                 }
                 case FOLLOW_RANGE -> newAttributes.add(calculateAttribute(javaAttribute, GeyserAttributeType.FOLLOW_RANGE));
