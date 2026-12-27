@@ -43,6 +43,7 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.registry.type.DisplayModel;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
@@ -57,17 +58,18 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     private static final FloatProperty[] LEFT_ROTATION = quaternion("left_rotation");
     private static final FloatProperty[] RIGHT_ROTATION = quaternion("right_rotation");
     private static final FloatProperty[] ENTITY_ROTATION = {decimal("yaw", 0), decimal("pitch", 0)};
-    private static final FloatProperty[] MODEL = {decimal("model_x", 0), decimal("model_y", 0)};
-    /**
-     * The billboard, plus 4 times the light. Item displays have no property left for the light.
-     */
+    private static final FloatProperty[] MODEL_ROTATION = {decimal("model_x", 0), decimal("model_y", 0)};
     private static final IntProperty BILLBOARD = integer("billboard");
+    /**
+     * 0 for the light of the world, or 1 + block light + 16 * sky light.
+     */
+    private static final IntProperty LIGHT = integer("light");
     private static final IntProperty DURATION = integer("duration");
     private static final IntProperty TELEPORT_DURATION = integer("teleport_duration");
     private static final IntProperty HAND = integer("hand");
-    private static final IntProperty DISPLAY_MODEL = integer("model");
+    private static final IntProperty MODEL = integer("model");
     private static final IntProperty TEXTURES = integer("textures");
-    // A decimal, as integer properties shouldn't go above a million
+    // Decimals, because Geyser warns about integer properties above a million. Both are exact up to 2^24
     private static final FloatProperty ANIMATION = decimal("animation", 10_000_000, 0, 0);
     private static final FloatProperty TINT = decimal("tint", 0xFFFFFF, 0, 0xFFFFFF);
     /**
@@ -83,15 +85,14 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     private int restarts;
     private int revision;
     private int teleportDuration;
-    private int billboard;
-    private int light;
     private ItemData heldItem = ItemData.AIR;
     private int hand;
-    private DisplayModel model;
-
-    // Not initialized here: this is set while the super constructor runs
-    private Vector3f shownPosition;
+    private DisplayModel model = DisplayModel.NONE;
+    private Vector3f shownPosition = position;
     private int stepsLeft;
+    private float shadowRadius;
+    private boolean castsShadow = true;
+    private boolean invisible;
 
     protected HeldDisplayEntity(EntitySpawnContext context) {
         super(context);
@@ -100,12 +101,12 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
 
     public static CustomBedrockEntityDefinition createDefinition(String identifier, PropertyType<?, ?>... additional) {
         GeyserEntityProperties.Builder properties = new GeyserEntityProperties.Builder(identifier);
-        for (FloatProperty[] group : new FloatProperty[][] {TRANSLATION, SCALE, LEFT_ROTATION, RIGHT_ROTATION, ENTITY_ROTATION, MODEL, {TINT, ANIMATION}}) {
+        for (FloatProperty[] group : new FloatProperty[][] {TRANSLATION, SCALE, LEFT_ROTATION, RIGHT_ROTATION, ENTITY_ROTATION, MODEL_ROTATION, {TINT, ANIMATION}}) {
             for (FloatProperty property : group) {
                 properties.add(property);
             }
         }
-        for (IntProperty property : new IntProperty[] {BILLBOARD, DURATION, TELEPORT_DURATION, HAND, DISPLAY_MODEL, TEXTURES, START, REVISION}) {
+        for (IntProperty property : new IntProperty[] {BILLBOARD, LIGHT, DURATION, TELEPORT_DURATION, HAND, MODEL, TEXTURES, START, REVISION}) {
             properties.add(property);
         }
         for (PropertyType<?, ?> property : additional) {
@@ -136,7 +137,8 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
 
     private void apply(FloatProperty[] properties, float... values) {
         for (int i = 0; i < properties.length; i++) {
-            properties[i].apply(propertyManager, values[i]);
+            // Servers can send any number, but the client was only told about this range
+            properties[i].apply(propertyManager, Float.isNaN(values[i]) ? 0 : Math.clamp(values[i], -1_000_000, 1_000_000));
         }
     }
 
@@ -150,8 +152,12 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
         super.initializeMetadata();
         setFlag(EntityFlag.HAS_GRAVITY, false);
         setFlag(EntityFlag.HAS_COLLISION, false);
-        shownPosition = position;
         apply(ENTITY_ROTATION, yaw, pitch);
+    }
+
+    @Override
+    protected Vector3f spawnPosition(Vector3f packetPosition) {
+        return shownPosition = super.spawnPosition(packetPosition);
     }
 
     @Override
@@ -177,8 +183,8 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
             this.hand = hand;
             this.model = model;
             HAND.apply(propertyManager, hand);
-            apply(MODEL, model.x(), model.y());
-            DISPLAY_MODEL.apply(propertyManager, model.model());
+            apply(MODEL_ROTATION, model.x(), model.y());
+            MODEL.apply(propertyManager, model.model());
             TEXTURES.apply(propertyManager, model.textures());
             TINT.apply(propertyManager, (float) model.tint());
             ANIMATION.apply(propertyManager, (float) model.animation());
@@ -235,24 +241,41 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
 
     @Override
     public void setBillboard(ByteEntityMetadata metadata) {
-        billboard = Billboard.getById(metadata.getPrimitiveValue()).ordinal();
-        BILLBOARD.apply(propertyManager, billboard + 4 * light);
+        BILLBOARD.apply(propertyManager, Billboard.getById(metadata.getPrimitiveValue()).ordinal());
         setDisplayDataDirty();
     }
 
     @Override
     public void setBrightness(IntEntityMetadata metadata) {
-        light = light(metadata.getPrimitiveValue());
-        BILLBOARD.apply(propertyManager, billboard + 4 * light);
+        // The block light starts at bit 4 and the sky light at bit 20, -1 is the light of the world
+        int brightness = metadata.getPrimitiveValue();
+        LIGHT.apply(propertyManager, brightness == -1 ? 0 : 1 + (brightness >> 4 & 15) + 16 * (brightness >> 20 & 15));
         setDisplayDataDirty();
     }
 
+    @Override
+    public void setShadowRadius(FloatEntityMetadata metadata) {
+        float radius = metadata.getPrimitiveValue();
+        shadowRadius = radius > 0 ? Math.min(radius, 32) : 0; // Also 0 if it isn't a number
+        updateShadow();
+    }
+
+    @Override
+    public void setShadowStrength(FloatEntityMetadata metadata) {
+        castsShadow = metadata.getPrimitiveValue() > 0;
+        updateShadow();
+    }
+
     /**
-     * @param brightness Java's override: the block light from bit 4 and the sky light from bit 20, or -1 for the light of the world
-     * @return 0 for the light of the world, or 1 + block light + 16 * sky light
+     * The radius of the client's shadow is 0.75 times the width of the entity. All of its shadows are equally dark.
      */
-    private static int light(int brightness) {
-        return brightness == -1 ? 0 : 1 + (brightness >> 4 & 15) + 16 * (brightness >> 20 & 15);
+    private void updateShadow() {
+        setBoundingBoxWidth(castsShadow && !invisible ? shadowRadius / 0.75f : 0);
+    }
+
+    @Override
+    protected void setDimensionsFromPose(Pose pose) {
+        updateShadow(); // The size isn't used for anything else
     }
 
     @Override
@@ -281,7 +304,9 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
 
     @Override
     protected void setInvisible(boolean value) {
-        // Java still draws invisible displays
+        // Java still draws invisible displays, only without a shadow
+        invisible = value;
+        updateShadow();
     }
 
     @Override
@@ -297,12 +322,12 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
             apply(ENTITY_ROTATION, yaw, pitch);
             updateBedrockEntityProperties();
         }
-        if (!position.equals(this.position)) {
+        if (!position.equals(this.position) || stepsLeft == 0 && !position.equals(shownPosition)) {
             setPosition(position);
             // The client takes 3 ticks for every move, so a longer one is sent in steps that end 2 ticks early
-            stepsLeft = Math.max(1, teleportDuration - 2);
+            stepsLeft = teleported ? 1 : Math.max(1, teleportDuration - 2);
             if (stepsLeft == 1) {
-                tick(); // Otherwise the session's next tick sends the first step
+                step(teleported || teleportDuration == 0); // Otherwise the session's next tick sends the first step
             }
         }
     }
@@ -310,9 +335,22 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     @Override
     public void tick() {
         if (stepsLeft > 0) {
-            shownPosition = shownPosition.add(position.sub(shownPosition).div(stepsLeft--));
-            super.moveAbsoluteRaw(position, yaw, pitch, headYaw, isOnGround(), teleportDuration == 0);
+            step(false);
         }
+    }
+
+    private void step(boolean teleported) {
+        shownPosition = stepsLeft == 1 ? position : shownPosition.add(position.sub(shownPosition).div(stepsLeft));
+        stepsLeft--;
+        super.moveAbsoluteRaw(position, yaw, pitch, headYaw, isOnGround(), teleported);
+    }
+
+    @Override
+    public void setVehicle(Entity vehicle) {
+        if (vehicle == null && this.vehicle != null) {
+            shownPosition = this.vehicle.position(); // The next move starts there, not where the ride began
+        }
+        super.setVehicle(vehicle);
     }
 
     @Override

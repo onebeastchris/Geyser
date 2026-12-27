@@ -55,10 +55,6 @@ public class DisplayBaseEntity extends Entity {
 
     private float viewDistance = 1;
 
-    private float shadowRadius;
-
-    private boolean castsShadow = true;
-
     private boolean displayDataDirty = false;
 
     public DisplayBaseEntity(EntitySpawnContext context) {
@@ -72,7 +68,7 @@ public class DisplayBaseEntity extends Entity {
         metadata.put(EntityDataTypes.HITBOX, HitboxImpl.DISABLED);
     }
 
-    // Bedrock can't interpolate the text of text displays, so only the other displays use these three
+    // The armor stand of text displays has no interpolation, no light of its own and no shadow, so only the other displays use these
 
     public void setInterpolationDelay(IntEntityMetadata metadata) {
     }
@@ -81,6 +77,15 @@ public class DisplayBaseEntity extends Entity {
     }
 
     public void setTeleportDuration(IntEntityMetadata metadata) {
+    }
+
+    public void setBrightness(IntEntityMetadata metadata) {
+    }
+
+    public void setShadowRadius(FloatEntityMetadata metadata) {
+    }
+
+    public void setShadowStrength(FloatEntityMetadata metadata) {
     }
 
     public void setTranslation(EntityMetadata<Vector3f, ?> translationMeta) {
@@ -122,30 +127,9 @@ public class DisplayBaseEntity extends Entity {
         setDisplayDataDirty();
     }
 
-    public void setBrightness(IntEntityMetadata metadata) {
-        // Text displays keep the light of the world
-    }
-
     public void setViewDistance(FloatEntityMetadata metadata) {
         this.viewDistance = metadata.getPrimitiveValue();
         setDisplayDataDirty();
-    }
-
-    public void setShadowRadius(FloatEntityMetadata metadata) {
-        shadowRadius = Math.clamp(metadata.getPrimitiveValue(), 0f, 32f);
-        updateShadow();
-    }
-
-    public void setShadowStrength(FloatEntityMetadata metadata) {
-        castsShadow = metadata.getPrimitiveValue() > 0;
-        updateShadow();
-    }
-
-    /**
-     * The radius of the client's shadow is 0.75 times the width of the entity. All of its shadows are equally dark.
-     */
-    private void updateShadow() {
-        setBoundingBoxWidth(castsShadow ? shadowRadius / 0.75f : 0);
     }
 
     @Override

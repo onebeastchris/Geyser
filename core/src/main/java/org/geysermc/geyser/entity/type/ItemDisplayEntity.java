@@ -34,9 +34,7 @@ import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.inventory.GeyserItemStack;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
-import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.type.DisplayModel;
-import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
@@ -50,7 +48,7 @@ public class ItemDisplayEntity extends HeldDisplayEntity {
      */
     public static final IntProperty CONTEXT = integer("context");
 
-    private EntityMetadata<ItemStack, ?> item;
+    private EntityMetadata<ItemStack, ?> itemMetadata;
     private int context;
 
     public ItemDisplayEntity(EntitySpawnContext context) {
@@ -58,12 +56,10 @@ public class ItemDisplayEntity extends HeldDisplayEntity {
     }
 
     public void setItem(EntityMetadata<ItemStack, ?> metadata) {
-        this.item = metadata;
+        itemMetadata = metadata;
         GeyserItemStack stack = GeyserItemStack.from(session, metadata.getValue());
         ItemData item = ItemTranslator.translateToBedrock(session, stack);
-        ItemMapping mapping = stack.asItem().toBedrockDefinition(stack.getAllComponents(), session.getItemMappings());
-        boolean custom = !item.getDefinition().equals(mapping.getBedrockDefinition())
-            || BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES.get().containsKey(stack.asItem().javaIdentifier().toString());
+        boolean custom = session.getItemMappings().getCustomIdMappings().containsKey(item.getDefinition().getRuntimeId());
         Item vanillaItem = custom ? similarItem(stack, item) : stack.asItem();
         CONTEXT.apply(propertyManager, context + 10 * DisplayModel.transform(vanillaItem));
 
@@ -83,9 +79,10 @@ public class ItemDisplayEntity extends HeldDisplayEntity {
     }
 
     public void setContext(ByteEntityMetadata metadata) {
-        context = metadata.getPrimitiveValue();
-        if (item != null) {
-            setItem(item); // Java shows some items as an icon, but only in some contexts
+        int id = metadata.getPrimitiveValue();
+        context = id < 0 || id > 9 ? 0 : id; // Like Java
+        if (itemMetadata != null) {
+            setItem(itemMetadata); // Java shows some items as an icon, but only in some contexts
         }
     }
 

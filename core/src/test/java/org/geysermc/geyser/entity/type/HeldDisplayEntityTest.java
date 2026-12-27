@@ -54,6 +54,7 @@ import org.geysermc.geyser.scoreboard.network.util.GeyserMockContext;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.Pose;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
@@ -68,8 +69,9 @@ import java.util.function.BiConsumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
@@ -144,22 +146,6 @@ public class HeldDisplayEntityTest {
     }
 
     /**
-     * A new teleport starts the steps over, but there's still only one move per tick.
-     */
-    @Test
-    void repeatedTeleportsMoveOncePerTick() {
-        spawn((context, display) -> {
-            display.setTeleportDuration(new IntEntityMetadata(10, MetadataTypes.INT, 10));
-            for (int i = 1; i <= 5; i++) {
-                display.moveAbsolute(Vector3f.from(i, 0, 0), 90, 45, false, false);
-                display.tick();
-                assertNotNull(next(context, MoveEntityAbsolutePacket.class));
-                assertNull(next(context, MoveEntityAbsolutePacket.class));
-            }
-        });
-    }
-
-    /**
      * Showing the same thing again and a new interpolation duration must not restart a running interpolation in the pack.
      */
     @Test
@@ -204,16 +190,67 @@ public class HeldDisplayEntityTest {
         });
     }
 
+    /**
+     * The width of the entity is the size of its shadow, which Java doesn't draw for invisible displays.
+     */
     @Test
-    void shadowSizeIsTheWidth() {
+    void onlyVisibleDisplaysHaveAShadow() {
         spawn((context, display) -> {
-            display.setShadowRadius(new FloatEntityMetadata(18, MetadataTypes.FLOAT, 1.5f));
-            display.updateBedrockMetadata();
-            assertEquals(2f, next(context, SetEntityDataPacket.class).getMetadata().get(EntityDataTypes.WIDTH));
+            display.setShadowRadius(new FloatEntityMetadata(18, MetadataTypes.FLOAT, Float.NaN));
+            assertEquals(0, display.getBoundingBoxWidth());
 
-            display.setShadowStrength(new FloatEntityMetadata(19, MetadataTypes.FLOAT, 0));
+            display.setShadowRadius(new FloatEntityMetadata(18, MetadataTypes.FLOAT, 1.5f));
+            display.setPose(Pose.SNEAKING);
+            assertEquals(2, display.getBoundingBoxWidth());
+
+            display.setInvisible(true);
+            assertEquals(0, display.getBoundingBoxWidth());
+            assertEquals(0f, next(context, AddEntityPacket.class).getMetadata().get(EntityDataTypes.WIDTH));
+        });
+    }
+
+    @Test
+    void valuesStayInTheRangeOfTheProperties() {
+        spawn((context, display) -> {
+            display.setTranslation(new ObjectEntityMetadata<>(11, MetadataTypes.VECTOR3, Vector3f.from(Float.NaN, 1e30f, Float.NEGATIVE_INFINITY)));
             display.updateBedrockMetadata();
-            assertEquals(0f, next(context, SetEntityDataPacket.class).getMetadata().get(EntityDataTypes.WIDTH));
+            EntityProperties properties = next(context, SetEntityDataPacket.class).getProperties();
+            assertEquals(0, property(properties, "translation_x"));
+            assertEquals(1_000_000, property(properties, "translation_y"));
+            assertEquals(-1_000_000, property(properties, "translation_z"));
+        });
+    }
+
+    @Test
+    void brightnessIsOneProperty() {
+        spawn((context, display) -> {
+            display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, 7 << 4 | 2 << 20));
+            display.updateBedrockMetadata();
+            assertEquals(1 + 7 + 16 * 2, property(next(context, SetEntityDataPacket.class).getProperties(), "light"));
+
+            display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, -1));
+            display.updateBedrockMetadata();
+            assertEquals(0, property(next(context, SetEntityDataPacket.class).getProperties(), "light"));
+        });
+    }
+
+    /**
+     * Java doesn't interpolate over more than 64 blocks.
+     */
+    @Test
+    void farTeleportsAreNotSentInSteps() {
+        spawn((context, display) -> {
+            display.setTeleportDuration(new IntEntityMetadata(10, MetadataTypes.INT, 10));
+            display.moveAbsolute(Vector3f.from(4, 0, 0), 90, 45, false, false);
+            display.tick();
+            display.moveAbsolute(Vector3f.from(100, 0, 0), 90, 45, false, true);
+            display.tick();
+
+            assertEquals(1f / 2, next(context, MoveEntityAbsolutePacket.class).getPosition().getX());
+            MoveEntityAbsolutePacket packet = next(context, MoveEntityAbsolutePacket.class);
+            assertEquals(100, packet.getPosition().getX());
+            assertTrue(packet.isTeleported());
+            assertNull(next(context, MoveEntityAbsolutePacket.class));
         });
     }
 
@@ -229,23 +266,6 @@ public class HeldDisplayEntityTest {
             var metadata = next(context, SetEntityDataPacket.class).getMetadata();
             assertEquals(Vector3f.from(0, 0.9f, 0), metadata.get(EntityDataTypes.SEAT_OFFSET));
             assertEquals(true, metadata.get(EntityDataTypes.SEAT_HAS_ROTATION));
-        });
-    }
-
-    /**
-     * The brightness shares a property with the billboard, and -1 removes it again.
-     */
-    @Test
-    void brightnessIsPackedWithTheBillboard() {
-        spawn((context, display) -> {
-            display.setBillboard(new ByteEntityMetadata(15, MetadataTypes.BYTE, (byte) 3));
-            display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, 7 << 4 | 2 << 20));
-            display.updateBedrockMetadata();
-            assertEquals(3 + 4 * (1 + 7 + 16 * 2), property(next(context, SetEntityDataPacket.class).getProperties(), "billboard"));
-
-            display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, -1));
-            display.updateBedrockMetadata();
-            assertEquals(3, property(next(context, SetEntityDataPacket.class).getProperties(), "billboard"));
         });
     }
 
@@ -276,6 +296,7 @@ public class HeldDisplayEntityTest {
             BlockDisplayEntity display = new BlockDisplayEntity(EntitySpawnContext.DUMMY_CONTEXT.apply(session, UUID.randomUUID(), VanillaEntities.BLOCK_DISPLAY));
             display.setBlockState(new IntEntityMetadata(23, MetadataTypes.INT, mushroom.javaId()));
             display.spawnEntity();
+            assertNotEquals(0, DisplayModel.of(session, mushroom).model());
             assertEquals(DisplayModel.of(session, mushroom).model(), property(next(context, AddEntityPacket.class).getProperties(), "model"));
         });
     }

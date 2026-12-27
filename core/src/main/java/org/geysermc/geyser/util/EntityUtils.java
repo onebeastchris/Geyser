@@ -59,6 +59,7 @@ import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.Entity;
 import org.geysermc.geyser.entity.type.HeldDisplayEntity;
+import org.geysermc.geyser.entity.type.InteractionEntity;
 import org.geysermc.geyser.entity.type.LivingEntity;
 import org.geysermc.geyser.entity.type.TextDisplayEntity;
 import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
@@ -200,8 +201,8 @@ public final class EntityUtils {
 
                 // Mark the text display as requiring an update
                 textDisplay.setDisplayDataDirty();
-            } else if (passenger instanceof HeldDisplayEntity && mount instanceof LivingEntity) {
-                // Java puts displays on top of the mob
+            } else if (passenger instanceof HeldDisplayEntity && (mount instanceof LivingEntity || mount instanceof InteractionEntity)) {
+                // Java puts displays on top of these. The seats of some mobs are a bit higher or lower there
                 yOffset = mount.getBoundingBoxHeight();
             }
             switch (mount.getEntityType()) {
