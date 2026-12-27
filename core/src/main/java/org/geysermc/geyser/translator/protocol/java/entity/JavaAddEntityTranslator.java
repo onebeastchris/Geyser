@@ -70,17 +70,16 @@ public class JavaAddEntityTranslator extends PacketTranslator<ClientboundAddEnti
             return;
         }
 
-        if ((type.is(EntityType.ITEM_DISPLAY) || type.is(EntityType.BLOCK_DISPLAY)) && !session.displaysSupported()) {
-            // Only the integrated pack can draw these
-            return;
-        }
-
         Integer removedPlayerVehicleId = session.getPlayerEntity().getRemovedPlayerVehicleId();
         if (removedPlayerVehicleId != null && removedPlayerVehicleId == packet.getEntityId()) {
             session.getPlayerEntity().setRemovedPlayerVehicleId(null);
         }
 
         EntitySpawnContext context = EntitySpawnContext.fromPacket(session, definition.get(), packet);
+        if ((type.is(EntityType.ITEM_DISPLAY) || type.is(EntityType.BLOCK_DISPLAY)) && !session.displaysSupported()) {
+            // Only the integrated pack can draw these. The spawn is cancelled unless an extension sets another definition
+            context.bedrockEntityDefinition(null);
+        }
         if (type.is(EntityType.PLAYER)) {
             PlayerEntity entity;
             if (packet.getUuid().equals(session.getPlayerEntity().uuid())) {
