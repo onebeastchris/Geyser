@@ -30,6 +30,7 @@ import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.item.type.Item;
 import org.geysermc.geyser.level.block.Blocks;
+import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.pack.GeyserResourcePackManifest;
 import org.geysermc.geyser.registry.BlockRegistries;
@@ -37,6 +38,7 @@ import org.geysermc.geyser.session.GeyserSession;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +51,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 public class DisplayModelTest {
+    private static final Set<Block> INVISIBLE = Set.of(Blocks.AIR, Blocks.CAVE_AIR, Blocks.VOID_AIR, Blocks.BARRIER, Blocks.LIGHT,
+        Blocks.STRUCTURE_VOID, Blocks.MOVING_PISTON, Blocks.WATER, Blocks.LAVA, Blocks.BUBBLE_COLUMN);
 
     /**
      * The names of the states in the integrated pack have to match Geyser's.
@@ -64,11 +68,16 @@ public class DisplayModelTest {
             GeyserSession session = context.session();
             when(session.protocolVersion()).thenReturn(2259);
 
-            // Only walls without any side and the upper half of young crops have nothing to show
+            // Besides blocks that are never drawn, only walls without any side and the upper half of young crops have nothing to show
             List<String> empty = BlockRegistries.BLOCK_STATES.get().stream().filter(state -> DisplayModel.of(session, state) == DisplayModel.NONE)
+                .filter(state -> !INVISIBLE.contains(state.block()))
                 .map(state -> state.toString().replaceAll("^minecraft:[a-z_]*_wall\\[|,?waterlogged=[a-z]*|]", "")).distinct().sorted().toList();
             assertEquals(List.of("east=none,north=none,south=none,up=false,west=none", "minecraft:pitcher_crop[age=0,half=upper",
                 "minecraft:pitcher_crop[age=1,half=upper", "minecraft:pitcher_crop[age=2,half=upper"), empty);
+
+            for (Block block : INVISIBLE) {
+                assertEquals(DisplayModel.NONE, DisplayModel.of(session, block.defaultBlockState()));
+            }
 
             assertFalse(DisplayModel.fits(new GeyserResourcePackManifest.Version(1, 1, 6)));
             assertNull(DisplayModel.of(session, Blocks.TEST_BLOCK.defaultBlockState()));

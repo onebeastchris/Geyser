@@ -31,8 +31,6 @@ import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.item.Items;
-import org.geysermc.geyser.level.block.Blocks;
-import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
 import org.geysermc.geyser.registry.mappings.BuiltInMappings;
 import org.geysermc.geyser.registry.type.DisplayModel;
@@ -42,26 +40,14 @@ import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 import java.util.Collection;
-import java.util.Set;
 
 public class BlockDisplayEntity extends HeldDisplayEntity {
-    /**
-     * Blocks that Java doesn't draw either.
-     */
-    private static final Set<Block> INVISIBLE = Set.of(Blocks.AIR, Blocks.CAVE_AIR, Blocks.VOID_AIR, Blocks.BARRIER, Blocks.LIGHT,
-        Blocks.STRUCTURE_VOID, Blocks.MOVING_PISTON, Blocks.WATER, Blocks.LAVA, Blocks.BUBBLE_COLUMN);
-
     public BlockDisplayEntity(EntitySpawnContext context) {
         super(context);
     }
 
     public void setBlockState(IntEntityMetadata metadata) {
         BlockState state = BlockState.of(metadata.getPrimitiveValue());
-        if (INVISIBLE.contains(state.block())) {
-            showModel(DisplayModel.NONE);
-            return;
-        }
-
         GeyserBedrockBlock block = session.getBlockMappings().getBedrockBlock(state);
         String name = block.getState().getString("name");
         boolean custom = !name.startsWith("minecraft:");

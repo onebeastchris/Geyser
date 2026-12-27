@@ -36,9 +36,9 @@ import org.checkerframework.checker.nullness.qual.Nullable;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.pack.ResourcePackManifest;
 import org.geysermc.geyser.item.type.Item;
+import org.geysermc.geyser.level.block.property.Property;
 import org.geysermc.geyser.level.block.type.Block;
 import org.geysermc.geyser.level.block.type.BlockState;
-import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.util.JsonUtils;
@@ -47,10 +47,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * How to show a block state or an item with the models that the integrated pack has for displays.
@@ -69,6 +69,10 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
     private static final Map<String, DisplayModel> ITEMS = new Object2ObjectOpenHashMap<>();
     private static final Object2IntMap<String> TRANSFORMS = new Object2IntOpenHashMap<>();
     private static final Object2IntMap<String> HANDS = new Object2IntOpenHashMap<>();
+    /**
+     * The lowest protocol whose client has the textures of a block or item, if not all do.
+     */
+    private static final Object2IntMap<String> PROTOCOLS = new Object2IntOpenHashMap<>();
     private static String packVersion = "";
 
     public static boolean loaded() {
@@ -80,10 +84,6 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
      */
     public static boolean fits(ResourcePackManifest.Version version) {
         return version.toString().equals(packVersion);
-    }
-
-    public static String packVersion() {
-        return packVersion;
     }
 
     public static void load() {
@@ -98,17 +98,24 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
         // The pack only has the properties that change the model
         Map<Block, Set<String>> properties = new IdentityHashMap<>();
         for (BlockState state : BlockRegistries.BLOCK_STATES.get()) {
-            JsonObject block = blocks.getAsJsonObject(state.block().javaIdentifier().value());
+            JsonObject block = blocks.getAsJsonObject(state.block().javaIdentifier().asMinimalString());
             if (block != null) {
-                Set<String> known = properties.computeIfAbsent(state.block(), key -> block.keySet().stream().flatMap(DisplayModel::split).collect(Collectors.toSet()));
-                String name = split(state.toString().replaceAll("^[^\\[]*\\[?|]$", "")).filter(known::contains).collect(Collectors.joining(","));
-                JsonArray model = block.getAsJsonArray(name);
+                Set<String> known = properties.computeIfAbsent(state.block(), key -> block.keySet().stream()
+                    .flatMap(name -> Arrays.stream(name.split(","))).collect(Collectors.toSet()));
+                JsonArray model = block.getAsJsonArray(name(state, known));
                 BLOCKS.put(state.javaId(), model == null ? NONE : of(model));
             }
         }
         models.getAsJsonObject("items").asMap().forEach((item, model) -> ITEMS.put(item, of(model.getAsJsonArray())));
         models.getAsJsonObject("transforms").asMap().forEach((item, transform) -> TRANSFORMS.put(item, transform.getAsInt()));
         models.getAsJsonObject("hands").asMap().forEach((item, hand) -> HANDS.put(item, hand.getAsInt()));
+        models.getAsJsonObject("min_protocol").asMap().forEach((name, protocol) -> PROTOCOLS.put(name, protocol.getAsInt()));
+    }
+
+    private static String name(BlockState state, Set<String> known) {
+        Property<?>[] keys = state.block().propertyKeys();
+        return keys == null ? "" : Arrays.stream(keys).map(key -> key.name() + "=" + state.getValue(key).toString().toLowerCase(Locale.ROOT))
+            .filter(known::contains).collect(Collectors.joining(","));
     }
 
     private static DisplayModel of(JsonArray json) {
@@ -120,7 +127,7 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
      * @return null if the client has to hold the block instead
      */
     public static @Nullable DisplayModel of(GeyserSession session, BlockState state) {
-        return hasTextures(session, state.block().javaIdentifier().value()) ? BLOCKS.get(state.javaId()) : null;
+        return hasTextures(session, state.block().javaIdentifier().asMinimalString()) ? BLOCKS.get(state.javaId()) : null;
     }
 
     /**
@@ -128,7 +135,7 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
      * @return null if the client has to hold the item instead
      */
     public static @Nullable DisplayModel of(GeyserSession session, Item item, int context) {
-        String name = item.javaKey().value();
+        String name = item.javaKey().asMinimalString();
         return hasTextures(session, name) ? ITEMS.getOrDefault(name + "/" + context, ITEMS.get(name)) : null;
     }
 
@@ -136,30 +143,21 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
      * @return the number of the item's display transforms in Java, the integrated pack has a keyframe for each
      */
     public static int transform(Item item) {
-        return TRANSFORMS.getInt(item.javaKey().value());
+        return TRANSFORMS.getInt(item.javaKey().asMinimalString());
     }
 
     /**
      * @return how the client holds the item if it has to, the integrated pack has a keyframe for each way
      */
     public static int hand(Item item) {
-        return HANDS.getInt(item.javaKey().value());
+        return HANDS.getInt(item.javaKey().asMinimalString());
     }
 
     /**
-     * The models use the textures of the newest version. This doesn't check whether the client knows the block, because
-     * some of those only have textures that it knows, like concrete stairs.
+     * This doesn't check whether the client knows the block, because some of those only have textures that it knows, like
+     * concrete stairs.
      */
     private static boolean hasTextures(GeyserSession session, String name) {
-        if (name.equals("jukebox")) {
-            return GameProtocol.is26_70orHigher(session.protocolVersion());
-        }
-        return GameProtocol.is26_50orHigher(session.protocolVersion())
-            || !name.contains("poplar") && !name.equals("red_shrub") && !name.equals("shelf_mushroom") && !name.equals("straw_bed")
-            && !name.endsWith("_cushion") && !name.endsWith("_map");
-    }
-
-    private static Stream<String> split(String properties) {
-        return Arrays.stream(properties.split(","));
+        return session.protocolVersion() >= PROTOCOLS.getInt(name);
     }
 }
