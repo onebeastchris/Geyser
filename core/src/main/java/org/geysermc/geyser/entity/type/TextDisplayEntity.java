@@ -50,7 +50,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEnt
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.Color;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -484,6 +483,6 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // No bounding box as we don't want to interact with this entity
         secondEntity.getMetadata().put(EntityDataTypes.WIDTH, 0.0f);
         secondEntity.getMetadata().put(EntityDataTypes.HEIGHT, 0.0f);
-        secondEntity.getMetadata().put(EntityDataTypes.HITBOX, HitboxImpl.toNbtMap(List.of()));
+        secondEntity.getMetadata().put(EntityDataTypes.HITBOX, HitboxImpl.DISABLED);
     }
 }

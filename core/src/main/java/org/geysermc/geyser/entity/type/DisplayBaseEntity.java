@@ -38,7 +38,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEn
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
-import java.util.List;
 import java.util.Objects;
 
 @Getter
@@ -70,7 +69,7 @@ public class DisplayBaseEntity extends Entity {
     protected void initializeMetadata() {
         super.initializeMetadata();
         // Java's displays can't be attacked or used
-        metadata.put(EntityDataTypes.HITBOX, HitboxImpl.toNbtMap(List.of()));
+        metadata.put(EntityDataTypes.HITBOX, HitboxImpl.DISABLED);
     }
 
     // Bedrock can't interpolate the text of text displays, so only the other displays use these three

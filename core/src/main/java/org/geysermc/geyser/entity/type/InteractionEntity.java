@@ -40,7 +40,6 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.Boolea
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.player.Hand;
 
-import java.util.List;
 import java.util.Optional;
 
 public class InteractionEntity extends Entity {
@@ -177,6 +176,6 @@ public class InteractionEntity extends Entity {
         // No bounding box as we don't want to interact with this entity
         secondEntity.getMetadata().put(EntityDataTypes.WIDTH, 0.0f);
         secondEntity.getMetadata().put(EntityDataTypes.HEIGHT, 0.0f);
-        secondEntity.getMetadata().put(EntityDataTypes.HITBOX, HitboxImpl.toNbtMap(List.of()));
+        secondEntity.getMetadata().put(EntityDataTypes.HITBOX, HitboxImpl.DISABLED);
     }
 }
