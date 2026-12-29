@@ -108,6 +108,7 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
         super(context);
         // Extensions can replace the entity
         this.litDefinition = bedrockDefinition == javaDefinition.defaultBedrockDefinition() ? litDefinition : bedrockDefinition;
+        metadata.keepSent();
         setDisplayDataDirty(); // The pack has no values before the first revision, not even for an empty display
     }
 

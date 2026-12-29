@@ -52,9 +52,9 @@ public final class GeyserEntityDataManager {
     private final Map<EntityDataType<?>, Object> dirtyMetadata = new Object2ObjectLinkedOpenHashMap<>();
 
     /**
-     * Map storing the last value of all metadata that was sent to Bedrock.
+     * Map storing the last value of all metadata that was sent to Bedrock, only for entities that need it to spawn again.
      */
-    private final Map<EntityDataType<?>, Object> sentMetadata = new Object2ObjectOpenHashMap<>();
+    private @Nullable Map<EntityDataType<?>, Object> sentMetadata;
 
     /**
      * Map storing currently overridden metadata via the {@link GeyserEntityDataType} API; readable from any thread.
@@ -114,8 +114,17 @@ public final class GeyserEntityDataManager {
      */
     public void apply(EntityDataMap map) {
         map.putAll(dirtyMetadata);
-        sentMetadata.putAll(dirtyMetadata);
+        if (sentMetadata != null) {
+            sentMetadata.putAll(dirtyMetadata);
+        }
         dirtyMetadata.clear();
+    }
+
+    /**
+     * Has to be called before the entity spawns, to be able to use {@link #resend()}.
+     */
+    public void keepSent() {
+        sentMetadata = new Object2ObjectOpenHashMap<>();
     }
 
     /**
