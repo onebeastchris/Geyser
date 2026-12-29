@@ -99,7 +99,7 @@ public class DisplayModelTest {
             assertNotEquals(DisplayModel.transform(Items.STONE), DisplayModel.transform(Items.PLAYER_HEAD));
 
             assertNotNull(DisplayModel.of(session, Items.TRAPPED_CHEST, 0));
-            assertEquals(DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=8]")), DisplayModel.of(session, Items.CREEPER_HEAD, 0));
+            assertEquals(DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=8]")).y(), DisplayModel.of(session, Items.CREEPER_HEAD, 0).y());
             assertEquals(22.5f, DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=9]")).y());
             assertEquals(0, DisplayModel.hand(Items.PAPER));
             assertNotEquals(DisplayModel.hand(Items.STICK), DisplayModel.hand(Items.PAPER));

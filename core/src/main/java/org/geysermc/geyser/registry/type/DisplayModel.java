@@ -55,7 +55,7 @@ import java.util.stream.Collectors;
 /**
  * How to show a block state or an item with the models that the integrated pack has for displays.
  *
- * @param model the number of the model, 0 to show nothing
+ * @param model the number of the model, 0 to show nothing. Block and item displays have their own numbers for models and textures
  * @param textures the number of its list of textures
  * @param x how far to turn the model around the x axis, in degrees and clockwise like in a Java block state file
  * @param y how far to turn it around the y axis afterwards
