@@ -71,9 +71,10 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     private static final IntProperty DURATION = integer("duration");
     private static final IntProperty TELEPORT_DURATION = integer("teleport_duration");
     /**
-     * How the client holds the item, or the parts of the model to show. A display never has both.
+     * How the client holds the item, or a bit for each part of the model to show. A display never has both, so the pack reads
+     * them from the same property.
      */
-    private static final IntProperty HAND = integer("hand");
+    private static final IntProperty HAND_OR_PARTS = integer("hand");
     private static final IntProperty MODEL = integer("model");
     private static final IntProperty TEXTURES = integer("textures");
     // Decimals, because Geyser warns about integer properties above a million. Both are exact up to 2^24
@@ -95,7 +96,7 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     private int revision;
     private int teleportDuration;
     private ItemData heldItem = ItemData.AIR;
-    private int hand;
+    private int handOrParts;
     private DisplayModel model = DisplayModel.NONE;
     private Vector3f shownPosition = position;
     private int stepsLeft;
@@ -119,7 +120,7 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
                 properties.add(property);
             }
         }
-        for (IntProperty property : new IntProperty[] {BILLBOARD, LIGHT, DURATION, TELEPORT_DURATION, HAND, MODEL, TEXTURES, START, REVISION}) {
+        for (IntProperty property : new IntProperty[] {BILLBOARD, LIGHT, DURATION, TELEPORT_DURATION, HAND_OR_PARTS, MODEL, TEXTURES, START, REVISION}) {
             properties.add(property);
         }
         for (PropertyType<?, ?> property : additional) {
@@ -194,11 +195,11 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
         show(item, hand, DisplayModel.NONE);
     }
 
-    private void show(ItemData item, int hand, DisplayModel model) {
-        if (hand != this.hand || !model.equals(this.model)) {
-            this.hand = hand;
+    private void show(ItemData item, int handOrParts, DisplayModel model) {
+        if (handOrParts != this.handOrParts || !model.equals(this.model)) {
+            this.handOrParts = handOrParts;
             this.model = model;
-            HAND.apply(propertyManager, hand);
+            HAND_OR_PARTS.apply(propertyManager, handOrParts);
             apply(MODEL_ROTATION, model.x(), model.y());
             MODEL.apply(propertyManager, model.model());
             TEXTURES.apply(propertyManager, model.textures());
