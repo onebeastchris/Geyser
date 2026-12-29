@@ -45,9 +45,13 @@ import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
 import org.geysermc.geyser.configuration.GeyserConfig;
+import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.BedrockEntityDefinitions;
+import org.geysermc.geyser.entity.CustomBedrockEntityDefinition;
 import org.geysermc.geyser.entity.VanillaEntities;
+import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.impl.IdentifierImpl;
 import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.level.BedrockDimension;
 import org.geysermc.geyser.level.block.Blocks;
@@ -308,6 +312,9 @@ public class HeldDisplayEntityTest {
             when(context.session().getPlayerEntity().getVehicle()).thenReturn(display);
             assertNull(respawnAfter(context, display, 0));
             when(context.session().getPlayerEntity().getVehicle()).thenReturn(null);
+            display.setPassengers(List.of());
+            assertEquals("geysermc:item_display", next(context, AddEntityPacket.class).getIdentifier());
+            assertEquals("geysermc:item_display_lit", respawnAfter(context, display, 15).getIdentifier());
             display.showModel(new DisplayModel(1, 0, 0, 0, 0xFFFFFF, 0, 0));
             assertEquals("geysermc:item_display", respawnAfter(context, display, 15).getIdentifier());
             while (context.nextPacket() != null);
@@ -342,7 +349,7 @@ public class HeldDisplayEntityTest {
                 properties.getIntProperties().size() + properties.getFloatProperties().size());
             assertEquals(3, property(properties, "translation_z"));
             assertEquals(1, property(properties, "scale_z"));
-            assertEquals(2, property(properties, "revision"));
+            assertEquals(3, property(properties, "revision"));
             assertEquals(1f, packet.getMetadata().get(EntityDataTypes.SCALE));
             assertEquals(HitboxImpl.DISABLED, packet.getMetadata().get(EntityDataTypes.HITBOX));
             assertEquals(Vector3f.from(0, 2, 0), packet.getMetadata().get(EntityDataTypes.SEAT_OFFSET));
@@ -386,6 +393,16 @@ public class HeldDisplayEntityTest {
         });
     }
 
+    @Test
+    void entitiesOfExtensionsOnlyGetTheirOwnProperties() {
+        GeyserEntityProperties properties = new GeyserEntityProperties.Builder("test:display").add(ItemDisplayEntity.CONTEXT).build();
+        spawn(new CustomBedrockEntityDefinition(IdentifierImpl.of("test", "display"), properties), (context, display) -> {
+            EntityProperties sent = next(context, AddEntityPacket.class).getProperties();
+            assertEquals(1, sent.getIntProperties().size());
+            assertTrue(sent.getFloatProperties().isEmpty());
+        });
+    }
+
     /**
      * @return the spawn of the entity that replaces the old one, null if none does
      */
@@ -396,9 +413,14 @@ public class HeldDisplayEntityTest {
     }
 
     private static void spawn(BiConsumer<GeyserMockContext, HeldDisplayEntity> test) {
+        spawn(BedrockEntityDefinitions.ITEM_DISPLAY, test);
+    }
+
+    private static void spawn(BedrockEntityDefinition definition, BiConsumer<GeyserMockContext, HeldDisplayEntity> test) {
         mockContextScoreboard(context -> {
             when(context.session().getBedrockDimension()).thenReturn(BedrockDimension.OVERWORLD);
             EntitySpawnContext spawnContext = EntitySpawnContext.DUMMY_CONTEXT.apply(context.session(), UUID.randomUUID(), VanillaEntities.ITEM_DISPLAY);
+            spawnContext.bedrockEntityDefinition(definition);
             spawnContext.yaw(90);
             spawnContext.pitch(45);
             HeldDisplayEntity display = new ItemDisplayEntity(spawnContext);

@@ -57,6 +57,9 @@ public class GeyserEntityPropertyManager {
 
     public <T> void addProperty(PropertyType<T, ? extends EntityProperty> propertyType, T value) {
         int index = properties.getPropertyIndex(propertyType.identifier().toString());
+        if (index < 0) {
+            return; // An extension replaced the entity with one that doesn't have this property
+        }
         this.addProperty(propertyType.identifier().toString(), propertyType.createValue(index, value));
     }
 

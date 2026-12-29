@@ -52,6 +52,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEn
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
+import java.util.List;
+
 /**
  * An item or block display. On Bedrock it is a custom entity. It either shows a model of the integrated pack or holds the
  * item in its main hand. Geyser only passes on Java's values as entity properties; the pack interpolates and applies them.
@@ -407,6 +409,12 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
             shownPosition = this.vehicle.position(); // The next move starts there, not where the ride began
         }
         super.setVehicle(vehicle);
+    }
+
+    @Override
+    public void setPassengers(List<Entity> passengers) {
+        super.setPassengers(passengers);
+        updateBedrockMetadata(); // The respawn may have waited for the player to get off
     }
 
     @Override
