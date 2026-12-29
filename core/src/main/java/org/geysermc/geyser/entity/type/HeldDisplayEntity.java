@@ -30,10 +30,14 @@ import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityLinkData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerId;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetEntityLinkPacket;
+import org.geysermc.geyser.entity.BedrockEntityDefinition;
 import org.geysermc.geyser.entity.CustomBedrockEntityDefinition;
 import org.geysermc.geyser.entity.properties.GeyserEntityProperties;
 import org.geysermc.geyser.entity.properties.type.FloatProperty;
@@ -85,6 +89,8 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
      */
     private static final IntProperty REVISION = integer("revision");
 
+    private final BedrockEntityDefinition normalDefinition = bedrockDefinition;
+    private final BedrockEntityDefinition litDefinition;
     private int restarts;
     private int revision;
     private int teleportDuration;
@@ -95,10 +101,13 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     private int stepsLeft;
     private float shadowRadius;
     private boolean castsShadow = true;
+    private boolean bright;
     private boolean invisible;
 
-    protected HeldDisplayEntity(EntitySpawnContext context) {
+    protected HeldDisplayEntity(EntitySpawnContext context, BedrockEntityDefinition litDefinition) {
         super(context);
+        // Extensions can replace the entity
+        this.litDefinition = bedrockDefinition == javaDefinition.defaultBedrockDefinition() ? litDefinition : bedrockDefinition;
         setDisplayDataDirty(); // The pack has no values before the first revision, not even for an empty display
     }
 
@@ -160,6 +169,9 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
 
     @Override
     protected Vector3f spawnPosition(Vector3f packetPosition) {
+        if (vehicle != null) {
+            return super.spawnPosition(vehicle.position()); // Java doesn't move passengers, so the own position is where the ride began
+        }
         return shownPosition = super.spawnPosition(packetPosition);
     }
 
@@ -194,13 +206,16 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
             setDisplayDataDirty();
         }
 
-        if (item.equals(heldItem)) {
-            return;
+        if (!item.equals(heldItem)) {
+            heldItem = item;
+            sendHeldItem();
         }
-        heldItem = item;
+    }
+
+    private void sendHeldItem() {
         MobEquipmentPacket packet = new MobEquipmentPacket();
         packet.setRuntimeEntityId(geyserId);
-        packet.setItem(item);
+        packet.setItem(heldItem);
         packet.setHotbarSlot(-1);
         packet.setInventorySlot(0);
         packet.setContainerId(ContainerId.INVENTORY);
@@ -215,7 +230,42 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
             REVISION.apply(propertyManager, revision);
             clearDisplayDataDirty();
         }
+        // The client only has two kinds of light for a held item, and the type of the entity decides which
+        BedrockEntityDefinition definition = bright && !heldItem.equals(ItemData.AIR) ? litDefinition : normalDefinition;
+        // If the client loses the vehicle of its own player, it tells the server that the player got off
+        if (valid && definition != bedrockDefinition && session.getPlayerEntity().getVehicle() != this) {
+            bedrockDefinition = definition;
+            respawn();
+        }
         super.updateBedrockMetadata();
+    }
+
+    /**
+     * Java doesn't know about this, so the client gets everything again that it knew about the display.
+     */
+    private void respawn() {
+        RemoveEntityPacket packet = new RemoveEntityPacket();
+        packet.setUniqueEntityId(geyserId);
+        session.sendUpstreamPacket(packet);
+
+        metadata.resend();
+        propertyManager.resend();
+        spawnEntity();
+        sendHeldItem();
+        if (vehicle != null) {
+            sendLink(vehicle, this);
+        }
+        for (Entity passenger : passengers) {
+            sendLink(this, passenger);
+        }
+        session.getCameraData().onEntityRespawned(this);
+    }
+
+    private void sendLink(Entity vehicle, Entity passenger) {
+        EntityLinkData.Type type = vehicle.getPassengers().indexOf(passenger) == 0 ? EntityLinkData.Type.RIDER : EntityLinkData.Type.PASSENGER;
+        SetEntityLinkPacket packet = new SetEntityLinkPacket();
+        packet.setEntityLink(new EntityLinkData(vehicle.geyserId(), passenger.geyserId(), type, false, false, 0f));
+        session.sendUpstreamPacket(packet);
     }
 
     @Override
@@ -253,6 +303,7 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
         // The block light starts at bit 4 and the sky light at bit 20, -1 is the light of the world
         int brightness = metadata.getPrimitiveValue();
         LIGHT.apply(propertyManager, brightness == -1 ? 0 : 1 + (brightness >> 4 & 15) + 16 * (brightness >> 20 & 15));
+        bright = brightness != -1 && (brightness >> 4 & 15) >= 8;
         setDisplayDataDirty();
     }
 

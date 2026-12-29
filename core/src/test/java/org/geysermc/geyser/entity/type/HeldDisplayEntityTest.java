@@ -29,12 +29,18 @@ import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
+import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityLinkData;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityProperties;
+import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
 import org.cloudburstmc.protocol.bedrock.packet.AddEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.MobEquipmentPacket;
 import org.cloudburstmc.protocol.bedrock.packet.MoveEntityAbsolutePacket;
+import org.cloudburstmc.protocol.bedrock.packet.RemoveEntityPacket;
 import org.cloudburstmc.protocol.bedrock.packet.SetEntityDataPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetEntityLinkPacket;
 import org.geysermc.geyser.GeyserBootstrap;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
@@ -66,6 +72,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,6 +85,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 public class HeldDisplayEntityTest {
+    private static final ItemData STICK = ItemData.builder().definition(new SimpleItemDefinition("minecraft:stick", 1, false)).count(1).build();
 
     /**
      * The client smooths and clamps the rotation of a mob, so the pack has to get it instead.
@@ -285,6 +293,68 @@ public class HeldDisplayEntityTest {
     }
 
     /**
+     * The client only has two kinds of light for held items, and none of it matters for models.
+     */
+    @Test
+    void onlyBrightHeldItemsUseTheLitEntity() {
+        spawn((context, display) -> {
+            assertEquals("geysermc:item_display", next(context, AddEntityPacket.class).getIdentifier());
+            assertNull(typeAfter(context, display, 15));
+            display.showItem(STICK, 1);
+            assertEquals("geysermc:item_display_lit", typeAfter(context, display, 8));
+            assertEquals("geysermc:item_display", typeAfter(context, display, 7));
+            assertEquals("geysermc:item_display_lit", typeAfter(context, display, 15));
+
+            // The client would tell the server that its player got off
+            when(context.session().getPlayerEntity().getVehicle()).thenReturn(display);
+            assertNull(typeAfter(context, display, 0));
+            when(context.session().getPlayerEntity().getVehicle()).thenReturn(null);
+            display.showModel(new DisplayModel(1, 0, 0, 0, 0xFFFFFF, 0, 0));
+            assertEquals("geysermc:item_display", typeAfter(context, display, 15));
+        });
+    }
+
+    /**
+     * The client forgets everything with the old entity, and Geyser usually only sends changes.
+     */
+    @Test
+    void aNewEntityGetsAllValuesAgain() {
+        spawn((context, display) -> {
+            Entity vehicle = mock(Entity.class);
+            Entity passenger = mock(Entity.class);
+            List<Entity> riders = List.of(mock(Entity.class), display);
+            when(vehicle.geyserId()).thenReturn(50L);
+            when(vehicle.position()).thenReturn(Vector3f.from(5, 6, 7));
+            when(vehicle.getPassengers()).thenReturn(riders);
+            when(passenger.geyserId()).thenReturn(51L);
+            display.setVehicle(vehicle);
+            display.setPassengers(List.of(passenger));
+            display.setTranslation(new ObjectEntityMetadata<>(11, MetadataTypes.VECTOR3, Vector3f.from(1, 2, 3)));
+            display.setRiderSeatPosition(Vector3f.from(0, 2, 0));
+            display.showItem(STICK, 1);
+            display.updateBedrockMetadata();
+            while (context.nextPacket() != null);
+
+            assertEquals("geysermc:item_display_lit", typeAfter(context, display, 15, packet -> {
+                EntityProperties properties = packet.getProperties();
+                assertEquals(BedrockEntityDefinitions.ITEM_DISPLAY.registeredProperties().getProperties().size(),
+                    properties.getIntProperties().size() + properties.getFloatProperties().size());
+                assertEquals(3, property(properties, "translation_z"));
+                assertEquals(1, property(properties, "scale_z"));
+                assertEquals(2, property(properties, "revision"));
+                assertEquals(1f, packet.getMetadata().get(EntityDataTypes.SCALE));
+                assertEquals(HitboxImpl.DISABLED, packet.getMetadata().get(EntityDataTypes.HITBOX));
+                assertEquals(Vector3f.from(0, 2, 0), packet.getMetadata().get(EntityDataTypes.SEAT_OFFSET));
+                assertEquals(vehicle.position(), packet.getPosition());
+
+                assertEquals(STICK, next(context, MobEquipmentPacket.class).getItem());
+                assertEquals(new EntityLinkData(50, display.geyserId(), EntityLinkData.Type.PASSENGER, false, false, 0f), next(context, SetEntityLinkPacket.class).getEntityLink());
+                assertEquals(new EntityLinkData(display.geyserId(), 51, EntityLinkData.Type.RIDER, false, false, 0f), next(context, SetEntityLinkPacket.class).getEntityLink());
+            }));
+        });
+    }
+
+    /**
      * Geyser replaces mushroom blocks with its own, which only the integrated pack has a model for in every state.
      */
     @Test
@@ -314,6 +384,25 @@ public class HeldDisplayEntityTest {
             assertNotEquals(0, DisplayModel.of(session, mushroom).model());
             assertEquals(DisplayModel.of(session, mushroom).model(), property(next(context, AddEntityPacket.class).getProperties(), "model"));
         });
+    }
+
+    /**
+     * @return the type of the entity that replaces the old one, null if none does
+     */
+    private static String typeAfter(GeyserMockContext context, HeldDisplayEntity display, int blockLight) {
+        return typeAfter(context, display, blockLight, packet -> {});
+    }
+
+    private static String typeAfter(GeyserMockContext context, HeldDisplayEntity display, int blockLight, Consumer<AddEntityPacket> check) {
+        display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, blockLight << 4));
+        display.updateBedrockMetadata();
+        if (next(context, RemoveEntityPacket.class) == null) {
+            return null;
+        }
+        AddEntityPacket packet = next(context, AddEntityPacket.class);
+        check.accept(packet);
+        while (context.nextPacket() != null);
+        return packet.getIdentifier();
     }
 
     private static void spawn(BiConsumer<GeyserMockContext, HeldDisplayEntity> test) {

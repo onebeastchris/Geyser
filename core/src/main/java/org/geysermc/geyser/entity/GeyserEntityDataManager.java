@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -26,6 +26,7 @@
 package org.geysermc.geyser.entity;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataMap;
@@ -49,6 +50,11 @@ public final class GeyserEntityDataManager {
      * Map storing the metadata updates until they're sent to Bedrock, then cleared.
      */
     private final Map<EntityDataType<?>, Object> dirtyMetadata = new Object2ObjectLinkedOpenHashMap<>();
+
+    /**
+     * Map storing the last value of all metadata that was sent to Bedrock.
+     */
+    private final Map<EntityDataType<?>, Object> sentMetadata = new Object2ObjectOpenHashMap<>();
 
     /**
      * Map storing currently overridden metadata via the {@link GeyserEntityDataType} API; readable from any thread.
@@ -108,7 +114,15 @@ public final class GeyserEntityDataManager {
      */
     public void apply(EntityDataMap map) {
         map.putAll(dirtyMetadata);
+        sentMetadata.putAll(dirtyMetadata);
         dirtyMetadata.clear();
+    }
+
+    /**
+     * Sends all metadata with the next update, for an entity that is spawned again.
+     */
+    public void resend() {
+        sentMetadata.forEach(dirtyMetadata::putIfAbsent);
     }
 
     public boolean hasEntries() {

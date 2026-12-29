@@ -29,6 +29,7 @@ import com.google.common.collect.Iterables;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.geysermc.geyser.entity.BedrockEntityDefinitions;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.level.block.type.BlockState;
@@ -43,7 +44,7 @@ import java.util.Collection;
 
 public class BlockDisplayEntity extends HeldDisplayEntity {
     public BlockDisplayEntity(EntitySpawnContext context) {
-        super(context);
+        super(context, BedrockEntityDefinitions.BLOCK_DISPLAY_LIT);
     }
 
     public void setBlockState(IntEntityMetadata metadata) {

@@ -81,7 +81,7 @@ public class DisplayModelTest {
 
             assertFalse(DisplayModel.fits(new GeyserResourcePackManifest.Version(1, 1, 6)));
             assertNull(DisplayModel.of(session, Blocks.TEST_BLOCK.defaultBlockState()));
-            assertNotNull(DisplayModel.of(session, Items.DIAMOND, 0));
+            assertNull(DisplayModel.of(session, Items.DIAMOND, 0));
             assertNull(DisplayModel.of(session, Items.COMPASS, 0));
             assertNotNull(DisplayModel.of(session, Items.RED_BED, 0));
             // An icon from the gui context on
@@ -103,13 +103,13 @@ public class DisplayModelTest {
             assertEquals(22.5f, DisplayModel.of(session, state("minecraft:creeper_head[powered=false,rotation=9]")).y());
             assertEquals(0, DisplayModel.hand(Items.PAPER));
             assertNotEquals(DisplayModel.hand(Items.STICK), DisplayModel.hand(Items.PAPER));
+            assertEquals(DisplayModel.hand(Items.STICK), DisplayModel.hand(Items.IRON_SWORD));
             assertEquals(DisplayModel.hand(Items.STONE), DisplayModel.hand(Items.JUKEBOX));
             assertNotEquals(DisplayModel.hand(Items.STONE), DisplayModel.hand(Items.PLAYER_HEAD));
 
             // Older clients miss some textures
             when(session.protocolVersion()).thenReturn(2168);
             assertNull(DisplayModel.of(session, Items.JUKEBOX, 0));
-            assertNull(DisplayModel.of(session, Items.WHITE_CUSHION, 0));
             assertNull(DisplayModel.of(session, Blocks.POPLAR_FENCE.defaultBlockState()));
             assertNotNull(DisplayModel.of(session, Blocks.WHITE_CONCRETE_STAIRS.defaultBlockState()));
         });

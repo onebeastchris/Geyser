@@ -376,7 +376,8 @@ public final class EntityUtils {
         // entities would be initialized before these events are called
         List<CustomBedrockEntityDefinition> customEntities = new ArrayList<>();
         if (DisplayModel.loaded()) {
-            for (CustomBedrockEntityDefinition display : List.of(BedrockEntityDefinitions.BLOCK_DISPLAY, BedrockEntityDefinitions.ITEM_DISPLAY)) {
+            for (CustomBedrockEntityDefinition display : List.of(BedrockEntityDefinitions.BLOCK_DISPLAY, BedrockEntityDefinitions.ITEM_DISPLAY,
+                BedrockEntityDefinitions.BLOCK_DISPLAY_LIT, BedrockEntityDefinitions.ITEM_DISPLAY_LIT)) {
                 Registries.BEDROCK_ENTITY_DEFINITIONS.register(display.identifier(), display);
                 customEntities.add(display);
             }

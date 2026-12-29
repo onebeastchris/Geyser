@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2023 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -27,6 +27,7 @@ package org.geysermc.geyser.entity.properties;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityProperty;
 import org.cloudburstmc.protocol.bedrock.data.entity.FloatEntityProperty;
@@ -40,6 +41,10 @@ public class GeyserEntityPropertyManager {
     private final GeyserEntityProperties properties;
     private final Object2ObjectMap<String, IntEntityProperty> intEntityProperties = new Object2ObjectArrayMap<>();
     private final Object2ObjectMap<String, FloatEntityProperty> floatEntityProperties = new Object2ObjectArrayMap<>();
+    /**
+     * The last value of each property, whether it was sent or not.
+     */
+    private final Object2ObjectMap<String, EntityProperty> values = new Object2ObjectOpenHashMap<>();
 
     public GeyserEntityPropertyManager(GeyserEntityProperties properties) {
         this.properties = properties;
@@ -56,11 +61,19 @@ public class GeyserEntityPropertyManager {
     }
 
     private void addProperty(String propertyName, EntityProperty entityProperty) {
+        values.put(propertyName, entityProperty);
         if (entityProperty instanceof FloatEntityProperty floatEntityProperty) {
             floatEntityProperties.put(propertyName, floatEntityProperty);
         } else if (entityProperty instanceof IntEntityProperty intEntityProperty) {
             intEntityProperties.put(propertyName, intEntityProperty);
         }
+    }
+
+    /**
+     * Sends all properties with the next update, for an entity that is spawned again.
+     */
+    public void resend() {
+        values.forEach(this::addProperty);
     }
 
     public boolean hasFloatProperties() {

@@ -29,6 +29,7 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityFlag;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.geysermc.geyser.entity.BedrockEntityDefinitions;
 import org.geysermc.geyser.entity.properties.type.IntProperty;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.inventory.GeyserItemStack;
@@ -52,7 +53,7 @@ public class ItemDisplayEntity extends HeldDisplayEntity {
     private int context;
 
     public ItemDisplayEntity(EntitySpawnContext context) {
-        super(context);
+        super(context, BedrockEntityDefinitions.ITEM_DISPLAY_LIT);
     }
 
     public void setItem(EntityMetadata<ItemStack, ?> metadata) {
