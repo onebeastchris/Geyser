@@ -167,6 +167,21 @@ public class HeldDisplayEntityTest {
         });
     }
 
+    /**
+     * The pack only reads the model and its parts again if the revision changes.
+     */
+    @Test
+    void aModelIsSentWithItsParts() {
+        spawn((context, display) -> {
+            display.showModel(new DisplayModel(7, 0, 0, 0, 0xFFFFFF, 0, 5));
+            display.updateBedrockMetadata();
+            EntityProperties properties = next(context, SetEntityDataPacket.class).getProperties();
+            assertEquals(7, property(properties, "model"));
+            assertEquals(5, property(properties, "hand"));
+            assertEquals(1, property(properties, "revision"));
+        });
+    }
+
     @Test
     void noViewRangeHidesTheDisplay() {
         spawn((context, display) -> {

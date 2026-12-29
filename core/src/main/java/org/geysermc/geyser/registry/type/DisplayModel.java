@@ -61,9 +61,10 @@ import java.util.stream.Collectors;
  * @param y how far to turn it around the y axis afterwards
  * @param tint the color of its tinted textures as RGB
  * @param animation which textures move and how, the integrated pack reads this
+ * @param parts a bit for each part of the model to show, because the states of a block share it
  */
-public record DisplayModel(int model, int textures, int x, float y, int tint, int animation) {
-    public static final DisplayModel NONE = new DisplayModel(0, 0, 0, 0, 0xFFFFFF, 0);
+public record DisplayModel(int model, int textures, int x, float y, int tint, int animation, int parts) {
+    public static final DisplayModel NONE = new DisplayModel(0, 0, 0, 0, 0xFFFFFF, 0, 0);
 
     private static final Int2ObjectMap<DisplayModel> BLOCKS = new Int2ObjectOpenHashMap<>();
     private static final Map<String, DisplayModel> ITEMS = new Object2ObjectOpenHashMap<>();
@@ -120,7 +121,7 @@ public record DisplayModel(int model, int textures, int x, float y, int tint, in
 
     private static DisplayModel of(JsonArray json) {
         return new DisplayModel(json.get(0).getAsInt(), json.get(1).getAsInt(), json.get(2).getAsInt(), json.get(3).getAsFloat(),
-            json.get(4).getAsInt(), json.get(5).getAsInt());
+            json.get(4).getAsInt(), json.get(5).getAsInt(), json.get(6).getAsInt());
     }
 
     /**

@@ -66,6 +66,9 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     private static final IntProperty LIGHT = integer("light");
     private static final IntProperty DURATION = integer("duration");
     private static final IntProperty TELEPORT_DURATION = integer("teleport_duration");
+    /**
+     * How the client holds the item, or the parts of the model to show. A display never has both.
+     */
     private static final IntProperty HAND = integer("hand");
     private static final IntProperty MODEL = integer("model");
     private static final IntProperty TEXTURES = integer("textures");
@@ -171,7 +174,7 @@ public abstract class HeldDisplayEntity extends DisplayBaseEntity implements Tic
     }
 
     protected void showModel(DisplayModel model) {
-        show(ItemData.AIR, 0, model);
+        show(ItemData.AIR, model.parts(), model);
     }
 
     protected void showItem(ItemData item, int hand) {
