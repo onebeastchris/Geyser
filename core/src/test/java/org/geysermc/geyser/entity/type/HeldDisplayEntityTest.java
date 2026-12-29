@@ -72,7 +72,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 import static org.geysermc.geyser.scoreboard.network.util.GeyserMockContextScoreboard.mockContextScoreboard;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -299,18 +298,19 @@ public class HeldDisplayEntityTest {
     void onlyBrightHeldItemsUseTheLitEntity() {
         spawn((context, display) -> {
             assertEquals("geysermc:item_display", next(context, AddEntityPacket.class).getIdentifier());
-            assertNull(typeAfter(context, display, 15));
+            assertNull(respawnAfter(context, display, 15));
             display.showItem(STICK, 1);
-            assertEquals("geysermc:item_display_lit", typeAfter(context, display, 8));
-            assertEquals("geysermc:item_display", typeAfter(context, display, 7));
-            assertEquals("geysermc:item_display_lit", typeAfter(context, display, 15));
+            assertEquals("geysermc:item_display_lit", respawnAfter(context, display, 8).getIdentifier());
+            assertEquals("geysermc:item_display", respawnAfter(context, display, 7).getIdentifier());
+            assertEquals("geysermc:item_display_lit", respawnAfter(context, display, 15).getIdentifier());
 
             // The client would tell the server that its player got off
             when(context.session().getPlayerEntity().getVehicle()).thenReturn(display);
-            assertNull(typeAfter(context, display, 0));
+            assertNull(respawnAfter(context, display, 0));
             when(context.session().getPlayerEntity().getVehicle()).thenReturn(null);
             display.showModel(new DisplayModel(1, 0, 0, 0, 0xFFFFFF, 0, 0));
-            assertEquals("geysermc:item_display", typeAfter(context, display, 15));
+            assertEquals("geysermc:item_display", respawnAfter(context, display, 15).getIdentifier());
+            while (context.nextPacket() != null);
         });
     }
 
@@ -335,22 +335,22 @@ public class HeldDisplayEntityTest {
             display.updateBedrockMetadata();
             while (context.nextPacket() != null);
 
-            assertEquals("geysermc:item_display_lit", typeAfter(context, display, 15, packet -> {
-                EntityProperties properties = packet.getProperties();
-                assertEquals(BedrockEntityDefinitions.ITEM_DISPLAY.registeredProperties().getProperties().size(),
-                    properties.getIntProperties().size() + properties.getFloatProperties().size());
-                assertEquals(3, property(properties, "translation_z"));
-                assertEquals(1, property(properties, "scale_z"));
-                assertEquals(2, property(properties, "revision"));
-                assertEquals(1f, packet.getMetadata().get(EntityDataTypes.SCALE));
-                assertEquals(HitboxImpl.DISABLED, packet.getMetadata().get(EntityDataTypes.HITBOX));
-                assertEquals(Vector3f.from(0, 2, 0), packet.getMetadata().get(EntityDataTypes.SEAT_OFFSET));
-                assertEquals(vehicle.position(), packet.getPosition());
+            AddEntityPacket packet = respawnAfter(context, display, 15);
+            assertEquals("geysermc:item_display_lit", packet.getIdentifier());
+            EntityProperties properties = packet.getProperties();
+            assertEquals(BedrockEntityDefinitions.ITEM_DISPLAY.registeredProperties().getProperties().size(),
+                properties.getIntProperties().size() + properties.getFloatProperties().size());
+            assertEquals(3, property(properties, "translation_z"));
+            assertEquals(1, property(properties, "scale_z"));
+            assertEquals(2, property(properties, "revision"));
+            assertEquals(1f, packet.getMetadata().get(EntityDataTypes.SCALE));
+            assertEquals(HitboxImpl.DISABLED, packet.getMetadata().get(EntityDataTypes.HITBOX));
+            assertEquals(Vector3f.from(0, 2, 0), packet.getMetadata().get(EntityDataTypes.SEAT_OFFSET));
+            assertEquals(vehicle.position(), packet.getPosition());
 
-                assertEquals(STICK, next(context, MobEquipmentPacket.class).getItem());
-                assertEquals(new EntityLinkData(50, display.geyserId(), EntityLinkData.Type.PASSENGER, false, false, 0f), next(context, SetEntityLinkPacket.class).getEntityLink());
-                assertEquals(new EntityLinkData(display.geyserId(), 51, EntityLinkData.Type.RIDER, false, false, 0f), next(context, SetEntityLinkPacket.class).getEntityLink());
-            }));
+            assertEquals(STICK, next(context, MobEquipmentPacket.class).getItem());
+            assertEquals(new EntityLinkData(50, display.geyserId(), EntityLinkData.Type.PASSENGER, false, false, 0f), next(context, SetEntityLinkPacket.class).getEntityLink());
+            assertEquals(new EntityLinkData(display.geyserId(), 51, EntityLinkData.Type.RIDER, false, false, 0f), next(context, SetEntityLinkPacket.class).getEntityLink());
         });
     }
 
@@ -387,22 +387,12 @@ public class HeldDisplayEntityTest {
     }
 
     /**
-     * @return the type of the entity that replaces the old one, null if none does
+     * @return the spawn of the entity that replaces the old one, null if none does
      */
-    private static String typeAfter(GeyserMockContext context, HeldDisplayEntity display, int blockLight) {
-        return typeAfter(context, display, blockLight, packet -> {});
-    }
-
-    private static String typeAfter(GeyserMockContext context, HeldDisplayEntity display, int blockLight, Consumer<AddEntityPacket> check) {
+    private static AddEntityPacket respawnAfter(GeyserMockContext context, HeldDisplayEntity display, int blockLight) {
         display.setBrightness(new IntEntityMetadata(16, MetadataTypes.INT, blockLight << 4));
         display.updateBedrockMetadata();
-        if (next(context, RemoveEntityPacket.class) == null) {
-            return null;
-        }
-        AddEntityPacket packet = next(context, AddEntityPacket.class);
-        check.accept(packet);
-        while (context.nextPacket() != null);
-        return packet.getIdentifier();
+        return next(context, RemoveEntityPacket.class) == null ? null : next(context, AddEntityPacket.class);
     }
 
     private static void spawn(BiConsumer<GeyserMockContext, HeldDisplayEntity> test) {
