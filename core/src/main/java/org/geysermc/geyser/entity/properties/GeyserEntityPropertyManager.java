@@ -62,6 +62,10 @@ public class GeyserEntityPropertyManager {
 
     private void addProperty(String propertyName, EntityProperty entityProperty) {
         values.put(propertyName, entityProperty);
+        markDirty(propertyName, entityProperty);
+    }
+
+    private void markDirty(String propertyName, EntityProperty entityProperty) {
         if (entityProperty instanceof FloatEntityProperty floatEntityProperty) {
             floatEntityProperties.put(propertyName, floatEntityProperty);
         } else if (entityProperty instanceof IntEntityProperty intEntityProperty) {
@@ -73,7 +77,7 @@ public class GeyserEntityPropertyManager {
      * Sends all properties with the next update, for an entity that is spawned again.
      */
     public void resend() {
-        values.forEach(this::addProperty);
+        values.forEach(this::markDirty);
     }
 
     public boolean hasFloatProperties() {
