@@ -61,6 +61,7 @@ import org.geysermc.geyser.registry.populator.ItemRegistryPopulator;
 import org.geysermc.geyser.registry.populator.PacketRegistryPopulator;
 import org.geysermc.geyser.registry.populator.TagRegistryPopulator;
 import org.geysermc.geyser.registry.provider.ProviderSupplier;
+import org.geysermc.geyser.registry.type.DisplayModel;
 import org.geysermc.geyser.registry.type.ItemMappings;
 import org.geysermc.geyser.level.particle.ParticleMapping;
 import org.geysermc.geyser.registry.type.SoundMapping;
@@ -258,6 +259,9 @@ public final class Registries {
         PacketRegistryPopulator.populate();
         ItemRegistryPopulator.populate();
         TagRegistryPopulator.populate();
+        if (GeyserImpl.getInstance().config().gameplay().enableIntegratedPack()) {
+            DisplayModel.load();
+        }
 
         // Remove unneeded client generation data from NbtMapBuilder
         NbtMapBuilder biomesNbt = NbtMap.builder();

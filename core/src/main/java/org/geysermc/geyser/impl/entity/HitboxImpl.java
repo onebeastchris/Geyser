@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 GeyserMC. http://geysermc.org
+ * Copyright (c) 2025-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -40,8 +40,8 @@ import java.util.Objects;
  * Hitboxes are weird...
  * - an empty NbtTag -> client falls back to default hitboxes
  * - there can be multiple custom hitboxes for an entity
- * - overriding the hitbox ("disabling") works by sending an "empty" one
- * - hitboxes are absolute, not relative
+ * - overriding the hitbox ("disabling") works by sending one that nobody can reach
+ * - min and max are absolute, but once the entity moves only their size counts: the center is then the entity plus the pivot
  *
  * The API is designed with this logic:
  * - sending null -> disable custom hitboxes, fallback to default
@@ -50,14 +50,17 @@ import java.util.Objects;
  */
 public record HitboxImpl(Vector3f min, Vector3f max, Vector3f pivot) implements Hitbox {
 
-    private static final NbtMap DISABLED_HITBOX = toNbtMap(new HitboxImpl(Vector3f.ZERO, Vector3f.ZERO, Vector3f.ZERO));
+    private static final Vector3f UNREACHABLE = Vector3f.from(0, -5_000, 0);
+    // From reverse engineering: without any hitbox in the list, the client uses the default one. The pivot has to be
+    // further away than the 4064 blocks of the tallest world
+    public static final NbtMap DISABLED = toNbtMap(List.of(new HitboxImpl(UNREACHABLE, UNREACHABLE, UNREACHABLE)));
 
     public static @Nullable List<Hitbox> fromMetaData(@Nullable NbtMap metaDataMap) {
         if (metaDataMap == null || metaDataMap.isEmpty()) {
             return null;
         }
 
-        if (Objects.equals(metaDataMap, DISABLED_HITBOX)) {
+        if (Objects.equals(metaDataMap, DISABLED)) {
             return List.of();
         }
 
@@ -93,7 +96,7 @@ public record HitboxImpl(Vector3f min, Vector3f max, Vector3f pivot) implements 
         }
 
         if (hitboxes.isEmpty()) {
-            return DISABLED_HITBOX;
+            return DISABLED;
         }
 
         List<NbtMap> list = new ArrayList<>();

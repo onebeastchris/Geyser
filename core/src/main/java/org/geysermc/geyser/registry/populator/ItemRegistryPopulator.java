@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019-2022 GeyserMC. http://geysermc.org
+ * Copyright (c) 2019-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -48,6 +48,7 @@ import org.cloudburstmc.protocol.bedrock.codec.v2168.Bedrock_v2168;
 import org.cloudburstmc.protocol.bedrock.codec.v2193.Bedrock_v2193;
 import org.cloudburstmc.protocol.bedrock.codec.v2225.Bedrock_v2225;
 import org.cloudburstmc.protocol.bedrock.codec.v2259.Bedrock_v2259;
+import org.cloudburstmc.protocol.bedrock.data.BlockPropertyData;
 import org.cloudburstmc.protocol.bedrock.data.definitions.BlockDefinition;
 import org.cloudburstmc.protocol.bedrock.data.definitions.ItemDefinition;
 import org.cloudburstmc.protocol.bedrock.data.definitions.SimpleItemDefinition;
@@ -669,7 +670,6 @@ public class ItemRegistryPopulator {
                     continue;
                 }
 
-                int customProtocolId = nextFreeBedrockId++;
                 String identifier = customBlock.identifier();
 
                 // Bedrock only renders the icon of a block item once it has loaded that block, which leaves custom skulls
@@ -677,14 +677,15 @@ public class ItemRegistryPopulator {
                 ItemDefinition definition = null;
                 if (skullBlocks.contains(customBlock)) {
                     try {
-                        definition = registerSkullItem(identifier, items.get("minecraft:player_head"), customProtocolId, palette.protocolVersion, firstMappingsPass);
+                        definition = registerSkullItem(identifier, items.get("minecraft:player_head"), nextFreeBedrockId++, palette.protocolVersion, firstMappingsPass);
                     } catch (InvalidItemComponentsException exception) {
                         GeyserImpl.getInstance().getLogger().error("Failed to register the item form of custom skull " + identifier + "!", exception);
                     }
                 }
                 if (definition == null) {
-                    definition = new SimpleItemDefinition(identifier, customProtocolId, ItemVersion.NONE, false, null);
+                    definition = new SimpleItemDefinition(identifier, blockItemId(blockMappings.getBlockProperties(), identifier), ItemVersion.NONE, false, null);
                 }
+                int customProtocolId = definition.getRuntimeId();
                 registry.put(customProtocolId, definition);
                 customBlockItemDefinitions.put(customBlock, definition);
                 customIdMappings.put(customProtocolId, identifier);
@@ -761,6 +762,20 @@ public class ItemRegistryPopulator {
         }
     }
   
+    /**
+     * The client looks up the item of a block by the id of the block. If that isn't the id that Geyser gave the item, the
+     * client can't tell which state of the block an item is, and shows the default state for all of them. Bedrock's own
+     * server uses these ids too.
+     */
+    static int blockItemId(List<BlockPropertyData> blocks, String identifier) {
+        for (BlockPropertyData block : blocks) {
+            if (block.getName().equals(identifier)) {
+                return 255 - block.getProperties().getCompound("vanilla_block_data").getInt("block_id");
+            }
+        }
+        throw new IllegalArgumentException("Custom block " + identifier + " has no block properties");
+    }
+
     /**
      * Registers the item form of a custom skull as a custom item, giving it the icon of the block it places,
      * wearability, and the player head stack size. The latter two are inherited from the vanilla player head components.

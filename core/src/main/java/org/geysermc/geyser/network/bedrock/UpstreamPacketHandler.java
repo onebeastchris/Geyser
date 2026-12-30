@@ -103,6 +103,7 @@ public class UpstreamPacketHandler extends LoggingPacketHandler {
             return;
         }
         session.integratedPackActive(resourcePackLoadEvent.isIntegratedPackActive());
+        session.displaysSupported(resourcePackLoadEvent.displaysSupported());
 
         ResourcePacksInfoPacket resourcePacksInfo = new ResourcePacksInfoPacket();
         resourcePacksInfo.getResourcePackInfos().addAll(this.resourcePackLoadEvent.infoPacketEntries());

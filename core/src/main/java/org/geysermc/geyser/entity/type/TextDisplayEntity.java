@@ -33,7 +33,6 @@ import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.matrix.Matrix4f;
 import org.cloudburstmc.math.vector.Vector3f;
 import org.cloudburstmc.math.vector.Vector4f;
-import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.protocol.bedrock.data.debugshape.DebugShape;
 import org.cloudburstmc.protocol.bedrock.data.debugshape.DebugText;
 import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
@@ -41,6 +40,7 @@ import org.cloudburstmc.protocol.bedrock.packet.DebugDrawerPacket;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
 import org.geysermc.geyser.entity.type.living.ArmorStandEntity;
+import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.geyser.util.ColorUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
@@ -121,8 +121,7 @@ public class TextDisplayEntity extends DisplayBaseEntity {
     @Override
     protected void initializeMetadata() {
         super.initializeMetadata();
-        // Remove armor stand body / hitbox
-        this.metadata.put(EntityDataTypes.HITBOX, NbtMap.EMPTY);
+        // Remove armor stand body
         this.metadata.put(EntityDataTypes.SCALE, 0f);
     }
 
@@ -484,6 +483,6 @@ public class TextDisplayEntity extends DisplayBaseEntity {
         // No bounding box as we don't want to interact with this entity
         secondEntity.getMetadata().put(EntityDataTypes.WIDTH, 0.0f);
         secondEntity.getMetadata().put(EntityDataTypes.HEIGHT, 0.0f);
-        secondEntity.getMetadata().put(EntityDataTypes.HITBOX, NbtMap.EMPTY);
+        secondEntity.getMetadata().put(EntityDataTypes.HITBOX, HitboxImpl.DISABLED);
     }
 }

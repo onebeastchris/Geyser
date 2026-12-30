@@ -43,6 +43,7 @@ import org.geysermc.geyser.api.util.Identifier;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,9 +51,18 @@ import java.util.function.Function;
 
 public class BuiltInMappings {
     private static boolean REGISTERING = false;
+    private static final Set<String> BLOCKS = new HashSet<>();
 
     public static boolean isRegistering() {
         return REGISTERING;
+    }
+
+    /**
+     * @param block the Bedrock identifier of a custom block
+     * @return whether it stands in for the vanilla block, and should look the same
+     */
+    public static boolean isBuiltIn(String block) {
+        return BLOCKS.contains(block);
     }
 
     public static void registerBlocks(GeyserDefineCustomBlocksEvent event) {
@@ -233,6 +243,7 @@ public class BuiltInMappings {
         }
 
         event.register(block);
+        BLOCKS.add(block.identifier());
         if (item) {
             event.registerItemOverride("minecraft:" + block.name(), block);
         }

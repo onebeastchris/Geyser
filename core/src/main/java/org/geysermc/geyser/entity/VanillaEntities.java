@@ -33,6 +33,7 @@ import org.geysermc.geyser.entity.type.AbstractArrowEntity;
 import org.geysermc.geyser.entity.type.AbstractWindChargeEntity;
 import org.geysermc.geyser.entity.type.AreaEffectCloudEntity;
 import org.geysermc.geyser.entity.type.ArrowEntity;
+import org.geysermc.geyser.entity.type.BlockDisplayEntity;
 import org.geysermc.geyser.entity.type.BoatEntity;
 import org.geysermc.geyser.entity.type.ChestBoatEntity;
 import org.geysermc.geyser.entity.type.CommandBlockMinecartEntity;
@@ -50,6 +51,7 @@ import org.geysermc.geyser.entity.type.FishingHookEntity;
 import org.geysermc.geyser.entity.type.FurnaceMinecartEntity;
 import org.geysermc.geyser.entity.type.HangingEntity;
 import org.geysermc.geyser.entity.type.InteractionEntity;
+import org.geysermc.geyser.entity.type.ItemDisplayEntity;
 import org.geysermc.geyser.entity.type.ItemEntity;
 import org.geysermc.geyser.entity.type.ItemFrameEntity;
 import org.geysermc.geyser.entity.type.LeashKnotEntity;
@@ -309,6 +311,8 @@ public final class VanillaEntities {
     public static final VanillaEntityType<StriderEntity> STRIDER;
     public static final VanillaEntityType<SulfurCubeEntity> SULFUR_CUBE;
     public static final VanillaEntityType<TadpoleEntity> TADPOLE;
+    public static final VanillaEntityType<BlockDisplayEntity> BLOCK_DISPLAY;
+    public static final VanillaEntityType<ItemDisplayEntity> ITEM_DISPLAY;
     public static final VanillaEntityType<TextDisplayEntity> TEXT_DISPLAY;
     public static final VanillaEntityType<TNTEntity> TNT;
     public static final VanillaEntityType<MinecartEntity> TNT_MINECART;
@@ -449,21 +453,32 @@ public final class VanillaEntities {
                     .build();
 
             EntityTypeBase<DisplayBaseEntity> displayBase = EntityTypeBase.baseInherited(DisplayBaseEntity.class, entityBase)
-                    .addTranslator(null) // Interpolation delay
-                    .addTranslator(null) // Transformation interpolation duration
-                    .addTranslator(null) // Position/Rotation interpolation duration
+                    .addTranslator(MetadataTypes.INT, DisplayBaseEntity::setInterpolationDelay) // Interpolation delay
+                    .addTranslator(MetadataTypes.INT, DisplayBaseEntity::setInterpolationDuration) // Transformation interpolation duration
+                    .addTranslator(MetadataTypes.INT, DisplayBaseEntity::setTeleportDuration) // Position/Rotation interpolation duration
                     .addTranslator(MetadataTypes.VECTOR3, DisplayBaseEntity::setTranslation) // Translation
                     .addTranslator(MetadataTypes.VECTOR3, DisplayBaseEntity::setScale) // Scale
                     .addTranslator(MetadataTypes.QUATERNION, DisplayBaseEntity::setLeftRotation) // Left rotation
                     .addTranslator(MetadataTypes.QUATERNION, DisplayBaseEntity::setRightRotation) // Right rotation
                     .addTranslator(MetadataTypes.BYTE, DisplayBaseEntity::setBillboard) // Billboard render constraints
-                    .addTranslator(null) // Brightness override
+                    .addTranslator(MetadataTypes.INT, DisplayBaseEntity::setBrightness) // Brightness override
                     .addTranslator(MetadataTypes.FLOAT, DisplayBaseEntity::setViewDistance) // View range
-                    .addTranslator(null) // Shadow radius
-                    .addTranslator(null) // Shadow strength
+                    .addTranslator(MetadataTypes.FLOAT, DisplayBaseEntity::setShadowRadius) // Shadow radius
+                    .addTranslator(MetadataTypes.FLOAT, DisplayBaseEntity::setShadowStrength) // Shadow strength
                     .addTranslator(null) // Width
                     .addTranslator(null) // Height
                     .addTranslator(null) // Glow color override
+                    .build();
+            BLOCK_DISPLAY = VanillaEntityType.inherited(BlockDisplayEntity::new, displayBase)
+                    .type(EntityType.BLOCK_DISPLAY)
+                    .bedrockDefinition(BedrockEntityDefinitions.BLOCK_DISPLAY)
+                    .addTranslator(MetadataTypes.BLOCK_STATE, BlockDisplayEntity::setBlockState)
+                    .build();
+            ITEM_DISPLAY = VanillaEntityType.inherited(ItemDisplayEntity::new, displayBase)
+                    .type(EntityType.ITEM_DISPLAY)
+                    .bedrockDefinition(BedrockEntityDefinitions.ITEM_DISPLAY)
+                    .addTranslator(MetadataTypes.ITEM_STACK, ItemDisplayEntity::setItem)
+                    .addTranslator(MetadataTypes.BYTE, ItemDisplayEntity::setContext)
                     .build();
             TEXT_DISPLAY = VanillaEntityType.inherited(TextDisplayEntity::new, displayBase)
                     .type(EntityType.TEXT_DISPLAY)

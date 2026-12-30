@@ -1,9 +1,12 @@
+import groovy.json.JsonSlurper
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.revwalk.RevWalk
 import net.kyori.indra.git.RepositoryValueSource
 
+import java.io.FileNotFoundException
 import java.net.URI
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     // Allow blossom to mark sources root of templates
@@ -195,23 +198,34 @@ val generateGitProperties = tasks.register("generateGitProperties") {
 
 val downloadIntegratedPack = tasks.register("downloadIntegratedPack") {
     val packFile = file("src/main/resources/GeyserIntegratedPack.mcpack")
-    val source = "https://download.geysermc.org/v2/projects/geyserintegratedpack/versions/latest/builds/latest/downloads/geyserintegratedpack"
-    onlyIf { !packFile.exists() }
+    val modelsFile = file("src/main/resources/mappings/display_models.json")
+    // The models for displays only fit this version
+    val version by lazy { (JsonSlurper().parse(modelsFile) as Map<*, *>)["pack_version"] }
+    onlyIf { !packFile.exists() || integratedPackVersion(packFile) != version }
     doLast {
-        println("Cannot find GeyserIntegratedPack.mcpack, trying to download from $source, and writing it to core/src/main/resources/GeyserIntegratedPack.mcpack")
+        val source = "https://download.geysermc.org/v2/projects/geyserintegratedpack/versions/$version/builds/latest/downloads/geyserintegratedpack"
+        println("Cannot find GeyserIntegratedPack.mcpack $version, trying to download from $source, and writing it to core/src/main/resources/GeyserIntegratedPack.mcpack")
         packFile.parentFile.mkdirs()
         val tmp = File(packFile.parentFile, packFile.name + ".tmp")
         try {
             URI(source).toURL().openStream().use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
             }
+            packFile.delete()
             if (!tmp.renameTo(packFile)) {
                 throw GradleException("Failed to install downloaded integrated pack at $packFile")
             }
+        } catch (e: FileNotFoundException) {
+            throw GradleException("GeyserIntegratedPack $version isn't released. Build it, and put it at $packFile", e)
         } finally {
             tmp.delete()
         }
     }
+}
+
+fun integratedPackVersion(pack: File): String = ZipFile(pack).use { zip ->
+    val manifest = JsonSlurper().parse(zip.getInputStream(zip.getEntry("manifest.json"))) as Map<*, *>
+    ((manifest["header"] as Map<*, *>)["version"] as List<*>).joinToString(".")
 }
 
 tasks.processResources {

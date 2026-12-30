@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 GeyserMC. http://geysermc.org
+ * Copyright (c) 2024-2026 GeyserMC. http://geysermc.org
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -29,11 +29,14 @@ import lombok.Getter;
 import org.checkerframework.checker.nullness.qual.NonNull;
 import org.cloudburstmc.math.imaginary.Quaternionf;
 import org.cloudburstmc.math.vector.Vector3f;
+import org.cloudburstmc.protocol.bedrock.data.entity.EntityDataTypes;
 import org.geysermc.geyser.entity.spawn.EntitySpawnContext;
+import org.geysermc.geyser.impl.entity.HitboxImpl;
 import org.geysermc.geyser.util.EntityUtils;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.ByteEntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.FloatEntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.type.IntEntityMetadata;
 
 import java.util.Objects;
 
@@ -56,6 +59,33 @@ public class DisplayBaseEntity extends Entity {
 
     public DisplayBaseEntity(EntitySpawnContext context) {
         super(context);
+    }
+
+    @Override
+    protected void initializeMetadata() {
+        super.initializeMetadata();
+        // Java's displays can't be attacked or used
+        metadata.put(EntityDataTypes.HITBOX, HitboxImpl.DISABLED);
+    }
+
+    // The armor stand of text displays has no interpolation, no light of its own and no shadow, so only the other displays use these
+
+    public void setInterpolationDelay(IntEntityMetadata metadata) {
+    }
+
+    public void setInterpolationDuration(IntEntityMetadata metadata) {
+    }
+
+    public void setTeleportDuration(IntEntityMetadata metadata) {
+    }
+
+    public void setBrightness(IntEntityMetadata metadata) {
+    }
+
+    public void setShadowRadius(FloatEntityMetadata metadata) {
+    }
+
+    public void setShadowStrength(FloatEntityMetadata metadata) {
     }
 
     public void setTranslation(EntityMetadata<Vector3f, ?> translationMeta) {

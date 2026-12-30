@@ -890,6 +890,13 @@ public class GeyserSession implements GeyserConnection, GeyserCommandSource, Jav
     @Setter
     private boolean integratedPackActive = false;
 
+    /**
+     * If the client can show item and block displays.
+     */
+    @Accessors(fluent = true)
+    @Setter
+    private boolean displaysSupported = false;
+
     private final Set<InputLocksFlag> inputLocksSet = EnumSet.noneOf(InputLocksFlag.class);
     private boolean inputLockDirty;
 
